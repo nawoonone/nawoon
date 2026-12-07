@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+.git/
+.gitignore
+*.bat
+*.ps1
+bot_backend/
+saju_ml_FINAL/
+logs/

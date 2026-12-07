@@ -1,0 +1,43 @@
+Saju API setup (https://saju-api.pages.dev)
+
+============================================================
+A) Easiest: use the app UI
+============================================================
+1. Open http://localhost:8501
+2. Expand "Saju API 실시간 연동"
+3. Type your email in "무료 키 발급 이메일"
+4. Click [무료 키 발급]
+5. Key is saved automatically (config\saju_api_key.txt)
+
+============================================================
+B) Windows CMD (ONE LINE - do not split)
+============================================================
+curl -X POST https://saju-api.pages.dev/api/v1/keys/create -H "Content-Type: application/json" -d "{\"email\":\"you@example.com\"}"
+
+Replace you@example.com with your real email.
+Response example:
+  {"api_key":"sajuapi_free_XXXX","tier":"free","daily_limit":100}
+
+Then save the key:
+  set SAJU_API_KEY=sajuapi_free_XXXX
+
+Or paste into the app "API 키" box and click [키 저장].
+
+============================================================
+C) PowerShell (ONE LINE)
+============================================================
+Invoke-RestMethod -Method Post -Uri https://saju-api.pages.dev/api/v1/keys/create -ContentType application/json -Body '{"email":"you@example.com"}'
+
+============================================================
+D) Without API key
+============================================================
+The app still works with local korean-saju / sajupy engines.
+API key is optional for higher-quality interpret JSON.
+
+============================================================
+E) MCP (Claude / Cursor) - optional
+============================================================
+npm install -g saju-mcp
+set SAJU_API_KEY=sajuapi_free_XXXX
+# register MCP server in your AI client
+

@@ -1,0 +1,3 @@
+SAJU_API_KEY=sajuapi_free_MBNXoG6ewZgYE1dZAP1BQs8EoIrREaitier
+발급 이메일: kss01022654242@gmail.com
+발급 일시: 2026-12-03 23:39:37.32

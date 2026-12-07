@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: saju-ml-app
+    runtime: docker
+    plan: starter
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    envVars:
+      - key: PORT
+        value: 8501
+      - key: PYTHONUNBUFFERED
+        value: "1"
+    disk:
+      name: saju-user-data
+      mountPath: /app/user_data
+      sizeGB: 1
