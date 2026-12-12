@@ -1,0 +1,35 @@
+# 대용량/압축 (GitHub 100MB 제한)
+*.zip
+*.rar
+*.7z
+*.tar
+*.tar.gz
+*.tgz
+_quick_zip_tmp/
+
+# 비밀/키 파일 (GitHub secret scanning 차단)
+api.txt
+api_key.txt
+openai_api_key.txt
+secrets.txt
+secret.txt
+credentials.txt
+credential.txt
+token.txt
+keys.txt
+.env
+.env.*
+*.pem
+id_rsa
+id_ed25519
+deploy_prefs.json
+
+# 파이썬/캐시
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+logs/
+*.log
+.DS_Store
+Thumbs.db
