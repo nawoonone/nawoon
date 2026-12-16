@@ -1,0 +1,2861 @@
+import hashlib
+import json
+import math
+import os
+import random
+import re
+import shutil
+import sqlite3
+from collections import Counter
+from datetime import date, datetime, time
+
+from lunar_python import Solar
+from pypdf import PdfReader
+import streamlit as st
+
+try:
+    from langchain_text_splitters import RecursiveCharacterTextSplitter
+except Exception:
+    RecursiveCharacterTextSplitter = None
+
+try:
+    import chromadb
+    from chromadb.utils import embedding_functions
+    HAS_CHROMA = True
+except Exception:
+    chromadb = None
+    embedding_functions = None
+    HAS_CHROMA = False
+
+try:
+    from google import genai as genai_new
+    HAS_GENAI_NEW = True
+except Exception:
+    genai_new = None
+    HAS_GENAI_NEW = False
+
+try:
+    import google.generativeai as genai_legacy
+    HAS_GENAI_LEGACY = True
+except Exception:
+    genai_legacy = None
+    HAS_GENAI_LEGACY = False
+
+
+# ==========================================
+# [0] 앱 기본 상수 및 스타일 설정
+# ==========================================
+st.set_page_config(
+    page_title="나운명리 · 사주 AI 챗봇",
+    page_icon="☯",
+    layout="centered",
+    initial_sidebar_state="collapsed",
+)
+
+DB_FILE = "nawoon_users.db"
+SUBSCRIBERS_FILE = "subscribers.json"
+SAVED_SAJU_FILE = "nawoon_saved_saju.json"
+SESSION_SAJU_FILE = "nawoon_saju_session.json"
+PDF_FILES = ["전자책.pdf", "전자책-1.pdf"]
+
+DEFAULT_ADMIN_EMAILS = ["kss01022654242@gmail.com", "admin@nawoon.com"]
+PURCHASE_CONTACT_EMAIL = "kss01022654242@gmail.com"
+
+FREE_CHAT_LIMIT = 3
+PLUS_CHAT_LIMIT = 30
+PRO_CHAT_LIMIT = 9999
+
+VALID_TABS = {"home", "chat", "result", "daily", "birth", "timeline", "premium", "ebook", "admin"}
+
+st.markdown(
+    """<style>
+  :root {
+    --bg-deep: #070d1c;
+    --bg-card: rgba(14, 24, 48, 0.92);
+    --bg-card-solid: #0e1830;
+    --gold-bright: #f7dc9c;
+    --gold-primary: #e6c17a;
+    --gold-dim: #9c7a3c;
+    --border-gold: rgba(230, 193, 122, 0.34);
+    --border-gold-strong: rgba(247, 220, 156, 0.65);
+    --text-main: #f3efe6;
+    --text-sub: #b5bfd3;
+    --text-muted: #7f8ca6;
+    --font-serif: 'Noto Serif KR', 'Batang', serif;
+    --font-sans: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+
+  #MainMenu, footer, header, div[data-testid="stToolbar"], div[data-testid="stDecoration"] {
+    display: none !important;
+  }
+
+  html, body, .stApp, div[data-testid="stAppViewContainer"], div[data-testid="stMain"] {
+    background-color: var(--bg-deep) !important;
+    background-image:
+      radial-gradient(1.5px 1.5px at 18% 12%, rgba(247, 220, 156, 0.65), transparent),
+      radial-gradient(1px 1px at 82% 18%, rgba(255, 255, 255, 0.5), transparent),
+      radial-gradient(1.5px 1.5px at 74% 44%, rgba(230, 193, 122, 0.45), transparent),
+      radial-gradient(1px 1px at 26% 62%, rgba(255, 255, 255, 0.4), transparent),
+      radial-gradient(1.5px 1.5px at 88% 76%, rgba(247, 220, 156, 0.5), transparent),
+      radial-gradient(circle at 50% 24%, rgba(30, 56, 108, 0.58) 0%, rgba(7, 13, 28, 0.96) 68%) !important;
+    color: var(--text-main) !important;
+    font-family: var(--font-sans) !important;
+  }
+
+  .block-container {
+    max-width: 520px !important;
+    padding: 0.9rem 1rem 7.6rem 1rem !important;
+  }
+
+  .nawoon-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 2px 12px;
+    border-bottom: 1px solid var(--border-gold);
+    margin-bottom: 14px;
+    gap: 8px;
+  }
+  .nawoon-brand {
+    font-family: var(--font-serif);
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--gold-bright);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .nawoon-badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(230, 193, 122, 0.14);
+    border: 1px solid var(--border-gold);
+    color: var(--gold-primary);
+    font-family: var(--font-sans);
+    font-size: 10.5px;
+    font-weight: 700;
+  }
+  .plan-status-pill {
+    font-size: 11px;
+    color: var(--text-sub);
+    background: rgba(16, 28, 54, 0.85);
+    border: 1px solid var(--border-gold);
+    padding: 4px 10px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  .plan-status-pill b { color: var(--gold-bright); }
+
+  .royal-seal-wrap {
+    display: flex;
+    justify-content: center;
+    margin: 2px 0 12px;
+  }
+  .royal-seal {
+    width: 78px;
+    height: 78px;
+    border-radius: 14px;
+    background: linear-gradient(145deg, #872b24 0%, #561612 100%);
+    border: 2px solid var(--gold-primary);
+    box-shadow: 0 0 0 3px #141c33, 0 0 0 4.5px var(--gold-dim), 0 8px 24px rgba(0, 0, 0, 0.65);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 4px;
+  }
+  .royal-seal-text {
+    font-family: var(--font-serif);
+    font-size: 17px;
+    font-weight: 900;
+    line-height: 1.12;
+    color: var(--gold-bright);
+    letter-spacing: 0.08em;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+  }
+  .royal-seal-sub {
+    font-size: 7px;
+    letter-spacing: 0.12em;
+    color: var(--gold-primary);
+    margin-top: 3px;
+    font-weight: 600;
+  }
+
+  .home-hero-frame {
+    position: relative;
+    border: 1px solid var(--border-gold);
+    border-radius: 18px;
+    padding: 18px 14px 22px;
+    text-align: center;
+    background:
+      radial-gradient(circle at 50% 36%, rgba(230, 193, 122, 0.14), transparent 62%),
+      linear-gradient(180deg, rgba(14, 25, 50, 0.78) 0%, rgba(7, 13, 28, 0.94) 100%);
+    box-shadow: inset 0 0 32px rgba(230, 193, 122, 0.08), 0 12px 30px rgba(0,0,0,0.45);
+    margin-bottom: 14px;
+  }
+  .home-hero-frame::before {
+    content: "";
+    position: absolute;
+    inset: 6px;
+    border: 1px solid rgba(230, 193, 122, 0.18);
+    border-radius: 13px;
+    pointer-events: none;
+  }
+
+  .celestial-wheel-wrap {
+    width: 230px;
+    height: 230px;
+    margin: 0 auto 14px;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .celestial-wheel-svg {
+    width: 100%;
+    height: 100%;
+    filter: drop-shadow(0 0 18px rgba(230, 193, 122, 0.28));
+  }
+  .spin-slow {
+    transform-origin: 150px 150px;
+    animation: spinClockwise 75s linear infinite;
+  }
+  .spin-reverse {
+    transform-origin: 150px 150px;
+    animation: spinCounter 55s linear infinite;
+  }
+  @keyframes spinClockwise {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+  @keyframes spinCounter {
+    from { transform: rotate(360deg); }
+    to { transform: rotate(0deg); }
+  }
+
+  .hero-headline {
+    font-family: var(--font-serif);
+    font-size: 24px;
+    font-weight: 700;
+    line-height: 1.42;
+    color: #f7ead0;
+    text-shadow: 0 2px 14px rgba(0, 0, 0, 0.75);
+    margin-bottom: 12px;
+  }
+
+  .hero-sub-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: rgba(7, 13, 28, 0.85);
+    border: 1px solid var(--border-gold);
+    color: var(--gold-primary);
+    font-size: 12px;
+    font-weight: 600;
+    margin-bottom: 8px;
+  }
+
+  /* Primary 버튼 스타일 (신·구 버전 버튼 셀렉터 모두 대응) */
+  div[data-testid="stHorizontalBlock"] { gap: 8px; }
+  .stButton > button[kind="primary"],
+  div[data-testid="stButton"] > button[kind="primary"],
+  div[data-testid="stFormSubmitButton"] > button[kind="primary"],
+  button[data-testid="baseButton-primary"],
+  button[data-testid="stBaseButton-primary"],
+  button[kind="primary"] {
+    background: linear-gradient(180deg, #822620 0%, #5c1814 100%) !important;
+    background-color: #6d1d18 !important;
+    color: #f7dc9c !important;
+    -webkit-text-fill-color: #f7dc9c !important;
+    border: 1.5px solid #e6c17a !important;
+    border-radius: 11px !important;
+    font-family: var(--font-serif) !important;
+    font-size: 15px !important;
+    font-weight: 700 !important;
+    min-height: 46px !important;
+    opacity: 1 !important;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55), inset 0 0 0 1.5px rgba(230, 193, 122, 0.22) !important;
+    transition: all 0.2s ease !important;
+  }
+  .stButton > button[kind="primary"] *,
+  div[data-testid="stButton"] > button[kind="primary"] *,
+  div[data-testid="stFormSubmitButton"] > button[kind="primary"] *,
+  button[data-testid="baseButton-primary"] *,
+  button[data-testid="stBaseButton-primary"] *,
+  button[kind="primary"] * {
+    color: #f7dc9c !important;
+    -webkit-text-fill-color: #f7dc9c !important;
+    opacity: 1 !important;
+  }
+  .stButton > button[kind="primary"]:hover,
+  div[data-testid="stButton"] > button[kind="primary"]:hover,
+  div[data-testid="stFormSubmitButton"] > button[kind="primary"]:hover,
+  button[data-testid="baseButton-primary"]:hover,
+  button[data-testid="stBaseButton-primary"]:hover,
+  button[kind="primary"]:hover {
+    background: linear-gradient(180deg, #962c25 0%, #6d1d18 100%) !important;
+    background-color: #822620 !important;
+    border-color: #f7dc9c !important;
+    color: #fff3d1 !important;
+    -webkit-text-fill-color: #fff3d1 !important;
+    transform: translateY(-1px);
+  }
+
+  /* Secondary 및 일반 버튼 스타일 - 흰색 배경 완전 차단 및 선명한 골드 텍스트 */
+  .stButton > button,
+  .stButton > button[kind="secondary"],
+  div[data-testid="stButton"] > button,
+  div[data-testid="stButton"] > button[kind="secondary"],
+  div[data-testid="stFormSubmitButton"] > button,
+  button[data-testid="baseButton-secondary"],
+  button[data-testid="stBaseButton-secondary"],
+  button[kind="secondary"] {
+    background: linear-gradient(180deg, #132242 0%, #0b1428 100%) !important;
+    background-color: #101d38 !important;
+    color: #f7dc9c !important;
+    -webkit-text-fill-color: #f7dc9c !important;
+    border: 1px solid rgba(230, 193, 122, 0.55) !important;
+    border-radius: 10px !important;
+    font-family: var(--font-sans) !important;
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    min-height: 44px !important;
+    opacity: 1 !important;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35) !important;
+    transition: all 0.2s ease !important;
+  }
+  .stButton > button *,
+  .stButton > button[kind="secondary"] *,
+  div[data-testid="stButton"] > button *,
+  div[data-testid="stButton"] > button[kind="secondary"] *,
+  div[data-testid="stFormSubmitButton"] > button *,
+  button[data-testid="baseButton-secondary"] *,
+  button[data-testid="stBaseButton-secondary"] *,
+  button[kind="secondary"] * {
+    color: #f7dc9c !important;
+    -webkit-text-fill-color: #f7dc9c !important;
+    opacity: 1 !important;
+  }
+  .stButton > button:hover,
+  .stButton > button[kind="secondary"]:hover,
+  div[data-testid="stButton"] > button:hover,
+  div[data-testid="stButton"] > button[kind="secondary"]:hover,
+  div[data-testid="stFormSubmitButton"] > button:hover,
+  button[data-testid="baseButton-secondary"]:hover,
+  button[data-testid="stBaseButton-secondary"]:hover,
+  button[kind="secondary"]:hover {
+    border-color: #f7dc9c !important;
+    color: #ffffff !important;
+    -webkit-text-fill-color: #ffffff !important;
+    background: linear-gradient(180deg, #1c3261 0%, #112040 100%) !important;
+    background-color: #182b52 !important;
+  }
+  .stButton > button:hover *,
+  .stButton > button[kind="secondary"]:hover *,
+  div[data-testid="stButton"] > button:hover *,
+  div[data-testid="stButton"] > button[kind="secondary"]:hover *,
+  div[data-testid="stFormSubmitButton"] > button:hover *,
+  button[data-testid="baseButton-secondary"]:hover *,
+  button[data-testid="stBaseButton-secondary"]:hover *,
+  button[kind="secondary"]:hover * {
+    color: #ffffff !important;
+    -webkit-text-fill-color: #ffffff !important;
+  }
+  .stButton > button:disabled,
+  div[data-testid="stButton"] > button:disabled,
+  button[data-testid="baseButton-secondary"]:disabled,
+  button[data-testid="stBaseButton-secondary"]:disabled {
+    background: #0a1224 !important;
+    background-color: #0a1224 !important;
+    color: #a8b6d1 !important;
+    -webkit-text-fill-color: #a8b6d1 !important;
+    border-color: rgba(230, 193, 122, 0.25) !important;
+    opacity: 0.85 !important;
+  }
+
+  .saju-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-gold);
+    border-radius: 14px;
+    padding: 16px;
+    margin: 10px 0 14px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    color: var(--text-main);
+  }
+  .saju-title {
+    font-family: var(--font-serif);
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--gold-primary);
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .purchase-notice-card {
+    background: linear-gradient(145deg, rgba(126, 39, 34, 0.36), rgba(14, 24, 48, 0.96));
+    border: 1.5px solid var(--gold-bright);
+    border-radius: 14px;
+    padding: 16px;
+    margin: 12px 0 14px;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+    color: var(--text-main);
+  }
+  .purchase-email-box {
+    background: rgba(7, 13, 28, 0.9);
+    border: 1px dashed var(--gold-primary);
+    border-radius: 10px;
+    padding: 10px 12px;
+    margin: 10px 0;
+    color: var(--gold-bright);
+    font-weight: 700;
+    font-size: 13.5px;
+    word-break: break-all;
+  }
+
+  .dayun-item-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: rgba(7, 13, 28, 0.78);
+    border: 1px solid rgba(230, 193, 122, 0.2);
+    border-radius: 10px;
+    padding: 9px 12px;
+    margin-bottom: 7px;
+    font-size: 12.8px;
+    gap: 8px;
+  }
+  .dayun-item-row.active-dayun {
+    border: 1.5px solid var(--gold-bright);
+    background: rgba(126, 39, 34, 0.32);
+  }
+
+  table.saju-table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: center;
+    background: rgba(7, 13, 28, 0.85);
+    color: var(--text-main);
+    border: 1px solid var(--border-gold);
+    border-radius: 10px;
+    overflow: hidden;
+    margin-bottom: 8px;
+  }
+  table.saju-table th {
+    background: rgba(230, 193, 122, 0.14);
+    color: var(--gold-bright);
+    padding: 9px 4px;
+    font-size: 12px;
+    font-weight: 600;
+    border-bottom: 1px solid var(--border-gold);
+  }
+  table.saju-table td {
+    padding: 10px 4px;
+    border: 1px solid rgba(230, 193, 122, 0.14);
+  }
+
+  .profile-banner {
+    background: linear-gradient(135deg, rgba(118, 35, 30, 0.45), rgba(16, 28, 54, 0.95));
+    border-radius: 14px;
+    padding: 18px;
+    text-align: center;
+    margin-bottom: 14px;
+    border: 1px solid var(--border-gold-strong);
+  }
+  .profile-pillars {
+    font-family: var(--font-serif);
+    font-size: 1.6rem;
+    font-weight: 900;
+    color: var(--gold-bright);
+    letter-spacing: 0.08em;
+    margin: 6px 0;
+  }
+
+  .hero-daily {
+    background: linear-gradient(135deg, rgba(118, 35, 30, 0.42), rgba(16, 28, 54, 0.94));
+    border-radius: 16px;
+    padding: 20px 18px;
+    text-align: center;
+    margin-bottom: 14px;
+    border: 1px solid var(--border-gold-strong);
+    color: var(--text-main);
+  }
+  .hero-date { color: var(--gold-primary); font-size: 12px; font-weight: 600; margin-bottom: 6px; }
+  .hero-title { font-family: var(--font-serif); color: var(--gold-bright); font-size: 1.45rem; font-weight: 700; margin-bottom: 10px; }
+  .hero-desc { color: var(--text-main); font-size: 13.5px; line-height: 1.65; margin-bottom: 12px; }
+  .hero-score { font-family: var(--font-serif); color: #fbbf24; font-size: 2rem; font-weight: 900; }
+
+  .bio-metrics-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+  .bio-stat-box {
+    background: rgba(7, 13, 28, 0.8);
+    border: 1px solid rgba(230, 193, 122, 0.22);
+    border-radius: 10px;
+    padding: 9px 4px;
+    text-align: center;
+  }
+  .bio-stat-label { font-size: 11px; color: var(--text-sub); margin-bottom: 3px; }
+  .bio-stat-val { font-size: 15px; font-weight: 800; }
+  .bio-stat-state { font-size: 10px; color: var(--text-muted); margin-top: 2px; }
+
+  .bio-chart-wrap {
+    background: rgba(7, 13, 28, 0.82);
+    border: 1px solid rgba(230, 193, 122, 0.22);
+    border-radius: 12px;
+    padding: 10px 8px 6px;
+  }
+  .bio-legend {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    font-size: 11px;
+    color: var(--text-sub);
+    margin-top: 4px;
+  }
+
+  .lucky-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .lucky-item {
+    background: rgba(7, 13, 28, 0.78);
+    border: 1px solid rgba(230, 193, 122, 0.24);
+    border-radius: 10px;
+    padding: 10px 6px;
+    text-align: center;
+  }
+  .lucky-label { font-size: 11px; color: var(--text-muted); margin-bottom: 3px; }
+  .lucky-val { font-family: var(--font-serif); font-size: 13px; font-weight: 700; color: var(--gold-bright); }
+
+  .guideline-box {
+    background: rgba(7, 13, 28, 0.72);
+    border-left: 3px solid var(--gold-primary);
+    padding: 10px 12px;
+    border-radius: 0 8px 8px 0;
+    margin-bottom: 8px;
+  }
+  .guideline-box.caution { border-left-color: #f87171; }
+  .guideline-head { font-size: 13px; font-weight: 700; color: var(--gold-bright); margin-bottom: 4px; }
+  .guideline-box.caution .guideline-head { color: #fca5a5; }
+  .guideline-body { font-size: 12.8px; color: var(--text-main); line-height: 1.55; }
+
+  .time-slot-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+  .time-slot {
+    background: rgba(7, 13, 28, 0.75);
+    border: 1px solid rgba(230, 193, 122, 0.2);
+    border-radius: 10px;
+    padding: 10px 8px;
+    text-align: center;
+  }
+  .time-slot-period { font-size: 11.5px; font-weight: 700; color: var(--gold-primary); margin-bottom: 4px; }
+  .time-slot-desc { font-size: 11.2px; color: var(--text-sub); line-height: 1.4; }
+
+  .ohaeng-bar-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .ohaeng-label { width: 48px; font-size: 12.5px; font-weight: 700; }
+  .ohaeng-track { flex: 1; height: 9px; background: rgba(7, 13, 28, 0.85); border-radius: 999px; overflow: hidden; }
+  .ohaeng-fill { height: 100%; border-radius: 999px; }
+  .ohaeng-pct { width: 64px; text-align: right; font-size: 11.5px; color: var(--text-sub); }
+
+  .chip {
+    display: inline-block;
+    padding: 5px 10px;
+    margin: 3px 4px 3px 0;
+    border-radius: 999px;
+    background: rgba(230, 193, 122, 0.14);
+    border: 1px solid var(--border-gold);
+    color: var(--gold-bright);
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .ganmyeongji-card {
+    background-color: #f9f6f0;
+    color: #2c2c2c;
+    padding: 28px 22px;
+    border-radius: 8px;
+    border: 1.5px solid #c9b38c;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.65), inset 0 0 20px rgba(0,0,0,0.03);
+    font-family: 'Noto Serif KR', 'Batang', serif;
+    line-height: 2.05;
+    letter-spacing: -0.02em;
+    font-size: 1.0rem;
+    margin-top: 14px;
+  }
+  .ganmyeongji-title {
+    text-align: center;
+    font-size: 1.6rem;
+    font-weight: 900;
+    color: #3e2723;
+    letter-spacing: 0.25em;
+    border-bottom: 2px solid #d4c4a8;
+    padding-bottom: 12px;
+    margin-bottom: 22px;
+  }
+  .ganmyeongji-section-title {
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: #5d4037;
+    margin-top: 22px;
+    margin-bottom: 8px;
+    border-left: 4px solid #8d6e63;
+    padding-left: 10px;
+    letter-spacing: 0.04em;
+  }
+  .ganmyeongji-text {
+    text-indent: 1.1em;
+    margin-bottom: 12px;
+    text-align: justify;
+    word-break: keep-all;
+    color: #2c2c2c;
+  }
+  .ganmyeongji-footer {
+    text-align: center;
+    margin-top: 28px;
+    font-size: 0.86rem;
+    color: #8d6e63;
+    border-top: 1px dashed #d4c4a8;
+    padding-top: 12px;
+    letter-spacing: 0.06em;
+  }
+
+  .plan-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-gold);
+    border-radius: 14px;
+    padding: 16px 12px;
+    text-align: center;
+    margin-bottom: 10px;
+  }
+  .plan-title { font-family: var(--font-serif); font-size: 1.1rem; font-weight: 800; color: var(--gold-bright); margin-bottom: 6px; }
+  .plan-desc { font-size: 0.82rem; color: var(--text-sub); line-height: 1.5; }
+
+  div[data-testid="stChatMessage"] {
+    background-color: var(--bg-card-solid) !important;
+    border-radius: 14px !important;
+    border: 1px solid var(--border-gold) !important;
+    padding: 12px 14px !important;
+  }
+  div[data-testid="stChatMessage"] * { color: var(--text-main) !important; }
+  div[data-testid="stChatInput"] { background-color: #091124 !important; }
+
+  .stRadio label, .stDateInput label, .stNumberInput label, .stSelectbox label, .stTextInput label, .stTextArea label, .stCheckbox label {
+    color: var(--gold-primary) !important;
+    font-weight: 600 !important;
+  }
+
+  .nawoon-bottom-nav {
+    position: fixed;
+    bottom: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 100%;
+    max-width: 520px;
+    min-height: 66px;
+    background: rgba(7, 13, 28, 0.98);
+    backdrop-filter: blur(16px);
+    border-top: 1px solid var(--border-gold-strong);
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    z-index: 9999;
+    padding: 6px 4px calc(8px + env(safe-area-inset-bottom, 0px));
+    box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.75);
+  }
+  .nawoon-nav-link {
+    text-decoration: none !important;
+    color: var(--text-muted) !important;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    position: relative;
+    transition: color 0.2s ease, transform 0.15s ease;
+  }
+  .nawoon-nav-link svg {
+    width: 21px;
+    height: 21px;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 1.75;
+  }
+  .nawoon-nav-link span {
+    font-family: var(--font-serif);
+    font-size: 11.5px;
+    font-weight: 600;
+  }
+  .nawoon-nav-link.active {
+    color: var(--gold-bright) !important;
+  }
+  .nawoon-nav-link.active svg {
+    filter: drop-shadow(0 0 6px rgba(230, 193, 122, 0.6));
+  }
+  .nawoon-nav-link.active::before {
+    content: "";
+    position: absolute;
+    top: -6px;
+    width: 26px;
+    height: 2.5px;
+    border-radius: 999px;
+    background: var(--gold-bright);
+  }
+</style>""",
+    unsafe_allow_html=True,
+)
+
+
+# ==========================================
+# [1] 상태 관리, 구독자 동기화, DB 및 인증
+# ==========================================
+def _today_str():
+    return date.today().isoformat()
+
+
+def _get_conn():
+    conn = sqlite3.connect(DB_FILE, check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def hash_password(raw_password):
+    pw = (raw_password or "").strip()
+    if not pw:
+        return ""
+    return hashlib.sha256(pw.encode("utf-8")).hexdigest()
+
+
+def _tier_defaults(tier):
+    t = (tier or "FREE").upper()
+    if t == "PRO":
+        return "PRO", PRO_CHAT_LIMIT, 1
+    if t == "PLUS":
+        return "PLUS", PLUS_CHAT_LIMIT, 1
+    return "FREE", FREE_CHAT_LIMIT, 0
+
+
+def sync_subscribers_json_to_db():
+    if not os.path.exists(SUBSCRIBERS_FILE):
+        return
+    try:
+        with open(SUBSCRIBERS_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        subs = data.get("subscribers") or {}
+        if not isinstance(subs, dict):
+            return
+        conn = _get_conn()
+        c = conn.cursor()
+        for raw_email, info in subs.items():
+            if not isinstance(info, dict):
+                continue
+            email = (info.get("email") or raw_email or "").strip().lower()
+            if not email:
+                continue
+            tier, default_lim, default_sub = _tier_defaults(info.get("plan_tier", "FREE"))
+            chat_limit = int(info.get("chat_limit", default_lim) or default_lim)
+            is_sub = int(info.get("is_subscribed", default_sub) or 0)
+            usage = int(info.get("usage_count", 0) or 0)
+            ebooks_raw = info.get("purchased_ebooks") or []
+            if isinstance(ebooks_raw, list):
+                ebooks_str = ",".join([str(x).strip() for x in ebooks_raw if str(x).strip()])
+            else:
+                ebooks_str = str(ebooks_raw or "").strip()
+            pw_hash = str(info.get("password_hash") or "").strip()
+
+            c.execute("SELECT email, password_hash, purchased_ebooks, plan_tier FROM users WHERE email=?", (email,))
+            existing = c.fetchone()
+            if not existing:
+                c.execute(
+                    """INSERT INTO users
+                       (email, usage_count, is_subscribed, last_usage_date, plan_tier, chat_limit, purchased_ebooks, password_hash)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (email, usage, is_sub, _today_str(), tier, chat_limit, ebooks_str, pw_hash),
+                )
+            else:
+                merged_pw = existing["password_hash"] or pw_hash
+                existing_eb = {x.strip() for x in (existing["purchased_ebooks"] or "").split(",") if x.strip()}
+                new_eb = {x.strip() for x in ebooks_str.split(",") if x.strip()}
+                merged_eb = ",".join(sorted(existing_eb | new_eb))
+                use_tier = existing["plan_tier"] if existing["plan_tier"] in ("PLUS", "PRO") else tier
+                use_tier, use_lim, use_sub = _tier_defaults(use_tier)
+                c.execute(
+                    """UPDATE users
+                       SET is_subscribed=?, plan_tier=?, chat_limit=?, purchased_ebooks=?, password_hash=?
+                       WHERE email=?""",
+                    (max(int(existing["plan_tier"] in ("PLUS", "PRO")), use_sub), use_tier, max(chat_limit, use_lim), merged_eb, merged_pw, email),
+                )
+        conn.commit()
+        conn.close()
+    except Exception:
+        pass
+
+
+def init_db():
+    conn = _get_conn()
+    c = conn.cursor()
+    c.execute(
+        """CREATE TABLE IF NOT EXISTS users (
+            email TEXT PRIMARY KEY,
+            usage_count INTEGER DEFAULT 0,
+            is_subscribed INTEGER DEFAULT 0,
+            last_active TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            last_usage_date TEXT DEFAULT '',
+            ebook1 INTEGER DEFAULT 0,
+            ebook2 INTEGER DEFAULT 0,
+            plan_tier TEXT DEFAULT 'FREE',
+            chat_limit INTEGER DEFAULT 3,
+            purchased_ebooks TEXT DEFAULT '',
+            password_hash TEXT DEFAULT '',
+            subscription_start TEXT DEFAULT '',
+            subscription_end TEXT DEFAULT ''
+        )"""
+    )
+    c.execute("""CREATE TABLE IF NOT EXISTS system (key TEXT PRIMARY KEY, value TEXT)""")
+
+    c.execute("PRAGMA table_info(users)")
+    cols = {info[1] for info in c.fetchall()}
+    migrations = {
+        "last_active": "ALTER TABLE users ADD COLUMN last_active TIMESTAMP DEFAULT CURRENT_TIMESTAMP",
+        "last_usage_date": "ALTER TABLE users ADD COLUMN last_usage_date TEXT DEFAULT ''",
+        "ebook1": "ALTER TABLE users ADD COLUMN ebook1 INTEGER DEFAULT 0",
+        "ebook2": "ALTER TABLE users ADD COLUMN ebook2 INTEGER DEFAULT 0",
+        "plan_tier": "ALTER TABLE users ADD COLUMN plan_tier TEXT DEFAULT 'FREE'",
+        "chat_limit": "ALTER TABLE users ADD COLUMN chat_limit INTEGER DEFAULT 3",
+        "purchased_ebooks": "ALTER TABLE users ADD COLUMN purchased_ebooks TEXT DEFAULT ''",
+        "password_hash": "ALTER TABLE users ADD COLUMN password_hash TEXT DEFAULT ''",
+        "subscription_start": "ALTER TABLE users ADD COLUMN subscription_start TEXT DEFAULT ''",
+        "subscription_end": "ALTER TABLE users ADD COLUMN subscription_end TEXT DEFAULT ''",
+    }
+    for col_name, ddl in migrations.items():
+        if col_name not in cols:
+            c.execute(ddl)
+
+    c.execute("SELECT value FROM system WHERE key='admin_emails'")
+    if not c.fetchone():
+        c.execute(
+            "INSERT OR REPLACE INTO system (key, value) VALUES ('admin_emails', ?)",
+            (",".join(DEFAULT_ADMIN_EMAILS),),
+        )
+
+    conn.commit()
+    conn.close()
+    sync_subscribers_json_to_db()
+
+
+def get_admin_emails():
+    conn = _get_conn()
+    c = conn.cursor()
+    c.execute("SELECT value FROM system WHERE key='admin_emails'")
+    row = c.fetchone()
+    conn.close()
+    raw = row["value"] if row and row["value"] else ",".join(DEFAULT_ADMIN_EMAILS)
+    emails = [e.strip().lower() for e in raw.split(",") if e.strip()]
+    return emails if emails else [e.lower() for e in DEFAULT_ADMIN_EMAILS]
+
+
+def set_admin_emails(email_list_str):
+    cleaned = [e.strip().lower() for e in re.split(r"[,\n;]+", email_list_str or "") if e.strip()]
+    if not cleaned:
+        cleaned = [e.lower() for e in DEFAULT_ADMIN_EMAILS]
+    conn = _get_conn()
+    c = conn.cursor()
+    c.execute("INSERT OR REPLACE INTO system (key, value) VALUES ('admin_emails', ?)", (",".join(cleaned),))
+    conn.commit()
+    conn.close()
+    return cleaned
+
+
+def _ensure_user_row(email):
+    norm_email = (email or "").strip().lower()
+    if not norm_email:
+        return None
+    today = _today_str()
+    conn = _get_conn()
+    c = conn.cursor()
+    c.execute("SELECT * FROM users WHERE email=?", (norm_email,))
+    row = c.fetchone()
+    if not row:
+        c.execute(
+            """INSERT INTO users
+               (email, usage_count, is_subscribed, last_usage_date, plan_tier, chat_limit, purchased_ebooks, password_hash)
+               VALUES (?, 0, 0, ?, 'FREE', ?, '', '')""",
+            (norm_email, today, FREE_CHAT_LIMIT),
+        )
+        conn.commit()
+        c.execute("SELECT * FROM users WHERE email=?", (norm_email,))
+        row = c.fetchone()
+    elif (row["last_usage_date"] or "") != today:
+        c.execute(
+            "UPDATE users SET usage_count=0, last_usage_date=? WHERE email=?",
+            (today, norm_email),
+        )
+        conn.commit()
+        c.execute("SELECT * FROM users WHERE email=?", (norm_email,))
+        row = c.fetchone()
+    conn.close()
+    return row
+
+
+def get_user_record(email):
+    norm_email = (email or "").strip().lower()
+    today = _today_str()
+    if not norm_email:
+        if st.session_state.get("session_usage_date") != today:
+            st.session_state["session_usage_date"] = today
+            st.session_state["free_chat_count"] = 0
+        tier, limit, sub = _tier_defaults(st.session_state.get("session_plan_tier", "FREE"))
+        used = int(st.session_state.get("free_chat_count", 0) or 0)
+        ebooks = list(st.session_state.get("session_purchased_ebooks") or [])
+        sess_pw = st.session_state.get("session_password_hash", "")
+        return {
+            "email": "",
+            "usage_count": used,
+            "is_subscribed": sub,
+            "plan_tier": tier,
+            "chat_limit": limit,
+            "purchased_ebooks": ebooks,
+            "password_hash": sess_pw,
+            "has_password": bool(sess_pw),
+        }
+
+    row = _ensure_user_row(norm_email)
+    ebooks = [x.strip() for x in (row["purchased_ebooks"] or "").split(",") if x.strip()]
+    if int(row["ebook1"] or 0) == 1 and "전자책.pdf" not in ebooks:
+        ebooks.append("전자책.pdf")
+    if int(row["ebook2"] or 0) == 1 and "전자책-1.pdf" not in ebooks:
+        ebooks.append("전자책-1.pdf")
+    pw_hash = row["password_hash"] or ""
+    tier = (row["plan_tier"] or "FREE").upper()
+    _, default_lim, _ = _tier_defaults(tier)
+    chat_limit = int(row["chat_limit"] or default_lim)
+    return {
+        "email": row["email"],
+        "usage_count": int(row["usage_count"] or 0),
+        "is_subscribed": int(row["is_subscribed"] or 0),
+        "plan_tier": tier,
+        "chat_limit": chat_limit,
+        "purchased_ebooks": ebooks,
+        "password_hash": pw_hash,
+        "has_password": bool(pw_hash),
+    }
+
+
+def set_user_password(email, raw_password):
+    norm_email = (email or "").strip().lower()
+    pw_hash = hash_password(raw_password)
+    if not norm_email:
+        st.session_state["session_password_hash"] = pw_hash
+        return True
+    _ensure_user_row(norm_email)
+    conn = _get_conn()
+    c = conn.cursor()
+    c.execute("UPDATE users SET password_hash=?, last_active=CURRENT_TIMESTAMP WHERE email=?", (pw_hash, norm_email))
+    conn.commit()
+    conn.close()
+    return True
+
+
+def verify_user_password(email, raw_password):
+    pw = (raw_password or "").strip()
+    if not pw:
+        return False, "비밀번호를 입력해주세요."
+    rec = get_user_record(email)
+    if not rec["has_password"]:
+        return False, "이 계정에 설정된 비밀번호가 없습니다. 먼저 비밀번호를 등록해주세요."
+    if hash_password(pw) != rec["password_hash"]:
+        return False, "비밀번호가 일치하지 않습니다."
+    return True, "비밀번호가 확인되었습니다."
+
+
+def is_user_unlocked(email):
+    if st.session_state.get("is_admin"):
+        return True
+    norm_email = (email or "").strip().lower()
+    rec = get_user_record(norm_email)
+    if not rec["has_password"]:
+        return True
+    unlocked_set = {x.strip().lower() for x in (st.session_state.get("unlocked_emails") or [])}
+    return norm_email in unlocked_set
+
+
+def mark_user_unlocked(email, unlocked=True):
+    norm_email = (email or "").strip().lower()
+    unlocked_set = {x.strip().lower() for x in (st.session_state.get("unlocked_emails") or [])}
+    if unlocked:
+        unlocked_set.add(norm_email)
+    else:
+        unlocked_set.discard(norm_email)
+    st.session_state["unlocked_emails"] = sorted(unlocked_set)
+
+
+def set_user_subscription(email, plan_tier="PLUS", unlock_ebooks=None, clear_ebooks=False):
+    tier, limit, is_sub = _tier_defaults(plan_tier)
+    norm_email = (email or "").strip().lower()
+    today = _today_str()
+
+    if not norm_email:
+        st.session_state["session_plan_tier"] = tier
+        st.session_state["demo_subscribed"] = bool(is_sub)
+        if clear_ebooks:
+            st.session_state["session_purchased_ebooks"] = []
+        elif unlock_ebooks:
+            cur_eb = set(st.session_state.get("session_purchased_ebooks") or [])
+            cur_eb.update(unlock_ebooks)
+            st.session_state["session_purchased_ebooks"] = sorted(cur_eb)
+        return True
+
+    _ensure_user_row(norm_email)
+    rec = get_user_record(norm_email)
+    eb_set = set() if clear_ebooks else set(rec["purchased_ebooks"])
+    if unlock_ebooks and not clear_ebooks:
+        eb_set.update(unlock_ebooks)
+
+    eb1 = 1 if "전자책.pdf" in eb_set else 0
+    eb2 = 1 if "전자책-1.pdf" in eb_set else 0
+
+    conn = _get_conn()
+    c = conn.cursor()
+    if is_sub:
+        c.execute(
+            """UPDATE users
+               SET is_subscribed=?, plan_tier=?, chat_limit=?, purchased_ebooks=?, ebook1=?, ebook2=?,
+                   subscription_start=COALESCE(NULLIF(subscription_start,''), ?), last_active=CURRENT_TIMESTAMP
+               WHERE email=?""",
+            (is_sub, tier, limit, ",".join(sorted(eb_set)), eb1, eb2, today, norm_email),
+        )
+    else:
+        c.execute(
+            """UPDATE users
+               SET is_subscribed=0, plan_tier='FREE', chat_limit=?, purchased_ebooks=?, ebook1=?, ebook2=?,
+                   last_active=CURRENT_TIMESTAMP
+               WHERE email=?""",
+            (FREE_CHAT_LIMIT, ",".join(sorted(eb_set)), eb1, eb2, norm_email),
+        )
+    conn.commit()
+    conn.close()
+    return True
+
+
+def cancel_user_subscription_with_password(email, raw_password, revoke_ebooks=False):
+    ok, msg = verify_user_password(email, raw_password)
+    if not ok:
+        return False, msg
+    set_user_subscription(email, "FREE", clear_ebooks=revoke_ebooks)
+    mark_user_unlocked(email, False)
+    return True, "비밀번호 확인이 완료되어 구독이 정상적으로 해지(FREE 등급 전환)되었습니다."
+
+
+def is_ebook_purchased(email, ebook_name):
+    if st.session_state.get("is_admin"):
+        return True
+    if not is_user_unlocked(email):
+        return False
+    rec = get_user_record(email)
+    if rec["plan_tier"] == "PRO":
+        return True
+    return ebook_name in rec["purchased_ebooks"]
+
+
+def check_user(email, action="check"):
+    norm_email = (email or "").strip().lower()
+    today = _today_str()
+    rec = get_user_record(norm_email)
+    used = rec["usage_count"]
+    unlocked = is_user_unlocked(norm_email)
+    tier = rec["plan_tier"] if unlocked else "FREE"
+    limit = rec["chat_limit"] if unlocked else FREE_CHAT_LIMIT
+
+    if action == "subscribe":
+        set_user_subscription(norm_email, "PLUS")
+        return True
+
+    if action == "check":
+        if tier == "PRO":
+            return True
+        return used < limit
+
+    if action == "use":
+        if tier != "PRO" and used >= limit:
+            return False
+        if norm_email:
+            _ensure_user_row(norm_email)
+            conn = _get_conn()
+            c = conn.cursor()
+            c.execute(
+                "UPDATE users SET usage_count = usage_count + 1, last_usage_date=?, last_active=CURRENT_TIMESTAMP WHERE email=?",
+                (today, norm_email),
+            )
+            conn.commit()
+            conn.close()
+        else:
+            st.session_state["session_usage_date"] = today
+            st.session_state["free_chat_count"] = used + 1
+        return True
+
+    return True
+
+
+def _save_saju_persistence():
+    try:
+        payload = {
+            "profile_pillars": st.session_state.get("profile_pillars") or "",
+            "profile_row": st.session_state.get("profile_row") or {},
+            "profile_meta": st.session_state.get("profile_meta") or {},
+        }
+        with open(SAVED_SAJU_FILE, "w", encoding="utf-8") as f:
+            json.dump(payload, f, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
+
+
+def _load_saju_persistence():
+    for path in (SAVED_SAJU_FILE, SESSION_SAJU_FILE):
+        if os.path.exists(path):
+            try:
+                with open(path, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                if not isinstance(data, dict):
+                    continue
+                pillars = data.get("profile_pillars") or ""
+                row = data.get("profile_row")
+                meta = data.get("profile_meta")
+                if pillars or (isinstance(row, dict) and row.get("day_stem")):
+                    return (
+                        pillars,
+                        row if isinstance(row, dict) else {},
+                        meta if isinstance(meta, dict) else {},
+                    )
+            except Exception:
+                pass
+    return "", {}, {}
+
+
+def _get_secret_api_key():
+    for key_name in ("GEMINI_API_KEY", "GOOGLE_API_KEY", "OPENAI_API_KEY"):
+        try:
+            if key_name in st.secrets and st.secrets[key_name]:
+                return str(st.secrets[key_name]).strip()
+        except Exception:
+            pass
+        env_val = os.environ.get(key_name, "").strip()
+        if env_val:
+            return env_val
+    return ""
+
+
+def init_state():
+    persisted_pillars, persisted_row, persisted_meta = _load_saju_persistence()
+    defaults = {
+        "page": "home",
+        "chat": [],
+        "profile_pillars": persisted_pillars,
+        "profile_row": persisted_row,
+        "profile_meta": persisted_meta,
+        "api_key": _get_secret_api_key(),
+        "ai_result": "",
+        "email": "",
+        "is_admin": False,
+        "ebook_chapter_idx": None,
+        "free_chat_count": 0,
+        "session_usage_date": _today_str(),
+        "demo_subscribed": False,
+        "session_plan_tier": "FREE",
+        "session_purchased_ebooks": [],
+        "session_password_hash": "",
+        "unlocked_emails": [],
+        "selected_plan_notice": None,
+        "selected_ebook_notice": None,
+        "redirect_reason": None,
+    }
+    for k, v in defaults.items():
+        if k not in st.session_state:
+            st.session_state[k] = v
+
+    if not isinstance(st.session_state.profile_row, dict):
+        st.session_state.profile_row = {}
+    if not isinstance(st.session_state.profile_meta, dict):
+        st.session_state.profile_meta = {}
+
+    if st.session_state.email:
+        check_admin(st.session_state.email)
+
+    qp_tab = st.query_params.get("tab", None)
+    if qp_tab in VALID_TABS:
+        st.session_state.page = qp_tab
+        st.query_params.clear()
+
+
+def go(page):
+    st.session_state.page = page if page in VALID_TABS else "home"
+    st.rerun()
+
+
+def check_admin(email):
+    norm = (email or "").strip().lower()
+    st.session_state.is_admin = bool(norm and norm in get_admin_emails())
+
+
+# ==========================================
+# [2] 사주 계산 엔진 + 대운 + 바이오리듬/생활 지침
+# ==========================================
+STEMS = list("甲乙丙丁戊己庚辛壬癸")
+BRANCHES = list("子丑寅卯辰巳午未申酉戌亥")
+STEM_HANGUL = {"甲": "갑", "乙": "을", "丙": "병", "丁": "정", "戊": "무", "己": "기", "庚": "경", "辛": "신", "壬": "임", "癸": "계"}
+BRANCH_HANGUL = {"子": "자", "丑": "축", "寅": "인", "卯": "묘", "辰": "진", "巳": "사", "午": "오", "未": "미", "申": "신", "酉": "유", "戌": "술", "亥": "해"}
+
+STEM_COLOR = {"甲": "#2e7d32", "乙": "#2e7d32", "丙": "#c62828", "丁": "#c62828", "戊": "#d99b26", "己": "#d99b26", "庚": "#546e7a", "辛": "#546e7a", "壬": "#1565c0", "癸": "#1565c0"}
+BRANCH_BG = {"子": "#1e293b", "丑": "#d99b26", "寅": "#2e7d32", "卯": "#2e7d32", "辰": "#d99b26", "巳": "#c62828", "午": "#c62828", "未": "#d99b26", "申": "#e2e8f0", "酉": "#e2e8f0", "戌": "#d99b26", "亥": "#1e293b"}
+BRANCH_FG = {"子": "#fff", "丑": "#111", "寅": "#fff", "卯": "#fff", "辰": "#111", "巳": "#fff", "午": "#fff", "未": "#111", "申": "#111", "酉": "#111", "戌": "#111", "亥": "#fff"}
+ELEMENT = {"甲": "목", "乙": "목", "丙": "화", "丁": "화", "戊": "토", "己": "토", "庚": "금", "辛": "금", "壬": "수", "癸": "수", "子": "수", "丑": "토", "寅": "목", "卯": "목", "辰": "토", "巳": "화", "午": "화", "未": "토", "申": "금", "酉": "금", "戌": "토", "亥": "수"}
+POLARITY = {"甲": 1, "乙": -1, "丙": 1, "丁": -1, "戊": 1, "己": -1, "庚": 1, "辛": -1, "壬": 1, "癸": -1, "子": 1, "丑": -1, "寅": 1, "卯": -1, "辰": 1, "巳": -1, "午": 1, "未": -1, "申": 1, "酉": -1, "戌": 1, "亥": -1}
+
+
+def get_sipsung_label(day_stem, target_char):
+    if not day_stem or not target_char or day_stem not in ELEMENT or target_char not in ELEMENT:
+        return "-"
+    order = ["목", "화", "토", "금", "수"]
+    d_idx = order.index(ELEMENT[day_stem])
+    t_idx = order.index(ELEMENT[target_char])
+    diff = (t_idx - d_idx + 5) % 5
+    same_pol = POLARITY.get(day_stem, 1) == POLARITY.get(target_char, 1)
+    if diff == 0:
+        return "비견" if same_pol else "겁재"
+    if diff == 1:
+        return "식신" if same_pol else "상관"
+    if diff == 2:
+        return "편재" if same_pol else "정재"
+    if diff == 3:
+        return "편관" if same_pol else "정관"
+    return "편인" if same_pol else "정인"
+
+
+def calculate_chart(birth_date, birth_time):
+    hr = birth_time.hour if isinstance(birth_time, time) else 12
+    mn = birth_time.minute if isinstance(birth_time, time) else 0
+    solar = Solar.fromYmdHms(birth_date.year, birth_date.month, birth_date.day, hr, mn, 0)
+    lunar = solar.getLunar()
+    bazi = lunar.getEightChar()
+
+    yr_gz = (bazi.getYear() or "甲子").strip()
+    mo_gz = (bazi.getMonth() or "甲子").strip()
+    dy_gz = (bazi.getDay() or "甲子").strip()
+    tm_gz = (bazi.getTime() or "甲子").strip()
+
+    row = {
+        "year_stem": yr_gz[0],
+        "year_branch": yr_gz[1] if len(yr_gz) > 1 else "子",
+        "month_stem": mo_gz[0],
+        "month_branch": mo_gz[1] if len(mo_gz) > 1 else "子",
+        "day_stem": dy_gz[0],
+        "day_branch": dy_gz[1] if len(dy_gz) > 1 else "子",
+        "hour_stem": tm_gz[0],
+        "hour_branch": tm_gz[1] if len(tm_gz) > 1 else "子",
+        "birth_year": birth_date.year,
+        "birth_month": birth_date.month,
+        "birth_day": birth_date.day,
+        "day_master": dy_gz[0],
+    }
+    pillars = f"{yr_gz} {mo_gz} {dy_gz} {tm_gz}"
+    return row, pillars
+
+
+def _estimate_dayun_start_age(row, birth_hour=12, birth_minute=0, forward=True):
+    try:
+        solar = Solar.fromYmdHms(
+            int(row["birth_year"]),
+            int(row["birth_month"]),
+            int(row["birth_day"]),
+            int(birth_hour),
+            int(birth_minute),
+            0,
+        )
+        lunar = solar.getLunar()
+        jie_qi = lunar.getNextJieQi() if forward else lunar.getPrevJieQi()
+        if jie_qi and jie_qi.getSolar():
+            jq_solar = jie_qi.getSolar()
+            dt_birth = datetime(
+                int(row["birth_year"]),
+                int(row["birth_month"]),
+                int(row["birth_day"]),
+                int(birth_hour),
+                int(birth_minute),
+            )
+            dt_jq = datetime(
+                jq_solar.getYear(),
+                jq_solar.getMonth(),
+                jq_solar.getDay(),
+                jq_solar.getHour(),
+                jq_solar.getMinute(),
+            )
+            diff_hours = abs((dt_jq - dt_birth).total_seconds()) / 3600.0
+            start_age = max(1, int(round(diff_hours / 72.0)))
+            return min(10, start_age)
+    except Exception:
+        pass
+    return 5
+
+
+def compute_dayun(row, birth_year, gender, birth_hour=12, birth_minute=0):
+    ys_i = STEMS.index(row["year_stem"]) if row.get("year_stem") in STEMS else 0
+    ms_i = STEMS.index(row["month_stem"]) if row.get("month_stem") in STEMS else 0
+    mb_i = BRANCHES.index(row["month_branch"]) if row.get("month_branch") in BRANCHES else 0
+    yang_year = ys_i % 2 == 0
+    is_male = gender == "남"
+    forward = (yang_year and is_male) or ((not yang_year) and (not is_male))
+    step = 1 if forward else -1
+    base_age = _estimate_dayun_start_age(row, birth_hour=birth_hour, birth_minute=birth_minute, forward=forward)
+
+    dayun = []
+    for i in range(8):
+        s = (ms_i + step * (i + 1)) % 10
+        b = (mb_i + step * (i + 1)) % 12
+        sa = base_age + i * 10
+        ganzhi_str = STEMS[s] + BRANCHES[b]
+        hangul_str = STEM_HANGUL[STEMS[s]] + BRANCH_HANGUL[BRANCHES[b]]
+        dayun.append(
+            {
+                "ganzhi": ganzhi_str,
+                "hangul": hangul_str,
+                "start_age": int(sa),
+                "end_age": int(sa) + 9,
+                "start_year": int(birth_year) + int(sa),
+            }
+        )
+    return dayun, forward
+
+
+def get_seun_list(center_year=None):
+    yr_base = int(center_year or datetime.now().year)
+    result = []
+    for y in range(yr_base - 1, yr_base + 4):
+        try:
+            gz = Solar.fromYmdHms(y, 6, 15, 12, 0, 0).getLunar().getEightChar().getYear()
+            hg = (STEM_HANGUL.get(gz[0], "") + BRANCH_HANGUL.get(gz[1], "")) if len(gz) >= 2 else ""
+        except Exception:
+            gz, hg = "", ""
+        result.append({"year": y, "ganzhi": gz, "hangul": hg})
+    return result
+
+
+def get_daily_fortune(day_master, row=None):
+    now = datetime.now()
+    today_solar = Solar.fromYmdHms(now.year, now.month, now.day, 12, 0, 0)
+    today_ganzhi = (today_solar.getLunar().getEightChar().getDay() or "甲子").strip()
+    today_stem = today_ganzhi[0] if today_ganzhi else "甲"
+
+    dm_stem = day_master if day_master in ELEMENT else "甲"
+    dm_elem = ELEMENT.get(dm_stem, "토")
+    if dm_elem == "화":
+        theme = "주체·경쟁"
+        desc = f"오늘은 {dm_stem}(화) 일간인 당신에게 비견의 기운이 흐르는 날이에요. 내 주관을 확실히 세우고, 독립적인 결정을 내리기에 참 좋은 날씨랍니다. 다만 주변과의 페이스 조절은 잊지 마세요."
+    elif dm_elem == "목":
+        theme = "성장·도전"
+        desc = f"오늘은 {dm_stem}(목) 일간에게 식상의 기운이 가득해요. 그동안 마음속에 품어왔던 아이디어를 세상 밖으로 꺼내보기 좋은 날이에요. 작은 시도가 큰 성장을 불러올 수 있어요."
+    elif dm_elem == "금":
+        theme = "결단·정리"
+        desc = f"오늘은 {dm_stem}(금) 일간에게 재성의 기운이 흐릅니다. 미뤄두었던 일들을 깔끔하게 정리하고, 확실하게 결정을 내리기 좋은 날이에요."
+    elif dm_elem == "수":
+        theme = "지혜·전략"
+        desc = f"오늘은 {dm_stem}(수) 일간에게 관성의 기운이 찾아왔네요. 책임감 있게 행동하고, 원칙을 지키는 것이 가장 큰 무기가 되는 날이에요."
+    else:
+        theme = "안정·휴식"
+        desc = f"오늘은 {dm_stem}(토) 일간에게 인성의 기운이 머뭅니다. 조급해하지 말고, 내실을 다지며 차분하게 에너지를 채우기 좋은 날이에요."
+
+    if isinstance(row, dict) and row.get("birth_year") and row.get("birth_month") and row.get("birth_day"):
+        try:
+            b_date = date(int(row["birth_year"]), int(row["birth_month"]), int(row["birth_day"]))
+            elapsed_days = max(1, (now.date() - b_date).days)
+        except Exception:
+            elapsed_days = 12500
+    else:
+        elapsed_days = 12500
+
+    calc_sin = lambda d, p: round(math.sin((2 * math.pi * d) / p), 2)
+    phy = calc_sin(elapsed_days, 23)
+    emo = calc_sin(elapsed_days, 28)
+    intel = calc_sin(elapsed_days, 33)
+
+    pts_phy, pts_emo, pts_int = [], [], []
+    for offset in range(-3, 12):
+        d = elapsed_days + offset
+        x = ((offset + 3) / 14) * 336 + 12
+        to_y = lambda v: 70 - v * 52
+        pts_phy.append(f"{x:.1f},{to_y(calc_sin(d, 23)):.1f}")
+        pts_emo.append(f"{x:.1f},{to_y(calc_sin(d, 28)):.1f}")
+        pts_int.append(f"{x:.1f},{to_y(calc_sin(d, 33)):.1f}")
+
+    order = ["목", "화", "토", "금", "수"]
+    t_elem = ELEMENT.get(today_stem, "토")
+    rel = (order.index(t_elem) - order.index(dm_elem) + 5) % 5
+    base_score = {4: 91, 1: 87, 2: 84, 0: 80, 3: 75}.get(rel, 80)
+    score = min(98, max(65, int(base_score * 0.7 + ((phy + emo + intel + 3) / 6) * 30)))
+
+    weakest_elem = "수"
+    if isinstance(row, dict):
+        elems = [
+            ELEMENT[row[k]]
+            for k in ["year_stem", "month_stem", "day_stem", "hour_stem", "year_branch", "month_branch", "day_branch", "hour_branch"]
+            if row.get(k) in ELEMENT
+        ]
+        if elems:
+            cnt = Counter(elems)
+            weakest_elem = min(order, key=lambda e: cnt.get(e, 0))
+
+    lucky_map = {
+        "목": {"dir": "동방 · 동남방", "color": "청록 · 연두색", "num": "3 · 8", "food": "신선한 잎채소 · 따뜻한 차"},
+        "화": {"dir": "남방", "color": "자주 · 와인 · 산호색", "num": "2 · 7", "food": "쓴맛 차 · 따뜻한 곡물차"},
+        "토": {"dir": "중앙 · 남서방", "color": "황토 · 베이지 · 골드", "num": "5 · 0", "food": "단호박 · 구수한 누룽지"},
+        "금": {"dir": "서방 · 북서방", "color": "순백 · 실버 · 아이보리", "num": "4 · 9", "food": "배 · 무 · 맑은 국물 요리"},
+        "수": {"dir": "북방", "color": "딥네이비 · 블랙", "num": "1 · 6", "food": "해조류 · 검은콩 · 충분한 수분"},
+    }
+    lucky = lucky_map[weakest_elem]
+
+    return {
+        "theme": theme,
+        "desc": desc,
+        "score": score,
+        "bio": {"신체": phy, "감정": emo, "지성": intel},
+        "good": ["내 페이스를 지키며 결정하기", "동료와 역할을 나누기", "작은 시도 시작하기"],
+        "bad": ["불필요한 감정 싸움", "남과 비교하며 조급해하기"],
+        "today": today_ganzhi,
+        "weakest_elem": weakest_elem,
+        "lucky": lucky,
+        "chart_pts": {"phy": " ".join(pts_phy), "emo": " ".join(pts_emo), "int": " ".join(pts_int)},
+    }
+
+
+# ==========================================
+# [3] 사주 원국 심층 분석기
+# ==========================================
+def analyze_saju(row):
+    if not isinstance(row, dict) or not row:
+        return ""
+    elements = []
+    for key in ["year_stem", "month_stem", "day_stem", "hour_stem", "year_branch", "month_branch", "day_branch", "hour_branch"]:
+        val = row.get(key, "")
+        if val in ELEMENT:
+            elements.append(ELEMENT[val])
+
+    counts = Counter(elements)
+    day_stem = row.get("day_stem", "")
+    month_branch = row.get("month_branch", "")
+    day_elem = ELEMENT.get(day_stem, "")
+    month_elem = ELEMENT.get(month_branch, "")
+
+    saeng = {"목": "화", "화": "토", "토": "금", "금": "수", "수": "목"}
+    geuk = {"목": "토", "토": "수", "수": "화", "화": "금", "금": "목"}
+
+    if month_elem and day_elem and (month_elem == day_elem or saeng.get(month_elem) == day_elem):
+        strength = "신강(身強)"
+        strength_desc = "기운이 넘치고 주관이 뚜렷한 편입니다. 때로는 유연함을 기르는 것이 좋습니다."
+    elif month_elem and day_elem and geuk.get(month_elem) == day_elem:
+        strength = "신약(身弱)"
+        strength_desc = "기운이 섬세하고 주변 환경에 민감합니다. 자신을 보호하고 채워주는 노력이 필요합니다."
+    else:
+        strength = "중화(中和)"
+        strength_desc = "기운이 균형을 이루고 있어 안정적입니다. 균형을 유지하는 것이 곧 강점입니다."
+
+    if counts:
+        strongest_elem = counts.most_common(1)[0][0]
+        weakest_elem = [e for e in ["목", "화", "토", "금", "수"] if counts.get(e, 0) == 0]
+        weakest_str = ", ".join(weakest_elem) if weakest_elem else min(["목", "화", "토", "금", "수"], key=lambda e: counts.get(e, 0))
+    else:
+        strongest_elem = "알 수 없음"
+        weakest_elem = []
+        weakest_str = "알 수 없음"
+
+    analysis = f"당신의 사주 원국은 8글자 중 {strongest_elem}의 기운이 가장 강하고, {weakest_str}의 기운이 상대적으로 약합니다. 일간({day_stem})의 강약은 {strength}으로, {strength_desc} "
+
+    if weakest_elem:
+        elem_advice = {
+            "목": "숲이나 공원을 자주 걷고, 새로운 것을 배우거나 기획하는 활동이 도움이 됩니다.",
+            "화": "햇빛을 쬐고, 밝은 색상의 옷을 입거나 사람들과 어울려 에너지를 나누세요.",
+            "토": "규칙적인 생활과 안정적인 루틴을 만들고, 땅을 밟으며 산책하는 것이 좋습니다.",
+            "금": "불필요한 물건을 정리하고, 결단력을 기르며, 명상이나 근력 운동을 추천합니다.",
+            "수": "충분한 수분을 섭취하고, 물과 관련된 공간(바다, 강)을 찾거나 유연한 사고를 기르세요.",
+        }
+        analysis += f"부족한 {weakest_str}의 기운을 채우기 위해 {elem_advice.get(weakest_elem[0], '균형 잡힌 생활을 유지하세요.')}"
+    else:
+        analysis += "오행이 골고루 분포되어 있어 큰 결핍은 없습니다. 다만 과한 오행을 조절하는 지혜가 필요합니다."
+
+    return analysis
+
+
+# ==========================================
+# [4] RAG(ChromaDB + 키워드 폴백) + AI/오프라인 답변 엔진
+# ==========================================
+def get_file_hash(filepaths):
+    hasher = hashlib.md5()
+    for path in sorted(filepaths):
+        if os.path.exists(path):
+            hasher.update(path.encode("utf-8"))
+            with open(path, "rb") as f:
+                hasher.update(f.read())
+    return hasher.hexdigest()
+
+
+def clean_pdf_text(text):
+    if not text:
+        return ""
+    text = re.sub(r"Page \d+ of \d+", " ", text)
+    text = re.sub(r"타고난 사주 팔자,\s*내 편으로 만드는 실전 개운법\s*\|\s*저자:\s*나운명리\s*\(무단 복제 및 유포 금지\)", " ", text)
+    text = re.sub(r"[\r\n\t]+", " ", text)
+    text = re.sub(r"\s+", " ", text)
+    return text.strip()
+
+
+def _split_chunks(text, chunk_size=750, overlap=140):
+    if not text:
+        return []
+    if RecursiveCharacterTextSplitter is not None:
+        splitter = RecursiveCharacterTextSplitter(
+            chunk_size=chunk_size,
+            chunk_overlap=overlap,
+            separators=["\n\n", "\n", ".", "다.", "요.", " ", ""],
+        )
+        return [c.strip() for c in splitter.split_text(text) if c.strip()]
+    chunks = []
+    start = 0
+    step = max(100, chunk_size - overlap)
+    while start < len(text):
+        part = text[start : start + chunk_size].strip()
+        if part:
+            chunks.append(part)
+        start += step
+    return chunks
+
+
+@st.cache_resource
+def _load_corpus_chunks():
+    existing_pdfs = [f for f in PDF_FILES if os.path.exists(f)]
+    chunks = []
+    for pdf_path in existing_pdfs:
+        try:
+            reader = PdfReader(pdf_path)
+            if reader.is_encrypted:
+                try:
+                    reader.decrypt("")
+                except Exception:
+                    continue
+            pages_text = []
+            for idx, page in enumerate(reader.pages, 1):
+                ptxt = page.extract_text() or ""
+                if ptxt.strip():
+                    pages_text.append(f"[{pdf_path} {idx}쪽] {clean_pdf_text(ptxt)}")
+            joined = " ".join(pages_text)
+            for c_idx, ch in enumerate(_split_chunks(joined)):
+                chunks.append({"id": f"{pdf_path}_{c_idx}", "source": pdf_path, "text": ch})
+        except Exception:
+            continue
+    return chunks
+
+
+@st.cache_resource
+def get_chroma_collection():
+    if not HAS_CHROMA:
+        return None
+    try:
+        client = chromadb.PersistentClient(path="./chroma_db")
+        ef = embedding_functions.DefaultEmbeddingFunction()
+        return client.get_or_create_collection(name="nawoon_saju", embedding_function=ef)
+    except Exception:
+        return None
+
+
+def auto_learn_pdf():
+    existing_pdfs = [f for f in PDF_FILES if os.path.exists(f)]
+    if not existing_pdfs:
+        return
+
+    current_hash = get_file_hash(existing_pdfs)
+    conn = _get_conn()
+    c = conn.cursor()
+    c.execute("SELECT value FROM system WHERE key='merged_pdf_hash'")
+    row = c.fetchone()
+    saved_hash = row["value"] if row else None
+    conn.close()
+
+    if current_hash == saved_hash:
+        return
+
+    _load_corpus_chunks.clear()
+    chunks = _load_corpus_chunks()
+
+    if HAS_CHROMA:
+        try:
+            if os.path.exists("./chroma_db"):
+                shutil.rmtree("./chroma_db", ignore_errors=True)
+            get_chroma_collection.clear()
+            collection = get_chroma_collection()
+            if collection is not None and chunks:
+                batch_size = 100
+                for i in range(0, len(chunks), batch_size):
+                    batch = chunks[i : i + batch_size]
+                    collection.add(
+                        documents=[b["text"] for b in batch],
+                        metadatas=[{"source": b["source"]} for b in batch],
+                        ids=[b["id"] for b in batch],
+                    )
+        except Exception:
+            pass
+
+    conn = _get_conn()
+    c = conn.cursor()
+    c.execute("INSERT OR REPLACE INTO system (key, value) VALUES ('merged_pdf_hash', ?)", (current_hash,))
+    conn.commit()
+    conn.close()
+
+
+def retrieve_knowledge(query, n_results=3):
+    chunks = _load_corpus_chunks()
+    collection = get_chroma_collection()
+    if collection is not None:
+        try:
+            if collection.count() > 0:
+                res = collection.query(query_texts=[query], n_results=n_results)
+                docs = (res.get("documents") or [[]])[0]
+                if docs:
+                    return "\n\n".join(docs)
+        except Exception:
+            pass
+
+    if not chunks:
+        return ""
+    tokens = [t for t in re.findall(r"[가-힣A-Za-z0-9]{2,}", query or "") if len(t) >= 2]
+    scored = []
+    for ch in chunks:
+        txt = ch["text"]
+        score = sum(txt.count(tok) * (2 if len(tok) >= 3 else 1) for tok in tokens)
+        if score > 0:
+            scored.append((score, txt))
+    scored.sort(key=lambda x: x[0], reverse=True)
+    if scored:
+        return "\n\n".join([t for _, t in scored[:n_results]])
+    return "\n\n".join([c["text"] for c in chunks[:n_results]])
+
+
+def find_snippet(raw_context, keywords, max_len=95):
+    cleaned = clean_pdf_text(raw_context)
+    for s in re.split(r"[.]", cleaned):
+        s = re.sub(r"\[[^\]]+\]", "", s).strip()
+        if 18 <= len(s) <= max_len and any(k in s for k in keywords):
+            return s
+    return None
+
+
+def generate_curated_answer(question, saju_context, row, raw_context):
+    if not isinstance(row, dict):
+        row = {}
+    q = (question or "").lower()
+    day_master = row.get("day_stem", "")
+    day_elem = ELEMENT.get(day_master, "")
+    saju_analysis = analyze_saju(row)
+
+    if any(k in q for k in ["이사", "이주", "방향", "집", "주거", "부동산"]):
+        base = f"새로운 공간으로의 이동을 고민하고 계시군요. 낯선 환경에 대한 기대와 두려움이 공존하는 건 당연한 마음입니다. 사주를 살펴보면, {saju_analysis} 이사 방향은 당신에게 부족한 오행을 보충해주는 방향이 좋습니다. "
+        snippet = find_snippet(raw_context, ["이사", "방향", "용신", "공간", "부동산"])
+        if snippet:
+            base += f'전자책에 따르면 "{snippet}"라고 조언합니다. '
+        base += "심리적으로는 지금의 불안을 인정하고, 새로운 공간에서의 긍정적인 루틴을 미리 그려보세요. 그것이 좋은 기운을 부르는 첫걸음입니다."
+        return base
+
+    if any(k in q for k in ["사업", "창업", "동업", "아이템", "자영업", "프랜차이즈", "업종"]):
+        industry = {
+            "목": "교육, 출판, 디자인, 패션, 식물/원예, 컨설팅",
+            "화": "IT, 미디어, 방송, AI, 에너지, 뷰티, 엔터테인먼트",
+            "토": "부동산, 건설, 플랫폼, 중개, 요식업, 유통",
+            "금": "금융, 기계, 의료, 법무, 정밀기술, 자동차",
+            "수": "무역, 유통, 컨설팅, 여행, 수산, 심리상담",
+        }.get(day_elem, "자신의 전문성을 살릴 수 있는 분야")
+        base = f"새로운 도전을 앞두고 설렘과 불안이 교차하시겠어요. 사업은 용기만으로도, 두려움만으로도 할 수 없는 일이지요. 당신의 원국을 분석해보면, {saju_analysis} {day_elem}의 기운을 살릴 수 있는 분야, 예를 들어 {industry} 쪽이 당신의 강점과 잘 맞습니다. "
+        snippet = find_snippet(raw_context, ["사업", "창업", "동업", "아이템", "업종"])
+        if snippet:
+            base += f'전자책의 기록에 따르면 "{snippet}"라고 조언합니다. '
+        base += "심리학적으로는 실패에 대한 두려움을 '배움의 과정'으로 재정의해보세요. 지금은 작은 검증을 통해 자신감을 쌓는 시기입니다."
+        return base
+
+    if any(k in q for k in ["재물", "돈", "투자", "자산", "재테크", "부자", "금전"]):
+        base = f"경제적 안정에 대한 갈망은 누구나 느끼는 자연스러운 감정입니다. 당신이 재물에 관심을 갖는 것은 미래를 준비하려는 건강한 신호입니다. 사주를 살펴보면, {saju_analysis} 2026 병오년의 확산과 2027 정미년의 옥석 가리기를 염두에 두고, 현금 흐름과 리스크 관리를 함께 챙기세요. "
+        snippet = find_snippet(raw_context, ["재물", "재성", "정재", "편재", "현금", "유동성"])
+        if snippet:
+            base += f'전자책에서는 "{snippet}"라고 조언합니다. '
+        base += "심리학적으로는 돈에 대한 불안을 인정하되, 그것이 당신의 삶을 지배하게 두지 마세요. 재물은 서두르지 않을 때 오히려 더 크게 모입니다."
+        return base
+
+    if any(k in q for k in ["결혼", "연애", "배우자", "인연", "궁합", "애정", "재회", "짝사랑"]):
+        base = f"인연을 기다리고 사랑을 꿈꾸는 당신의 마음이 느껴집니다. 사랑 앞에서 조급함과 외로움이 교차하는 것은 지극히 자연스러운 감정입니다. 사주를 살펴보면, {saju_analysis} 감정의 파도를 넘어 서로의 속도와 생활 리듬을 존중하는 사람이 진짜 인연입니다. "
+        snippet = find_snippet(raw_context, ["인연", "배우자", "결혼", "도화", "홍염", "재회"])
+        if snippet:
+            base += f'전자책에 따르면 "{snippet}"라고 합니다. '
+        base += "심리학적으로는 인연을 '찾는 것'이 아니라 '준비하는 것'으로 관점을 바꿔보세요. 자신을 먼저 사랑할 때, 진짜 사랑이 찾아옵니다."
+        return base
+
+    if any(k in q for k in ["건강", "몸", "병원", "질병", "수술", "아프"]):
+        base = f"몸과 마음의 건강을 걱정하는 당신의 마음이 느껴집니다. 건강에 대한 관심은 삶을 소중히 여기는 첫걸음입니다. 사주를 살펴보면, {saju_analysis} 특히 계절 변화와 화토(火土) 조열·수분 균형 관리가 중요합니다. "
+        snippet = find_snippet(raw_context, ["건강", "질병", "오행", "장부", "수면", "수분"])
+        if snippet:
+            base += f'전자책에서는 "{snippet}"라고 강조합니다. '
+        base += "심리학적으로는 과로와 스트레스가 면역력을 떨어뜨린다는 사실을 기억하세요. 수면·수분·규칙적 식사, 이 세 가지를 지키는 것만으로도 큰 차이가 납니다."
+        return base
+
+    if any(k in q for k in ["성격", "기질", "장점", "단점", "성향", "나는 어떤", "타고난"]):
+        base = f"자신의 본질을 이해하고 싶다는 것은 성장의 강력한 신호입니다. 당신은 자신을 더 깊이 알고 싶어 하는 사람입니다. 사주를 살펴보면, {saju_analysis} 장점은 관찰력과 집중력, 단점은 지나친 완벽주의나 자기 소진입니다. "
+        snippet = find_snippet(raw_context, ["성정", "기질", "일간", "성격", "완벽"])
+        if snippet:
+            base += f'전자책에서는 "{snippet}"라고 표현합니다. '
+        base += "심리학적으로는 자신의 단점을 억누르지 말고, 그것을 장점의 이면으로 바라보는 연습이 필요합니다. 자기 수용이 곧 성장의 시작입니다."
+        return base
+
+    if any(k in q for k in ["힘들", "우울", "감정", "기복", "불안", "스트레스", "고민", "포기"]):
+        base = f"지금 많이 지쳐 있으시군요. 그 마음 충분히 이해합니다. 힘들 때는 힘들다고 말할 수 있는 용기가 필요합니다. 당신의 사주를 살펴보면, {saju_analysis} 그 감수성과 섬세함이 위기를 넘기는 힘이 될 수 있습니다. "
+        snippet = find_snippet(raw_context, ["인성", "편인", "감정", "예술", "상상력", "내면"])
+        if snippet:
+            base += f'전자책에서는 "{snippet}"라고 위로합니다. '
+        base += "심리학적으로는 지금의 감정을 판단하지 말고 그저 흘려보내는 연습을 해보세요. 잠시 멈추고 스스로를 돌보는 것이 가장 중요합니다."
+        return base
+
+    if any(k in q for k in ["올해", "운세", "전체", "흐름", "2026", "2027", "신년", "앞으로", "이직", "승진"]):
+        base = f"앞날에 대한 기대와 궁금증이 크시군요. 미래를 준비하려는 당신의 태도는 매우 긍정적입니다. 사주를 살펴보면, {saju_analysis} 2026 병오년 연말에는 불필요한 일을 정리하고, 2027 정미년 정밀 제련과 수확의 흐름에 맞춰 실속과 문서·기반을 다져보세요. "
+        snippet = find_snippet(raw_context, ["2027", "정미", "병오", "세운", "대운", "이직", "승진"])
+        if snippet:
+            base += f'전자책에 따르면 "{snippet}"라고 분석합니다. '
+        base += "심리학적으로는 미래에 대한 불안을 '설계의 기회'로 바꿔보세요. 한 걸음씩 나아가는 과정 자체가 의미 있습니다."
+        return base
+
+    if any(k in q for k in ["학업", "시험", "공부", "유학", "자격증", "수능", "고시"]):
+        base = f"목표를 향해 나아가는 당신의 노력이 대단합니다. 학업과 시험은 인내와 집중력의 싸움이지요. 사주를 살펴보면, {saju_analysis} 인성(학습·문서)과 식상(출력·정리)의 균형을 맞추면 준비 효율이 높아집니다. "
+        snippet = find_snippet(raw_context, ["학업", "시험", "인성", "문창", "학당"])
+        if snippet:
+            base += f'전자책에서는 "{snippet}"라고 조언합니다. '
+        base += "심리학적으로는 결과에 대한 집착보다 과정에서의 작은 성취에 집중해보세요. 그 작은 성취들이 모여 큰 결과를 만듭니다."
+        return base
+
+    if any(k in q for k in ["인간관계", "대인", "친구", "동료", "상사", "부하", "인덕"]):
+        base = f"사람들과의 관계에서 오는 고민이 많으시군요. 인간관계는 삶의 기쁨이자 때로는 가장 큰 상처의 근원이기도 합니다. 사주를 살펴보면, {saju_analysis} 경계선과 소통의 균형을 잡는 것이 중요합니다. "
+        snippet = find_snippet(raw_context, ["인간관계", "귀인", "비견", "겁재", "인덕"])
+        if snippet:
+            base += f'전자책에 따르면 "{snippet}"라고 합니다. '
+        base += "심리학적으로는 모든 관계를 '완벽하게' 유지하려는 부담을 내려놓으세요. 진짜 인연은 당신이 애쓰지 않아도 곁에 남는 사람들입니다."
+        return base
+
+    base_templates = [
+        f"'{question}'에 대해 고민이 많으시군요. 그 마음 충분히 이해합니다. 당신의 사주 원국을 분석해보면, {saju_analysis} ",
+        f"당신이 '{question}'을 고민하시는군요. 사주는 정해진 운명이 아니라 가능성의 지도입니다. {saju_analysis} ",
+        f"'{question}'에 대한 답을 찾고 계시군요. {saju_analysis} ",
+    ]
+    base = random.choice(base_templates)
+    snippet = find_snippet(raw_context, ["사주", "운명", "기질", "흐름", "인생", "선택"])
+    if snippet:
+        base += f'전자책의 기록에 따르면 "{snippet}"라고 전합니다. '
+    base += "심리학적으로는 지금의 고민을 '문제'가 아닌 '성장의 기회'로 바라보세요. 자신의 기질을 이해하고 받아들일 때, 비로소 운명의 주인이 될 수 있습니다."
+    return base
+
+
+def _call_gemini_api(api_key, prompt):
+    key = (api_key or "").strip()
+    if not key:
+        return None
+    model_candidates = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"]
+
+    if HAS_GENAI_NEW:
+        try:
+            client = genai_new.Client(api_key=key)
+            for m_name in model_candidates:
+                try:
+                    resp = client.models.generate_content(model=m_name, contents=prompt)
+                    txt = getattr(resp, "text", None)
+                    if txt and txt.strip():
+                        return txt.strip()
+                except Exception:
+                    continue
+        except Exception:
+            pass
+
+    if HAS_GENAI_LEGACY:
+        try:
+            genai_legacy.configure(api_key=key)
+            for m_name in model_candidates:
+                try:
+                    model = genai_legacy.GenerativeModel(m_name)
+                    resp = model.generate_content(prompt)
+                    txt = getattr(resp, "text", None)
+                    if txt and txt.strip():
+                        return txt.strip()
+                except Exception:
+                    continue
+        except Exception:
+            pass
+
+    return None
+
+
+def chat_like_human(question, saju_context, mode="chat", row=None):
+    raw_context = retrieve_knowledge(f"{saju_context} {question}", n_results=3)
+    api_key = st.session_state.get("api_key", "") or _get_secret_api_key()
+    saju_analysis = analyze_saju(row)
+
+    if not api_key:
+        if mode == "report" and isinstance(row, dict) and row:
+            return generate_offline_ganmyeongji(row, raw_context), True
+        return generate_curated_answer(question, saju_context, row, raw_context), True
+
+    if mode == "report":
+        prompt = f"""
+당신은 29년 경력의 노련한 명리학자이자 철학관 원장입니다.
+사용자의 사주를 풀이한 '전통 간명지(看命紙)'를 작성해 주세요.
+번호나 글머리 기호 없이, '명국(命局)의 대요', '타고난 성정(性情)', '직업과 재물(財物)', '대운(大運)과 조언' 소제목과 함께 차분하고 깊이 있는 문어체(~이다)로 작성하세요.
+
+[사주 정보]: {saju_context}
+[사주 원국 분석]: {saju_analysis}
+[참고 전자책 발췌]: {raw_context}
+"""
+    else:
+        prompt = f"""
+당신은 심리학적 공감 능력과 정통 명리학을 겸비한 상담가입니다.
+[상담 원칙]
+1. 먼저 내담자의 감정에 따뜻하게 공감하고 위로하세요.
+2. 내담자의 사주 원국({saju_analysis})을 바탕으로 구체적인 근거를 설명하세요.
+3. 현실적이고 실천 가능한 행동 지침을 1~2가지 제시하세요.
+4. 전자책 발췌 내용을 자연스럽게 녹여내되 과도한 기호나 번호 목록은 피하세요.
+
+[사주 정보]: {saju_context}
+[사주 원국 분석]: {saju_analysis}
+[참고 전자책 발췌]: {raw_context}
+[내담자의 고민]: {question}
+"""
+
+    ai_text = _call_gemini_api(api_key, prompt)
+    if ai_text:
+        cleaned = re.sub(r"\{[^{}]*\}", "", ai_text).strip()
+        return cleaned, False
+
+    if mode == "report" and isinstance(row, dict) and row:
+        return generate_offline_ganmyeongji(row, raw_context), True
+    return generate_curated_answer(question, saju_context, row, raw_context), True
+
+
+def generate_offline_ganmyeongji(row, raw_context):
+    if not isinstance(row, dict):
+        row = {}
+    day_master = row.get("day_stem", "甲")
+    day_elem = ELEMENT.get(day_master, "")
+    month_branch = row.get("month_branch", "子")
+    saju_analysis = analyze_saju(row)
+
+    def find_snip(keywords, max_len=105):
+        cleaned = clean_pdf_text(raw_context) if raw_context else ""
+        for s in re.split(r"[.]", cleaned):
+            s = re.sub(r"\[[^\]]+\]", "", s).strip()
+            if 18 <= len(s) <= max_len and any(k in s for k in keywords):
+                return s
+        return None
+
+    myeongguk = f"당신의 일간은 {day_master}({day_elem})이며, 월지는 {month_branch}입니다. {saju_analysis} "
+    s = find_snip(["일간", "명국", "기질", "월지"])
+    if s:
+        myeongguk += f'전자책에서는 "{s}"라고 전합니다. '
+
+    seongjeong = f"{day_master}({day_elem}) 일간의 성정은 섬세함과 추진력이 공존하는 구조입니다. 겉으로는 차분해 보이지만, 내면에는 강한 의지와 자존심이 자리하고 있습니다. "
+    s = find_snip(["성정", "성격", "기질", "완벽"])
+    if s:
+        seongjeong += f'"{s}"라는 기록이 이를 뒷받침합니다. '
+    seongjeong += "자신의 기질을 이해할 때, 인간관계와 커리어 모두에서 더 나은 선택을 할 수 있습니다."
+
+    job_wealth = f"직업과 재물에 관해서는 {day_master}의 {day_elem} 기운이 발현되는 분야에서 성취가 큽니다. 급격한 확장보다 '내실 있는 성장'이 당신의 재물 구조에 맞습니다. "
+    s = find_snip(["직업", "재물", "적성", "커리어", "재성"])
+    if s:
+        job_wealth += f'전자책의 기록에 따르면 "{s}"이라고 조언합니다. '
+    job_wealth += "돈은 서두르지 않을 때 오히려 더 크게 모입니다."
+
+    daeun = "2026 병오년의 확장과 정리 국면을 거쳐 2027 정미년 정밀 제련과 수확의 흐름으로 이어집니다. "
+    s = find_snip(["2027", "정미", "병오", "대운", "세운"])
+    if s:
+        daeun += f'"{s}"라는 기록이 있습니다. '
+    daeun += "지금의 노력이 곧 단단한 결실로 이어질 것입니다. 흔들리지 말고 나아가세요."
+
+    return (
+        f"<div class='ganmyeongji-section-title'>명국(命局)의 대요</div><div class='ganmyeongji-text'>{myeongguk}</div>"
+        f"<div class='ganmyeongji-section-title'>타고난 성정(性情)</div><div class='ganmyeongji-text'>{seongjeong}</div>"
+        f"<div class='ganmyeongji-section-title'>직업과 재물(財物)</div><div class='ganmyeongji-text'>{job_wealth}</div>"
+        f"<div class='ganmyeongji-section-title'>대운(大運)과 조언</div><div class='ganmyeongji-text'>{daeun}</div>"
+    )
+
+
+def format_to_ganmyeongji(text):
+    if not text:
+        return ""
+    text = re.sub(r"^\s*\d+\.\s*", "", text, flags=re.MULTILINE)
+    text = re.sub(r"^\s*[-*#]+\s*", "", text, flags=re.MULTILINE)
+    paragraphs = text.split("\n")
+    formatted_html = ""
+    for p in paragraphs:
+        p = p.strip()
+        if not p:
+            continue
+        if len(p) < 34 and not p.endswith(("다.", "요.", "음.", "함.")):
+            clean_title = re.sub(r"[\[\]\(\)0-9.*#]", "", p).strip()
+            if clean_title:
+                formatted_html += f"<div class='ganmyeongji-section-title'>{clean_title}</div>"
+        else:
+            formatted_html += f"<div class='ganmyeongji-text'>{p}</div>"
+    return formatted_html
+
+
+# ==========================================
+# [5] UI 렌더링
+# ==========================================
+def nav_bar():
+    cur = st.session_state.page
+    email = st.session_state.get("email", "")
+    rec = get_user_record(email)
+    unlocked = is_user_unlocked(email)
+    effective_tier = rec["plan_tier"] if unlocked else "FREE"
+    effective_limit = rec["chat_limit"] if unlocked else FREE_CHAT_LIMIT
+    used = rec["usage_count"]
+
+    if effective_tier == "PRO":
+        rem_text = "플랜 <b>PRO</b> · 채팅 무제한"
+    elif not unlocked and rec["plan_tier"] != "FREE":
+        rem_text = f"잠금 <b>{rec['plan_tier']}</b> · 인증 필요"
+    else:
+        rem_text = f"플랜 <b>{effective_tier}</b> · 채팅 {max(0, effective_limit - used)}회"
+
+    pillars_badge = f" · {st.session_state.profile_pillars}" if st.session_state.profile_pillars else ""
+    topbar_html = (
+        f'<div class="nawoon-topbar">'
+        f'<div class="nawoon-brand"><span>☯ 나운명리</span><span class="nawoon-badge">사주 AI 챗봇{pillars_badge}</span></div>'
+        f'<div class="plan-status-pill">{rem_text}</div>'
+        f"</div>"
+    )
+    st.markdown(topbar_html, unsafe_allow_html=True)
+
+    nav_items = [
+        ("home", "홈", '<path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/><path d="M9.5 20v-6h5v6"/>'),
+        ("chat", "상담", '<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>'),
+        ("result", "명식", '<rect x="4" y="3" width="16" height="18" rx="2"/><line x1="8" y1="8" x2="16" y2="8"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="8" y1="16" x2="12" y2="16"/>'),
+        ("daily", "오늘", '<circle cx="12" cy="12" r="4.5"/><line x1="12" y1="2.5" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="21.5"/><line x1="2.5" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="21.5" y2="12"/><line x1="5.2" y1="5.2" x2="7" y2="7"/><line x1="17" y1="17" x2="18.8" y2="18.8"/><line x1="18.8" y1="5.2" x2="17" y2="7"/><line x1="7" y1="17" x2="5.2" y2="18.8"/>'),
+        ("premium", "플랜", '<circle cx="12" cy="12" r="9"/><polygon points="15.5 8.5 13.8 13.8 8.5 15.5 10.2 10.2 15.5 8.5"/>'),
+        ("ebook", "전자책", '<path d="M2 4h6a4 4 0 0 1 4 4v12a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v12a3 3 0 0 1 3-3h7z"/>'),
+    ]
+
+    links_html = "".join(
+        f'<a class="nawoon-nav-link {"active" if (cur == key or (key == "home" and cur == "birth") or (key == "result" and cur == "timeline")) else ""}" href="?tab={key}" target="_self"><svg viewBox="0 0 24 24">{svg_path}</svg><span>{label}</span></a>'
+        for key, label, svg_path in nav_items
+    )
+    st.markdown(f'<nav class="nawoon-bottom-nav">{links_html}</nav>', unsafe_allow_html=True)
+
+
+def render_myeongshik_simple(row):
+    if not isinstance(row, dict) or not row:
+        return
+    day_stem = row.get("day_stem", "甲")
+    order = [
+        ("時 (말년)", row.get("hour_stem"), row.get("hour_branch")),
+        ("日 (본원)", row.get("day_stem"), row.get("day_branch")),
+        ("月 (청년)", row.get("month_stem"), row.get("month_branch")),
+        ("年 (초년)", row.get("year_stem"), row.get("year_branch")),
+    ]
+    heads = "".join(f"<th>{lab}</th>" for lab, _, _ in order)
+    row_sip_st, row_st, row_br, row_sip_br = [], [], [], []
+
+    for idx, (_, stem, branch) in enumerate(order):
+        stem, branch = stem or "?", branch or "?"
+        sip_s = "일간(나)" if idx == 1 else get_sipsung_label(day_stem, stem)
+        sip_b = get_sipsung_label(day_stem, branch)
+        row_sip_st.append(f"<td style='font-size:11.5px; color:#f7dc9c; font-weight:700; padding:6px 2px;'>{sip_s}</td>")
+        row_st.append(f"<td style='background:{STEM_COLOR.get(stem,'#444')};color:#fff;font-family:var(--font-serif);font-size:1.55rem;font-weight:800;padding:11px 4px;'>{stem}<div style='font-size:10.5px;font-weight:500;opacity:0.9;'>{STEM_HANGUL.get(stem,'')}({ELEMENT.get(stem,'')})</div></td>")
+        row_br.append(f"<td style='background:{BRANCH_BG.get(branch,'#333')};color:{BRANCH_FG.get(branch,'#fff')};font-family:var(--font-serif);font-size:1.55rem;font-weight:800;padding:11px 4px;'>{branch}<div style='font-size:10.5px;font-weight:500;opacity:0.9;'>{BRANCH_HANGUL.get(branch,'')}({ELEMENT.get(branch,'')})</div></td>")
+        row_sip_br.append(f"<td style='font-size:11.5px; color:#e6c17a; font-weight:600; padding:6px 2px;'>{sip_b}</td>")
+
+    elems = [
+        ELEMENT[row[k]]
+        for k in ["year_stem", "month_stem", "day_stem", "hour_stem", "year_branch", "month_branch", "day_branch", "hour_branch"]
+        if row.get(k) in ELEMENT
+    ]
+    counts = Counter(elems)
+    el_colors = {"목": "#6ee7b7", "화": "#fca5a5", "토": "#fcd34d", "금": "#e2e8f0", "수": "#93c5fd"}
+    el_hanja = {"목": "목(木)", "화": "화(火)", "토": "토(土)", "금": "금(金)", "수": "수(水)"}
+    bars_html = "".join(
+        f"<div class='ohaeng-bar-row'><span class='ohaeng-label' style='color:{el_colors[e]};'>{el_hanja[e]}</span><div class='ohaeng-track'><div class='ohaeng-fill' style='width:{max(6, int(round((counts.get(e, 0) / 8) * 100)))}%; background:{el_colors[e]};'></div></div><span class='ohaeng-pct'>{counts.get(e, 0)}개 ({int(round((counts.get(e, 0) / 8) * 100))}%)</span></div>"
+        for e in ["목", "화", "토", "금", "수"]
+    )
+
+    html = (
+        f"<div class='saju-card'>"
+        f"<div class='saju-title'><span>四柱八字 (사주 원국 명식표)</span><span style='font-size:12px;color:#f7dc9c;'>{STEM_HANGUL.get(day_stem,'')}{BRANCH_HANGUL.get(row.get('day_branch',''),'')}일주</span></div>"
+        f"<table class='saju-table'><tr>{heads}</tr><tr>{''.join(row_sip_st)}</tr><tr>{''.join(row_st)}</tr><tr>{''.join(row_br)}</tr><tr>{''.join(row_sip_br)}</tr></table>"
+        f"<div style='margin-top:14px; padding-top:12px; border-top:1px solid rgba(230,193,122,0.2);'>"
+        f"<div style='font-size:12.5px; font-weight:700; color:#e6c17a; margin-bottom:8px;'>五行 에너지 분포</div>{bars_html}</div></div>"
+    )
+    st.markdown(html, unsafe_allow_html=True)
+
+
+def _render_seun_card(title="📅 세운 (연도별 흐름)", intro=""):
+    cur_year = datetime.now().year
+    seun_list = get_seun_list(cur_year)
+    chips = []
+    for item in seun_list:
+        y = item["year"]
+        gz = item["ganzhi"]
+        if y == cur_year:
+            chips.append(f"<span class='chip' style='border-color:#f7dc9c; background:rgba(118,35,30,0.45);'>{y} {gz} ★올해</span>")
+        else:
+            chips.append(f"<span class='chip'>{y} {gz}</span>")
+    intro_html = f"<div style='font-size:13px; color:#b5bfd3; line-height:1.65; margin-bottom:10px;'>{intro}</div>" if intro else ""
+    st.markdown(
+        f"<div class='saju-card'><div class='saju-title'><span>{title}</span></div>{intro_html}<div>{''.join(chips)}</div></div>",
+        unsafe_allow_html=True,
+    )
+
+
+def render_dayun_simple(dayun, forward=True, show_detail=False):
+    if not dayun:
+        return
+    cells = []
+    detail_rows = []
+    cur_year = datetime.now().year
+    for d in dayun:
+        gz = d.get("ganzhi") or "??"
+        hg = d.get("hangul") or gz
+        stem, br = (gz[0], gz[1]) if len(gz) >= 2 else ("?", "?")
+        st_yr = int(d.get("start_year", cur_year))
+        is_cur = st_yr <= cur_year < st_yr + 10
+        border_style = "border: 1.5px solid #f7dc9c; background: rgba(118,35,30,0.35);" if is_cur else ""
+        cells.append(
+            f"<td style='padding:6px 3px;{border_style}'>"
+            f"<div style='font-size:10.5px;color:#f7dc9c;font-weight:700;'>{d.get('start_age')}-{d.get('end_age')}</div>"
+            f"<div style='background:{STEM_COLOR.get(stem,'#444')};color:#fff;font-family:var(--font-serif);font-weight:800;padding:7px 2px;border-radius:4px 4px 0 0'>{stem}</div>"
+            f"<div style='background:{BRANCH_BG.get(br,'#333')};color:{BRANCH_FG.get(br,'#fff')};font-family:var(--font-serif);font-weight:800;padding:7px 2px;border-radius:0 0 4px 4px'>{br}</div>"
+            f"</td>"
+        )
+        badge_txt = " <span class='nawoon-badge'>현재 대운</span>" if is_cur else ""
+        el_pair = f"{ELEMENT.get(stem, '')}·{ELEMENT.get(br, '')}"
+        detail_rows.append(
+            f"<div class='dayun-item-row {'active-dayun' if is_cur else ''}'>"
+            f"<div><b>{d.get('start_age')}~{d.get('end_age')}세</b> ({st_yr}~{st_yr+9}년){badge_txt}</div>"
+            f"<div style='font-family:var(--font-serif);color:#f7dc9c;font-weight:700;'>{gz} ({hg}) · {el_pair}</div>"
+            f"</div>"
+        )
+
+    direction = "순행" if forward else "역행"
+    detail_html = ""
+    if show_detail and detail_rows:
+        detail_html = (
+            f"<div style='margin-top:14px; padding-top:12px; border-top:1px solid rgba(230,193,122,0.22);'>"
+            f"<div style='font-size:12.5px; font-weight:700; color:#e6c17a; margin-bottom:8px;'>📌 연도·연령대별 대운 상세 흐름</div>"
+            f"{''.join(detail_rows)}</div>"
+        )
+
+    html = (
+        f"<div class='saju-card'>"
+        f"<div class='saju-title'><span>🌊 10년 대운 흐름 ({direction})</span><span style='font-size:11.5px;color:#b5bfd3;'>현재 대운 강조</span></div>"
+        f"<table class='saju-table'><tr>{''.join(cells)}</tr></table>{detail_html}</div>"
+    )
+    st.markdown(html, unsafe_allow_html=True)
+
+
+def render_daily_hero(fort):
+    today_str = datetime.now().strftime("%Y년 %m월 %d일")
+    phy, emo, intel = fort["bio"]["신체"], fort["bio"]["감정"], fort["bio"]["지성"]
+
+    def state_txt(v):
+        if v >= 0.5:
+            return "최상승 구간"
+        if v >= 0.1:
+            return "안정 활력기"
+        if v > -0.1:
+            return "전환 주의일"
+        if v > -0.5:
+            return "충전 완만기"
+        return "휴식 권장기"
+
+    lucky = fort.get("lucky", {"dir": "동남방", "color": "청록 · 금색", "num": "3 · 8", "food": "신선한 잎채소"})
+    weak_el = fort.get("weakest_elem", "수")
+    today_x = f"{12 + (3 / 14) * 336:.1f}"
+
+    hero_html = (
+        f"<div class='hero-daily'>"
+        f"<div class='hero-date'>{today_str} · 오늘 일진 {fort['today']}</div>"
+        f"<div class='hero-title'>오늘은 「{fort['theme']}」의 날</div>"
+        f"<div class='hero-desc'>{fort['desc']}</div>"
+        f"<div class='hero-score'>{fort['score']}점</div></div>"
+    )
+
+    bio_card_html = (
+        f"<div class='saju-card'>"
+        f"<div class='saju-title'><span>📈 오늘의 바이오리듬 & 명리 운기</span><span style='font-size:12px;color:#f7dc9c;'>종합 {fort['score']}점</span></div>"
+        f"<div class='bio-metrics-grid'>"
+        f"<div class='bio-stat-box'><div class='bio-stat-label'>신체 리듬</div><div class='bio-stat-val' style='color:#6ee7b7;'>{int(phy*100):+d}%</div><div class='bio-stat-state'>{state_txt(phy)}</div></div>"
+        f"<div class='bio-stat-box'><div class='bio-stat-label'>감성 리듬</div><div class='bio-stat-val' style='color:#fca5a5;'>{int(emo*100):+d}%</div><div class='bio-stat-state'>{state_txt(emo)}</div></div>"
+        f"<div class='bio-stat-box'><div class='bio-stat-label'>지성 리듬</div><div class='bio-stat-val' style='color:#93c5fd;'>{int(intel*100):+d}%</div><div class='bio-stat-state'>{state_txt(intel)}</div></div>"
+        f"<div class='bio-stat-box'><div class='bio-stat-label'>일진 운기</div><div class='bio-stat-val' style='color:#f7dc9c;'>{fort['score']}점</div><div class='bio-stat-state'>{fort['theme']}</div></div>"
+        f"</div>"
+        f"<div class='bio-chart-wrap'>"
+        f'<svg viewBox="0 0 360 140" width="100%" height="135" xmlns="http://www.w3.org/2000/svg">'
+        f'<line x1="12" y1="70" x2="348" y2="70" stroke="rgba(230,193,122,0.28)" stroke-dasharray="3,3" stroke-width="1" />'
+        f'<line x1="{today_x}" y1="12" x2="{today_x}" y2="130" stroke="#f7dc9c" stroke-width="1.4" stroke-dasharray="2,2" />'
+        f'<text x="{today_x}" y="11" fill="#f7dc9c" font-size="9.5" text-anchor="middle">오늘</text>'
+        f'<polyline fill="none" stroke="#6ee7b7" stroke-width="2.2" points="{fort["chart_pts"]["phy"]}" />'
+        f'<polyline fill="none" stroke="#fca5a5" stroke-width="2.2" points="{fort["chart_pts"]["emo"]}" />'
+        f'<polyline fill="none" stroke="#93c5fd" stroke-width="2.2" points="{fort["chart_pts"]["int"]}" />'
+        f"</svg>"
+        f"<div class='bio-legend'><span>● 신체(23일)</span><span>● 감성(28일)</span><span>● 지성(33일)</span><span style='color:#f7dc9c;'>│ 오늘 기준선</span></div>"
+        f"</div></div>"
+    )
+
+    rhythm_tip = (
+        f"지성 리듬({int(intel*100):+d}%)이 신체 리듬({int(phy*100):+d}%)보다 높습니다. 기획·문서 작성·중요한 의사결정에 에너지를 집중하세요."
+        if intel >= phy
+        else f"신체 리듬({int(phy*100):+d}%)이 활발한 날입니다. 가벼운 산책이나 현장 미팅, 정리 정돈처럼 몸을 움직이는 활동에서 행운이 따릅니다."
+    )
+    caution_tip = (
+        f"감성 리듬({int(emo*100):+d}%)이 완만한 구간이므로 사소한 말에 예민해질 수 있습니다. 늦은 밤 감정적 연락이나 충동 지출은 미루세요."
+        if emo < 0
+        else "운기가 상승할수록 주변의 부탁이 늘어날 수 있습니다. 본인의 핵심 일정이 흔들리지 않도록 우선순위를 명확히 지키세요."
+    )
+
+    guideline_html = (
+        f"<div class='saju-card'>"
+        f"<div class='saju-title'><span>🧭 오늘의 생활 지침 (開運 가이드)</span><span style='font-size:11.5px;color:#f7dc9c;'>보완 오행: {weak_el}</span></div>"
+        f"<div class='lucky-grid'>"
+        f"<div class='lucky-item'><div class='lucky-label'>오늘의 길방위</div><div class='lucky-val'>{lucky['dir']}</div></div>"
+        f"<div class='lucky-item'><div class='lucky-label'>행운의 색상</div><div class='lucky-val'>{lucky['color']}</div></div>"
+        f"<div class='lucky-item'><div class='lucky-label'>행운의 숫자</div><div class='lucky-val'>{lucky['num']}</div></div>"
+        f"</div>"
+        f"<div class='guideline-box'><div class='guideline-head'>1. 오행 보완 개운 액션 ({weak_el} 기운 보충)</div><div class='guideline-body'>원국에서 보완이 필요한 <b>{weak_el}</b> 기운을 채우기 위해 <b>{lucky['color']}</b> 계열 소품이나 의상을 활용하고, 식사 시 <b>{lucky['food']}</b>을 챙기시면 기운 순환이 한결 부드러워집니다.</div></div>"
+        f"<div class='guideline-box'><div class='guideline-head'>2. 바이오리듬 맞춤 일과 배분</div><div class='guideline-body'>{rhythm_tip}</div></div>"
+        f"<div class='guideline-box caution'><div class='guideline-head'>3. 오늘 피해야 할 주의사항</div><div class='guideline-body'>{caution_tip}</div></div>"
+        f"<div style='margin-top:12px;'><div style='font-size:12.5px; font-weight:700; color:#e6c17a; margin-bottom:8px;'>⏳ 시간대별 생활 리듬</div>"
+        f"<div class='time-slot-grid'>"
+        f"<div class='time-slot'><div class='time-slot-period'>오전 (巳·午시)</div><div class='time-slot-desc'>판단력이 맑아 핵심 업무·계획 수립에 최적</div></div>"
+        f"<div class='time-slot'><div class='time-slot-period'>오후 (未·申시)</div><div class='time-slot-desc'>{lucky['dir']} 방향 이동 및 대인 협의 길함</div></div>"
+        f"<div class='time-slot'><div class='time-slot-period'>저녁 (酉·戌시)</div><div class='time-slot-desc'>하루 기운을 정돈하고 충분한 수면으로 충전</div></div>"
+        f"</div></div></div>"
+    )
+
+    st.markdown(hero_html + bio_card_html + guideline_html, unsafe_allow_html=True)
+
+
+# ==========================================
+# [6] 페이지별 로직
+# ==========================================
+def page_home():
+    nav_bar()
+
+    hero_svg_html = (
+        '<div class="home-hero-frame">'
+        '<div class="royal-seal-wrap">'
+        '<div class="royal-seal"><div class="royal-seal-text">나운<br/>명리</div><div class="royal-seal-sub">NAUN MYUNGRI</div></div>'
+        "</div>"
+        '<div class="celestial-wheel-wrap">'
+        '<svg class="celestial-wheel-svg" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">'
+        '<defs><radialGradient id="goldGlow" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#f7dc9c" stop-opacity="0.38" /><stop offset="70%" stop-color="#e6c17a" stop-opacity="0.08" /><stop offset="100%" stop-color="#070d1c" stop-opacity="0" /></radialGradient></defs>'
+        '<circle cx="150" cy="150" r="142" fill="url(#goldGlow)" />'
+        '<g class="spin-slow">'
+        '<circle cx="150" cy="150" r="134" fill="none" stroke="#e6c17a" stroke-width="1.2" stroke-opacity="0.7" />'
+        '<circle cx="150" cy="150" r="118" fill="none" stroke="#e6c17a" stroke-width="0.9" stroke-opacity="0.45" />'
+        '<circle cx="150" cy="150" r="96" fill="none" stroke="#e6c17a" stroke-width="1" stroke-opacity="0.55" />'
+        '<g fill="#f7dc9c" font-family="Noto Serif KR, serif" font-size="11" text-anchor="middle">'
+        '<text x="150" y="29">子</text><text x="210" y="45">丑</text><text x="255" y="90">寅</text>'
+        '<text x="272" y="154">卯</text><text x="255" y="216">辰</text><text x="210" y="261">巳</text>'
+        '<text x="150" y="278">午</text><text x="90" y="261">未</text><text x="45" y="216">申</text>'
+        '<text x="28" y="154">酉</text><text x="45" y="90">戌</text><text x="90" y="45">亥</text>'
+        "</g>"
+        '<g stroke="#e6c17a" stroke-width="0.7" stroke-opacity="0.35">'
+        '<line x1="150" y1="16" x2="150" y2="32" /><line x1="150" y1="268" x2="150" y2="284" />'
+        '<line x1="16" y1="150" x2="32" y2="150" /><line x1="268" y1="150" x2="284" y2="150" />'
+        '<line x1="55" y1="55" x2="67" y2="67" /><line x1="233" y1="233" x2="245" y2="245" />'
+        '<line x1="245" y1="55" x2="233" y2="67" /><line x1="67" y1="233" x2="55" y2="245" />'
+        "</g>"
+        "</g>"
+        '<g class="spin-reverse">'
+        '<polygon points="150,58 230,196 70,196" fill="none" stroke="#e6c17a" stroke-width="0.85" stroke-opacity="0.45" />'
+        '<polygon points="150,242 230,104 70,104" fill="none" stroke="#e6c17a" stroke-width="0.85" stroke-opacity="0.45" />'
+        '<circle cx="150" cy="58" r="2.5" fill="#f7dc9c" /><circle cx="230" cy="196" r="2.5" fill="#f7dc9c" />'
+        '<circle cx="70" cy="196" r="2.5" fill="#f7dc9c" /><circle cx="150" cy="242" r="2.5" fill="#f7dc9c" />'
+        '<circle cx="230" cy="104" r="2.5" fill="#f7dc9c" /><circle cx="70" cy="104" r="2.5" fill="#f7dc9c" />'
+        "</g>"
+        '<circle cx="150" cy="150" r="42" fill="#091226" stroke="#f7dc9c" stroke-width="2" />'
+        '<path d="M150,112 A38,38 0 0,1 150,188 A19,19 0 0,1 150,150 A19,19 0 0,0 150,112 Z" fill="#e6c17a" />'
+        '<circle cx="150" cy="131" r="5.5" fill="#091226" />'
+        '<circle cx="150" cy="169" r="5.5" fill="#e6c17a" />'
+        "</svg>"
+        "</div>"
+        '<h1 class="hero-headline">사주를 넣는 순간<br/>운명의 지도가 열립니다</h1>'
+        '<div class="hero-sub-pill">✦ 전자책 지식베이스 · AI 상담 · 대운 분석 ✦</div>'
+        "</div>"
+    )
+    st.markdown(hero_svg_html, unsafe_allow_html=True)
+
+    email = st.session_state.get("email", "")
+    rec = get_user_record(email)
+    unlocked = is_user_unlocked(email)
+    disp_tier = rec["plan_tier"] if unlocked else f"{rec['plan_tier']}(잠금)"
+
+    if st.session_state.profile_pillars:
+        banner_html = (
+            f"<div class='profile-banner'>"
+            f"<div style='color:#e6c17a; font-size:12px;'>등록된 사주 명식 (보관됨)</div>"
+            f"<div class='profile-pillars'>{st.session_state.profile_pillars}</div>"
+            f"<div style='color:#b5bfd3; font-size:12px;'>오늘도 내 흐름을 확인하세요 <span class='nawoon-badge'>{disp_tier}</span></div></div>"
+        )
+        st.markdown(banner_html, unsafe_allow_html=True)
+
+        if st.button("☀ 오늘 운세 · 바이오리듬 바로보기", type="primary", use_container_width=True):
+            go("daily")
+
+        c1, c2, c3 = st.columns(3)
+        if c1.button("📜 명식·간명지", use_container_width=True):
+            go("result")
+        if c2.button("💬 AI 상담", use_container_width=True):
+            go("chat")
+        if c3.button("🔄 사주 변경", use_container_width=True):
+            go("birth")
+    else:
+        if st.button("+ 사주 등록하고 오늘 운세 보기", type="primary", use_container_width=True):
+            go("birth")
+
+    st.markdown("<div style='height:10px;'></div>", unsafe_allow_html=True)
+    q1, q2 = st.columns(2)
+    if q1.button("🌊 대운 기록 타임라인", use_container_width=True):
+        go("timeline")
+    if q2.button("📖 나운명리 전자책 열람", use_container_width=True):
+        go("ebook")
+
+    with st.expander("🛠️ 연구소 관리자 메뉴"):
+        if st.button("관리자 설정 페이지 열기", use_container_width=True):
+            go("admin")
+
+
+def page_daily():
+    nav_bar()
+    row = st.session_state.profile_row
+    if not st.session_state.profile_pillars or not isinstance(row, dict) or not row.get("day_stem"):
+        st.warning("사주를 먼저 등록해주세요.")
+        if st.button("+ 사주 등록하기", type="primary", use_container_width=True):
+            go("birth")
+        return
+    fort = get_daily_fortune(row["day_stem"], row=row)
+    render_daily_hero(fort)
+
+
+def page_birth():
+    nav_bar()
+    st.markdown(
+        "<div class='saju-card'><div class='saju-title'><span>☯ 사주 명식 등록</span><span style='font-size:12px;color:#b5bfd3;'>만세력 정밀 산출</span></div>"
+        "<div style='font-size:12.5px; color:#b5bfd3;'>생년월일시를 입력하시면 사주팔자 원국과 대운 타임라인·오늘의 운세를 즉시 분석하며 안전하게 보관됩니다.</div></div>",
+        unsafe_allow_html=True,
+    )
+
+    cur_row = st.session_state.get("profile_row") or {}
+    cur_meta = st.session_state.get("profile_meta") or {}
+
+    default_gender_idx = 1 if cur_row.get("gender") == "여" else 0
+    try:
+        default_date = (
+            date(int(cur_row["birth_year"]), int(cur_row["birth_month"]), int(cur_row["birth_day"]))
+            if cur_row.get("birth_year") and cur_row.get("birth_month") and cur_row.get("birth_day")
+            else date(1990, 5, 15)
+        )
+    except Exception:
+        default_date = date(1990, 5, 15)
+
+    default_hour = min(23, max(0, int(cur_meta.get("birth_hour", 12) or 0)))
+    default_minute = min(59, max(0, int(cur_meta.get("birth_minute", 0) or 0)))
+
+    with st.form("birth_form"):
+        gender = st.radio("성별", ["남", "여"], index=default_gender_idx, horizontal=True)
+        birth = st.date_input("생년월일 (양력)", default_date, date(1920, 1, 1), date(2030, 12, 31))
+        h1, h2 = st.columns(2)
+        hour = h1.number_input("출생 시 (0~23시)", 0, 23, default_hour)
+        minute = h2.number_input("출생 분 (0~59분)", 0, 59, default_minute)
+        submitted = st.form_submit_button("사주 저장하고 오늘 운세 보기", type="primary", use_container_width=True)
+
+    if submitted:
+        row, pillars = calculate_chart(birth, time(int(hour), int(minute)))
+        row["gender"] = gender
+        dayun, forward = compute_dayun(row, birth.year, gender, birth_hour=int(hour), birth_minute=int(minute))
+        st.session_state.profile_pillars = pillars
+        st.session_state.profile_row = row
+        st.session_state.profile_meta = {
+            "dayun": dayun,
+            "forward": forward,
+            "birth_year": birth.year,
+            "birth_hour": int(hour),
+            "birth_minute": int(minute),
+        }
+        st.session_state.chat = []
+        _save_saju_persistence()
+        go("daily")
+
+
+def page_result():
+    nav_bar()
+    row = st.session_state.profile_row
+    meta = st.session_state.profile_meta or {}
+    pillars = st.session_state.profile_pillars
+
+    if not pillars or not isinstance(row, dict) or not row.get("day_stem"):
+        st.warning("사주를 먼저 등록해주세요.")
+        if st.button("+ 사주 등록하기", type="primary", use_container_width=True):
+            go("birth")
+        return
+
+    result_banner = (
+        f"<div class='profile-banner'><div style='color:#e6c17a; font-size:12px;'>사주 원국 명식</div>"
+        f"<div class='profile-pillars'>{pillars}</div>"
+        f"<p style='margin:6px 0 0; color:#b5bfd3; font-size:12.5px;'>{analyze_saju(row)}</p></div>"
+    )
+    st.markdown(result_banner, unsafe_allow_html=True)
+
+    render_myeongshik_simple(row)
+    render_dayun_simple(meta.get("dayun", []), meta.get("forward", True), show_detail=False)
+    _render_seun_card("📅 세운 (연도별 흐름)")
+
+    st.markdown("### 📜 전통 간명지(看命紙) 리포트")
+
+    if st.button("간명지 받기", type="primary", use_container_width=True):
+        with st.spinner("붓을 들어 간명지를 작성하고 있습니다..."):
+            saju_context = f"사주팔자: {pillars}, 일간: {row.get('day_stem', '')}, 월지: {row.get('month_branch', '')}"
+            result_text, is_fallback = chat_like_human("사주 종합 분석", saju_context, mode="report", row=row)
+            ganmyeongji_html = result_text if is_fallback else format_to_ganmyeongji(result_text)
+            st.session_state.ai_result = ganmyeongji_html
+
+    if st.session_state.get("ai_result"):
+        full_html = (
+            f"<div class='ganmyeongji-card'><div class='ganmyeongji-title'>看命紙 (간명지)</div>"
+            f"{st.session_state.ai_result}"
+            f"<div class='ganmyeongji-footer'>나운명리 연구소 · 당신의 빛나는 내일을 응원합니다</div></div>"
+        )
+        st.markdown(full_html, unsafe_allow_html=True)
+
+    st.divider()
+    if st.button("💬 이 사주로 고민 상담하기", type="primary", use_container_width=True):
+        go("chat")
+
+
+def page_timeline():
+    nav_bar()
+    st.markdown("### 🌊 대운 기록 타임라인")
+    row = st.session_state.profile_row
+    meta = st.session_state.profile_meta or {}
+    pillars = st.session_state.profile_pillars
+
+    if not pillars or not isinstance(row, dict) or not row.get("day_stem"):
+        st.info("사주명식을 먼저 입력하시면 대운 기록 타임라인 결과가 표시됩니다.")
+        if st.button("+ 사주 등록하기", type="primary", use_container_width=True):
+            go("birth")
+        return
+
+    dayun = meta.get("dayun", [])
+    forward = meta.get("forward", True)
+
+    if not dayun and row.get("birth_year"):
+        dayun, forward = compute_dayun(
+            row,
+            int(row["birth_year"]),
+            row.get("gender", "남"),
+            birth_hour=int(meta.get("birth_hour", 12) or 12),
+            birth_minute=int(meta.get("birth_minute", 0) or 0),
+        )
+        meta["dayun"] = dayun
+        meta["forward"] = forward
+        st.session_state.profile_meta = meta
+        _save_saju_persistence()
+
+    st.markdown(
+        f"<div class='profile-banner'>"
+        f"<div style='color:#e6c17a; font-size:12px;'>등록된 사주명식 대운 분석</div>"
+        f"<div class='profile-pillars'>{pillars}</div>"
+        f"<div style='color:#b5bfd3; font-size:12.5px;'>대운 진행 방향: <b>{'순행(順行)' if forward else '역행(逆行)'}</b> · {analyze_saju(row)}</div>"
+        f"</div>",
+        unsafe_allow_html=True,
+    )
+
+    render_dayun_simple(dayun, forward, show_detail=True)
+    _render_seun_card(
+        "📅 주요 세운(歲運) 연계 흐름",
+        "현재 10년 대운의 기운 위에 매년 세운이 더해지며 구체적인 사건과 기회가 형성됩니다.",
+    )
+
+
+def page_chat():
+    nav_bar()
+    st.markdown("### 💬 나운명리 사주 AI 상담")
+    row = st.session_state.profile_row
+    pillars = st.session_state.profile_pillars
+
+    if not pillars or not isinstance(row, dict) or not row.get("day_stem"):
+        st.info("먼저 사주를 등록해주세요.")
+        if st.button("+ 사주 등록하기", type="primary", use_container_width=True):
+            go("birth")
+        return
+
+    email = st.session_state.get("email", "")
+    rec = get_user_record(email)
+    unlocked = is_user_unlocked(email)
+    usage = rec["usage_count"]
+    tier = rec["plan_tier"] if unlocked else "FREE"
+    limit = rec["chat_limit"] if unlocked else FREE_CHAT_LIMIT
+
+    if not unlocked and rec["plan_tier"] != "FREE":
+        st.session_state.redirect_reason = f"구독 중인 {rec['plan_tier']} 플랜의 비밀번호 인증이 필요합니다. 비밀번호를 입력해 잠금을 해제해 주세요."
+        go("premium")
+
+    if tier != "PRO" and usage >= limit:
+        st.session_state.redirect_reason = f"오늘 {tier} 플랜의 상담 한도({limit}회)를 모두 사용하셨습니다. 구독 플랜을 확인해 주세요."
+        go("premium")
+
+    rem_display = "무제한" if tier == "PRO" else f"{max(0, limit - usage)}회 (사용 {usage}/{limit}회 · {tier})"
+    st.caption(f"등록 사주: {pillars} · 오늘 남은 채팅 {rem_display}")
+
+    fort = get_daily_fortune(row["day_stem"], row=row)
+    st.info(f"오늘 · **{fort['theme']}** — {fort['desc']}")
+
+    if not st.session_state.chat:
+        st.session_state.chat = [
+            {
+                "role": "assistant",
+                "text": f"안녕하세요! 사주 **{pillars}**를 가진 당신의 이야기를 들려주는 상담가입니다.\n\n오늘은 **{fort['theme']}**의 기운이 흐르는 날이네요. 어떤 고민이 있으신가요? 편하게 말씀해 주세요.",
+            }
+        ]
+
+    for msg in st.session_state.chat:
+        with st.chat_message(msg["role"]):
+            st.markdown(msg["text"])
+
+    fcols = st.columns(2)
+    for i, q_preset in enumerate(["결혼 시기", "재물·투자", "이직·승진", "올해 건강"]):
+        if fcols[i % 2].button(q_preset, key=f"cq_{i}", use_container_width=True):
+            st.session_state["_chat_q"] = q_preset
+
+    q = st.session_state.pop("_chat_q", None) or st.chat_input("예: 요즘 너무 힘든데, 제 사주에 희망이 있을까요?")
+    if q:
+        if not check_user(email, "use"):
+            st.session_state.redirect_reason = "상담 이용 한도를 모두 사용하여 플랜 페이지로 이동했습니다."
+            go("premium")
+
+        st.session_state.chat.append({"role": "user", "text": q})
+        saju_context = f"사주팔자: {pillars}, 일간: {row.get('day_stem', '')}, 월지: {row.get('month_branch', '')}"
+        with st.spinner("답변을 준비하고 있습니다..."):
+            reply, _ = chat_like_human(q, saju_context, mode="chat", row=row)
+        st.session_state.chat.append({"role": "assistant", "text": reply})
+        st.rerun()
+
+
+def _render_purchase_notice_card(notice_info):
+    if not notice_info:
+        return
+    title = notice_info.get("title", "")
+    price = notice_info.get("price", "")
+    desc = notice_info.get("desc", "")
+    item_type = notice_info.get("type", "플랜")
+
+    card_html = (
+        f"<div class='purchase-notice-card'>"
+        f"<div style='font-size:11.5px; color:#f7dc9c; font-weight:700; margin-bottom:4px;'>💳 {item_type} 결제 및 구매 안내</div>"
+        f"<div style='font-family:var(--font-serif); font-size:1.15rem; font-weight:800; color:#fff; margin-bottom:6px;'>{title} · {price}</div>"
+        f"<div style='font-size:13px; color:#f3efe6; line-height:1.6;'>{desc}</div>"
+        f"<div class='purchase-email-box'>📩 구매 의사 발송 메일: {PURCHASE_CONTACT_EMAIL}</div>"
+        f"<div style='font-size:12px; color:#b5bfd3; line-height:1.55;'>"
+        f"• 메일 제목에 <b>[{title}]</b> 구매 의사를 적어 <b>{PURCHASE_CONTACT_EMAIL}</b>으로 보내주시면 결제 및 이용 안내를 드립니다.<br/>"
+        f"• 본문에 원하시는 플랜/전자책명과 회신받으실 연락처 또는 이메일을 함께 남겨주세요."
+        f"</div></div>"
+    )
+    st.markdown(card_html, unsafe_allow_html=True)
+
+
+def page_premium():
+    nav_bar()
+
+    if st.session_state.get("redirect_reason"):
+        st.warning(st.session_state.redirect_reason)
+        st.session_state.redirect_reason = None
+
+    st.markdown("#### ✉️ 구독 회원 인증 · 잠금 해제 / 구독 해지")
+    with st.form("email_account_form"):
+        user_email_in = st.text_input(
+            "구독 등록된 이메일 주소",
+            value=st.session_state.get("email", ""),
+            placeholder="예: customer@example.com",
+        )
+        submitted_email = st.form_submit_button("이메일 계정 불러오기", use_container_width=True)
+
+    if submitted_email:
+        norm_e = (user_email_in or "").strip().lower()
+        st.session_state.email = norm_e
+        check_admin(norm_e)
+        st.rerun()
+
+    email = st.session_state.get("email", "")
+    rec = get_user_record(email)
+    unlocked = is_user_unlocked(email)
+    usage = rec["usage_count"]
+    limit = rec["chat_limit"]
+    plan_label = rec["plan_tier"]
+
+    if email:
+        if rec["has_password"]:
+            if unlocked:
+                st.success(f"🔓 인증 완료된 계정입니다. ({email} · 등급: {plan_label})")
+            else:
+                st.warning("🔒 비밀번호 보호가 설정된 계정입니다. 등록된 비밀번호를 입력해 구독/전자책 잠금을 해제하세요.")
+        else:
+            st.info("💡 아직 고객 비밀번호가 설정되지 않았습니다. 아래에서 비밀번호를 등록하시면 구독 잠금 해제 및 구독 해지 시 본인 확인에 사용됩니다.")
+
+        pw_col1, pw_col2 = st.columns([2, 1])
+        cust_pw_in = pw_col1.text_input(
+            "고객 비밀번호 입력",
+            type="password",
+            placeholder="비밀번호 입력 (4자 이상 권장)",
+            key="premium_cust_pw",
+        )
+        with pw_col2:
+            st.markdown("<div style='height:27px;'></div>", unsafe_allow_html=True)
+            if rec["has_password"]:
+                if st.button("🔓 잠금 해제 인증", type="primary", use_container_width=True, key="btn_unlock_pw"):
+                    ok, msg = verify_user_password(email, cust_pw_in)
+                    if ok:
+                        mark_user_unlocked(email, True)
+                        st.success(f"✅ {msg} 구독 및 전자책 잠금이 해제되었습니다.")
+                        st.rerun()
+                    else:
+                        st.error(f"❌ {msg}")
+            else:
+                if st.button("🔐 비밀번호 등록", type="primary", use_container_width=True, key="btn_set_pw"):
+                    if len((cust_pw_in or "").strip()) < 4:
+                        st.error("비밀번호는 4자 이상으로 입력해주세요.")
+                    else:
+                        set_user_password(email, cust_pw_in)
+                        mark_user_unlocked(email, True)
+                        st.success("✅ 고객 비밀번호가 안전하게 등록되고 잠금이 해제되었습니다.")
+                        st.rerun()
+
+        if rec["has_password"] and unlocked:
+            with st.expander("🔑 고객 비밀번호 변경"):
+                old_pw_in = st.text_input("현재 비밀번호", type="password", key="chg_old_pw")
+                new_pw_in = st.text_input("새 비밀번호 (4자 이상)", type="password", key="chg_new_pw")
+                if st.button("비밀번호 변경 저장", use_container_width=True, key="btn_chg_pw"):
+                    ok, msg = verify_user_password(email, old_pw_in)
+                    if not ok:
+                        st.error(msg)
+                    elif len((new_pw_in or "").strip()) < 4:
+                        st.error("새 비밀번호는 4자 이상으로 입력해주세요.")
+                    else:
+                        set_user_password(email, new_pw_in)
+                        st.success("✅ 비밀번호가 새 비밀번호로 변경되었습니다.")
+
+    st.markdown(f"### 🧭 플랜·구독 <span class='nawoon-badge'>{plan_label}</span>", unsafe_allow_html=True)
+
+    limit_display = "무제한" if plan_label == "PRO" else f"{limit}"
+    st.markdown(
+        f"<div class='profile-banner'><div style='color: #f7dc9c; font-size: 1.1rem; font-weight: 700; margin-bottom: 6px;'>오늘 사용량 ({plan_label})</div>"
+        f"<div style='color: #b5bfd3; font-size: 0.95rem;'>채팅 {usage}/{limit_display} · 보유 전자책 {len(rec['purchased_ebooks'])}권</div></div>",
+        unsafe_allow_html=True,
+    )
+
+    c1, c2, c3 = st.columns(3)
+    with c1:
+        st.markdown("<div class='plan-card'><div class='plan-title'>FREE · 0원</div><div class='plan-desc'>데일리 운세<br/>채팅 3회/일<br/>전자책 미리보기</div></div>", unsafe_allow_html=True)
+        if st.button("이용 중" if plan_label == "FREE" else "FREE 전환", use_container_width=True, key="btn_free", disabled=(plan_label == "FREE")):
+            if rec["has_password"] and not unlocked:
+                st.warning("비밀번호 잠금 해제 후 또는 아래 [구독 해지하기]에서 비밀번호를 입력해 해지해 주세요.")
+            else:
+                set_user_subscription(email, "FREE")
+                st.success("✅ FREE 등급으로 전환(구독 해지)되었습니다.")
+                st.rerun()
+    with c2:
+        st.markdown("<div class='plan-card'><div class='plan-title'>PLUS · 월 9,900</div><div class='plan-desc'>데일리 운세<br/>채팅 30회/일<br/>심층 명식 분석</div></div>", unsafe_allow_html=True)
+        if st.button("Plus 체험", use_container_width=True, type="primary", key="btn_plus"):
+            set_user_subscription(email, "PLUS")
+            mark_user_unlocked(email, True)
+            st.session_state.selected_plan_notice = {
+                "type": "구독 플랜",
+                "title": "PLUS 플랜",
+                "price": "월 9,900원",
+                "desc": "Plus 체험(채팅 30회)이 적용되었습니다. 정식 결제 및 구독 안내를 원하시면 아래 메일로 구매 의사를 보내주세요.",
+            }
+            st.rerun()
+    with c3:
+        st.markdown("<div class='plan-card'><div class='plan-title'>PRO · 연 79,000</div><div class='plan-desc'>채팅 무제한<br/>전자책 전권 열람<br/>우선 업데이트</div></div>", unsafe_allow_html=True)
+        if st.button("Pro 체험", use_container_width=True, type="primary", key="btn_pro"):
+            set_user_subscription(email, "PRO")
+            mark_user_unlocked(email, True)
+            st.session_state.selected_plan_notice = {
+                "type": "구독 플랜",
+                "title": "PRO 플랜",
+                "price": "연 79,000원",
+                "desc": "Pro 체험(채팅 무제한)이 적용되었습니다. 정식 결제 및 구독 안내를 원하시면 아래 메일로 구매 의사를 보내주세요.",
+            }
+            st.rerun()
+
+    if plan_label in ("PLUS", "PRO"):
+        st.markdown(
+            "<div class='saju-card'><div class='saju-title'><span>🛑 구독 해지 (비밀번호 본인 확인)</span><span style='font-size:11.5px;color:#fca5a5;'>즉시 FREE 등급 전환</span></div>"
+            "<div style='font-size:12.5px; color:#b5bfd3; line-height:1.55; margin-bottom:8px;'>"
+            "구독 신청 시 설정한 고객 비밀번호를 입력하시면 구매한 구독(<b>PLUS / PRO</b>)이 즉시 해제되어 <b>FREE</b> 등급으로 전환됩니다."
+            "</div></div>",
+            unsafe_allow_html=True,
+        )
+        cancel_pw = st.text_input(
+            "해지 확인용 고객 비밀번호",
+            type="password",
+            placeholder="구독 비밀번호를 입력하세요",
+            key="cancel_sub_pw",
+        )
+        also_revoke_eb = st.checkbox("구매/부여된 전자책 열람 권한도 함께 해제", value=False, key="cancel_revoke_eb")
+        if st.button("구독 해지하기 (비밀번호 확인 후 해제)", use_container_width=True, key="btn_cancel_subscription"):
+            if not email:
+                st.error("구독 등록된 이메일 주소를 먼저 입력해주세요.")
+            else:
+                ok, msg = cancel_user_subscription_with_password(email, cancel_pw, revoke_ebooks=also_revoke_eb)
+                if ok:
+                    st.session_state.selected_plan_notice = None
+                    st.success(f"✅ {msg}")
+                    st.rerun()
+                else:
+                    st.error(f"❌ {msg}")
+
+    if st.session_state.get("selected_plan_notice"):
+        _render_purchase_notice_card(st.session_state.selected_plan_notice)
+
+    st.info(f"결제 및 구매 문의는 {PURCHASE_CONTACT_EMAIL} 로 구매 의사를 보내주시면 안내해 드립니다.")
+
+
+def page_ebook():
+    nav_bar()
+    st.markdown("### 📖 나운명리 비전 전자책")
+    st.caption("AI 상담의 지식베이스가 되는 실전 명리학 강의록 및 PDF 열람실")
+
+    email = st.session_state.get("email", "")
+    rec = get_user_record(email)
+    if email and rec["has_password"] and not is_user_unlocked(email):
+        st.warning("🔒 비밀번호 보호 중입니다. '플랜' 탭에서 고객 비밀번호를 입력해 잠금을 해제하시면 구매한 전자책 전페이지를 열람하실 수 있습니다.")
+
+    st.markdown(
+        f"<div class='saju-card'>"
+        f"<div class='saju-title'><span>🛒 전자책 구매 안내</span><span class='nawoon-badge'>미구매 시 최대 3쪽</span></div>"
+        f"<div style='font-size:13px; color:#f3efe6; line-height:1.65; margin-bottom:10px;'>"
+        f"• <b>전자책.pdf</b> : <b>1,000원</b><br/>"
+        f"• <b>전자책-1 (2026년말 2027년 타고난 사주팔자 내편으로 만드는 개운법)</b> : <b>5,000원</b><br/>"
+        f"미구매 상태에서는 <b>최대 3페이지</b>까지만 열람됩니다. 전체 페이지 열람을 원하시면 <b>{PURCHASE_CONTACT_EMAIL}</b> 로 구매 의사를 보내주세요."
+        f"</div></div>",
+        unsafe_allow_html=True,
+    )
+
+    eb1, eb2 = st.columns(2)
+    if eb1.button("전자책 구매 (1,000원)", type="primary", use_container_width=True, key="buy_ebook_1"):
+        st.session_state.selected_ebook_notice = {
+            "type": "전자책 구매",
+            "title": "전자책.pdf",
+            "price": "1,000원",
+            "desc": "전자책.pdf (1,000원) 구매를 원하시면 아래 메일로 구매 의사를 보내주세요.",
+        }
+        st.rerun()
+
+    if eb2.button("전자책-1 구매 (5,000원)", type="primary", use_container_width=True, key="buy_ebook_2"):
+        st.session_state.selected_ebook_notice = {
+            "type": "전자책 구매",
+            "title": "전자책-1(2026년말 2027년 타고난 사주팔자 내편으로 만드는 개운법)",
+            "price": "5,000원",
+            "desc": "전자책-1(2026년말 2027년 타고난 사주팔자 내편으로 만드는 개운법) (5,000원) 구매를 원하시면 아래 메일로 구매 의사를 보내주세요.",
+        }
+        st.rerun()
+
+    if st.session_state.get("selected_ebook_notice"):
+        _render_purchase_notice_card(st.session_state.selected_ebook_notice)
+
+    existing_pdfs = [f for f in PDF_FILES if os.path.exists(f)]
+    if existing_pdfs:
+        selected_pdf = st.selectbox("열람할 전자책 선택", existing_pdfs)
+        try:
+            reader = PdfReader(selected_pdf)
+            if reader.is_encrypted:
+                reader.decrypt("")
+            total_pages = max(1, len(reader.pages))
+            purchased = is_ebook_purchased(email, selected_pdf)
+
+            if purchased:
+                max_viewable_page = total_pages
+                status_badge = "전체 열람 가능 (구매/구독 확인됨)"
+            else:
+                max_viewable_page = min(3, total_pages)
+                status_badge = f"미구매 미리보기 (최대 {max_viewable_page}쪽)"
+
+            page_num = st.number_input(
+                f"페이지 선택 (열람 가능: 1 ~ {max_viewable_page}페이지 / 전체 {total_pages}쪽)",
+                min_value=1,
+                max_value=max(1, max_viewable_page),
+                value=1,
+                key=f"ebook_page_{selected_pdf}",
+            )
+
+            safe_page_num = min(max(1, int(page_num)), max_viewable_page)
+            page_text = reader.pages[safe_page_num - 1].extract_text() or "해당 페이지에서 추출된 텍스트가 없습니다."
+            st.markdown(
+                f"<div class='saju-card'><div class='saju-title'><span>{selected_pdf}</span><span style='font-size:12px;color:#f7dc9c;'>{safe_page_num} / {total_pages} 쪽 · {status_badge}</span></div>"
+                f"<div style='font-size:13.5px; line-height:1.8; color:#f3efe6; white-space:pre-wrap;'>{page_text}</div></div>",
+                unsafe_allow_html=True,
+            )
+
+            if not purchased and total_pages > 3:
+                st.warning(f"🔒 미구매 상태에서는 최대 3페이지까지만 표시됩니다. 전체 {total_pages}쪽 열람을 원하시면 {PURCHASE_CONTACT_EMAIL} 로 구매 의사를 보내주세요.")
+        except Exception as exc:
+            st.error(f"PDF 파일을 여는 중 오류가 발생했습니다: {exc}")
+    else:
+        chapters = [
+            ("CHAPTER 01 · 陰陽五行", "천간과 지지의 생극제화 원리", "목·화·토·금·수 오행의 순환 구조와 내 사주에서 가장 필요한 용신(用神)을 찾는 실전 기준을 다룹니다."),
+            ("CHAPTER 02 · 十星論", "십성(十星)으로 읽는 재능과 재물 그릇", "비겁·식상·재성·관성·인성의 균형을 통해 조직 생활과 사업 중 유리한 길을 판별하는 법을 정리했습니다."),
+            ("CHAPTER 03 · 調候와 開運", "계절의 한난조습과 일상 개운법", "태어난 월지(月支)의 계절적 온도와 습도를 조절하여 운의 막힘을 뚫는 생활 습관과 방위 활용법입니다."),
+            ("CHAPTER 04 · 大運과 歲運", "운이 들어올 때와 지킬 때의 처세술", "원국과 대운의 관계를 이해하고, 상승운에는 확장하며 조후가 흔들릴 때는 내실을 다지는 지혜입니다."),
+        ]
+        for ch_num, ch_title, ch_desc in chapters[:3]:
+            st.markdown(
+                f"<div class='saju-card'><div style='font-size:11px; font-weight:700; color:#e6c17a; margin-bottom:4px;'>{ch_num}</div>"
+                f"<div style='font-family:var(--font-serif); font-size:16px; font-weight:700; color:#f7dc9c; margin-bottom:6px;'>{ch_title}</div>"
+                f"<div style='font-size:13px; color:#b5bfd3; line-height:1.55;'>{ch_desc}</div></div>",
+                unsafe_allow_html=True,
+            )
+
+
+def page_admin():
+    nav_bar()
+    st.markdown("### 🛠️ 관리자 설정")
+    st.caption("이 페이지는 관리자 전용입니다. 관리자 메일 설정, 고객 구독/전자책 락 해제 및 비밀번호 관리, API 키 및 지식베이스를 관리할 수 있습니다.")
+
+    st.markdown("#### 👤 관리자 인증")
+    with st.form("admin_login_form"):
+        email_in = st.text_input("관리자 이메일", value=st.session_state.get("email", ""), placeholder=PURCHASE_CONTACT_EMAIL)
+        login_btn = st.form_submit_button("관리자 계정 확인", use_container_width=True)
+    if login_btn:
+        st.session_state.email = (email_in or "").strip().lower()
+        check_admin(st.session_state.email)
+        st.rerun()
+
+    if st.session_state.get("is_admin"):
+        st.success(f"✅ 관리자 권한이 확인되었습니다. ({st.session_state.email})")
+    else:
+        st.warning(f"⚠️ 등록된 관리자 이메일을 입력해주세요. (등록됨: {', '.join(get_admin_emails())})")
+        return
+
+    st.divider()
+    st.markdown("#### 🛡️ 관리자 메일 설정")
+    current_admins_str = ", ".join(get_admin_emails())
+    new_admin_str = st.text_area(
+        "관리자 이메일 목록 (쉼표 또는 줄바꿈으로 구분)",
+        value=current_admins_str,
+        height=70,
+    )
+    if st.button("관리자 메일 설정 저장", use_container_width=True):
+        updated = set_admin_emails(new_admin_str)
+        check_admin(st.session_state.email)
+        st.success(f"✅ 관리자 메일이 저장되었습니다: {', '.join(updated)}")
+        st.rerun()
+
+    st.divider()
+    st.markdown("#### 🔓 구독료 지불 고객 메일 락 해제 · 비밀번호 · 구독 해지 관리")
+    target_cust_email = st.text_input("고객 이메일 주소", placeholder="customer@example.com", key="admin_cust_email")
+    target_tier = st.selectbox("부여할 구독 등급 (FREE 선택 시 구독 해지)", ["FREE", "PLUS", "PRO"], index=1, key="admin_cust_tier")
+    cust_init_pw = st.text_input(
+        "고객 전용 비밀번호 설정/변경 (비워두면 기존 비밀번호 유지)",
+        type="password",
+        placeholder="예: 1234 또는 고객에게 안내할 비밀번호",
+        key="admin_cust_pw",
+    )
+    clear_cust_pw = st.checkbox("고객 비밀번호 초기화(삭제)", value=False, key="admin_clear_pw")
+    unlock_eb1 = st.checkbox("전자책.pdf (1,000원) 전페이지 열람 허용", value=True, key="admin_eb1")
+    unlock_eb2 = st.checkbox("전자책-1.pdf (5,000원) 전페이지 열람 허용", value=True, key="admin_eb2")
+    reset_cnt = st.checkbox("오늘 채팅 사용 횟수 0으로 초기화", value=True, key="admin_reset_cnt")
+
+    if st.button("고객 메일 구독/전자책/비밀번호 설정 적용", type="primary", use_container_width=True):
+        if not target_cust_email.strip():
+            st.error("대상 고객 이메일 주소를 입력해주세요.")
+        else:
+            norm_c = target_cust_email.strip().lower()
+            _ensure_user_row(norm_c)
+            eb_list = []
+            if unlock_eb1:
+                eb_list.append("전자책.pdf")
+            if unlock_eb2:
+                eb_list.append("전자책-1.pdf")
+            set_user_subscription(norm_c, target_tier, unlock_ebooks=eb_list, clear_ebooks=(len(eb_list) == 0))
+
+            if clear_cust_pw:
+                set_user_password(norm_c, "")
+            elif (cust_init_pw or "").strip():
+                set_user_password(norm_c, cust_init_pw)
+
+            if reset_cnt:
+                conn = _get_conn()
+                c = conn.cursor()
+                c.execute("UPDATE users SET usage_count=0, last_usage_date=? WHERE email=?", (_today_str(), norm_c))
+                conn.commit()
+                conn.close()
+
+            pw_status_msg = "비밀번호 초기화됨" if clear_cust_pw else ("비밀번호 설정됨" if (cust_init_pw or "").strip() else "기존 비밀번호 유지")
+            st.success(f"✅ {norm_c} 계정에 [{target_tier}] 등급, 전자책 권한({', '.join(eb_list) if eb_list else '없음'}), {pw_status_msg}이 적용되었습니다.")
+
+    st.divider()
+    st.markdown("#### 🔑 API 및 지식베이스 설정")
+    saved_key = st.session_state.get("api_key", "")
+    api_key_input = st.text_input("Google Gemini API Key", value=saved_key, type="password", help="없으면 전자책 직접 참조 모드로 작동합니다.")
+    if api_key_input != saved_key:
+        st.session_state.api_key = api_key_input.strip()
+
+    uploaded_pdf = st.file_uploader("전자책 PDF 업로드 (파일 변경 시 자동 재학습)", type=["pdf"], accept_multiple_files=True)
+    if uploaded_pdf:
+        for i, pdf in enumerate(uploaded_pdf):
+            target_name = "전자책.pdf" if i == 0 else "전자책-1.pdf"
+            with open(target_name, "wb") as f:
+                f.write(pdf.getbuffer())
+
+        conn = _get_conn()
+        c = conn.cursor()
+        c.execute("DELETE FROM system WHERE key='merged_pdf_hash'")
+        conn.commit()
+        conn.close()
+        st.success("PDF 업로드 완료. 페이지를 새로고침하면 재학습이 시작됩니다.")
+        st.rerun()
+
+
+# ==========================================
+# [7] 메인 실행
+# ==========================================
+def main():
+    init_db()
+    init_state()
+    auto_learn_pdf()
+
+    routes = {
+        "home": page_home,
+        "daily": page_daily,
+        "birth": page_birth,
+        "result": page_result,
+        "timeline": page_timeline,
+        "chat": page_chat,
+        "premium": page_premium,
+        "ebook": page_ebook,
+        "admin": page_admin,
+    }
+    routes.get(st.session_state.page, page_home)()
+
+
+if __name__ == "__main__":
+    main()

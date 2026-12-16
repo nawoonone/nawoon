@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+*.zip
+_quick_zip_tmp/
+.git/
+.venv/
+venv/
+logs/
+*.log
+api.txt
+.env
+.env.*

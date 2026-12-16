@@ -1,0 +1,33 @@
+{
+  "updated_at": "2026-12-15 22:39:10",
+  "subscribers": {
+    "kss01022654242@gmail.com": {
+      "email": "kss01022654242@gmail.com",
+      "usage_count": 0,
+      "is_subscribed": 1,
+      "plan_tier": "PRO",
+      "chat_limit": 9999,
+      "purchased_ebooks": [
+        "전자책-1.pdf",
+        "전자책.pdf"
+      ],
+      "password_hash": "03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4",
+      "expires_at": "",
+      "payment_source": "manual_or_app",
+      "updated_at": "2026-12-15 22:39:10"
+    },
+    "guest@nawoon.com": {
+      "email": "guest@nawoon.com",
+      "usage_count": 3,
+      "is_subscribed": 0,
+      "plan_tier": "FREE",
+      "chat_limit": 3,
+      "purchased_ebooks": [],
+      "password_hash": "",
+      "expires_at": "",
+      "payment_source": "manual_or_app",
+      "updated_at": "2026-12-15 22:39:10"
+    }
+  },
+  "processed_mail_ids": []
+}

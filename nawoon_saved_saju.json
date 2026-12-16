@@ -1,0 +1,82 @@
+{
+  "profile_pillars": "己酉 丁丑 丁未 辛亥",
+  "profile_row": {
+    "year_stem": "己",
+    "year_branch": "酉",
+    "month_stem": "丁",
+    "month_branch": "丑",
+    "day_stem": "丁",
+    "day_branch": "未",
+    "hour_stem": "辛",
+    "hour_branch": "亥",
+    "birth_year": 1970,
+    "birth_month": 1,
+    "birth_day": 27,
+    "day_master": "丁",
+    "gender": "남"
+  },
+  "profile_meta": {
+    "dayun": [
+      {
+        "ganzhi": "丙子",
+        "hangul": "병자",
+        "start_age": 5,
+        "end_age": 14,
+        "start_year": 1975
+      },
+      {
+        "ganzhi": "乙亥",
+        "hangul": "을해",
+        "start_age": 15,
+        "end_age": 24,
+        "start_year": 1985
+      },
+      {
+        "ganzhi": "甲戌",
+        "hangul": "갑술",
+        "start_age": 25,
+        "end_age": 34,
+        "start_year": 1995
+      },
+      {
+        "ganzhi": "癸酉",
+        "hangul": "계유",
+        "start_age": 35,
+        "end_age": 44,
+        "start_year": 2005
+      },
+      {
+        "ganzhi": "壬申",
+        "hangul": "임신",
+        "start_age": 45,
+        "end_age": 54,
+        "start_year": 2015
+      },
+      {
+        "ganzhi": "辛未",
+        "hangul": "신미",
+        "start_age": 55,
+        "end_age": 64,
+        "start_year": 2025
+      },
+      {
+        "ganzhi": "庚午",
+        "hangul": "경오",
+        "start_age": 65,
+        "end_age": 74,
+        "start_year": 2035
+      },
+      {
+        "ganzhi": "己巳",
+        "hangul": "기사",
+        "start_age": 75,
+        "end_age": 84,
+        "start_year": 2045
+      }
+    ],
+    "forward": false,
+    "birth_year": 1970,
+    "birth_hour": 21,
+    "birth_minute": 30
+  }
+}
