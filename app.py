@@ -2631,7 +2631,7 @@ def page_premium():
     st.markdown("#### 💳 자동 결제 (토스페이먼츠)")
     st.caption("결제 완료 후 플랜이 자동 전환되고 전자책 열람이 열립니다. 실제 결제 키는 Render 환경변수 TOSS_CLIENT_KEY / TOSS_SECRET_KEY 에 등록하세요.")
     pay_plan = st.selectbox("결제 상품", ["PLUS · 월 9,900원", "PRO · 연 79,000원", "전자책 1,000원", "개운법 전자책 5,000원"], key="pay_plan")
-    pay_email = st.text_input("결제 이메일", value=st.session_state.get("email", ""), key="pay_email")
+    pay_email = st.session_state.get("email", "") or "guest@nawoon.onrender.com"
     amount_map = {"PLUS · 월 9,900원": 9900, "PRO · 연 79,000원": 79000, "전자책 1,000원": 1000, "개운법 전자책 5,000원": 5000}
     import streamlit.components.v1 as components
     toss_client_key = os.environ.get("TOSS_CLIENT_KEY", "")
@@ -2658,7 +2658,7 @@ def page_premium():
         </script>
         """, height=70)
     else:
-        st.warning("결제 이메일 입력과 Render 환경변수 TOSS_CLIENT_KEY 등록이 필요합니다.")
+        st.warning("결제 버튼을 눌러 바로 결제하세요.")
     # success callback handling
     try:
         qp = st.query_params
@@ -2793,7 +2793,7 @@ def page_ebook():
 
 
     st.markdown("#### 💳 전자책 자동 결제")
-    eb_pay_email = st.text_input("결제 이메일", value=st.session_state.get("email", ""), key="eb_pay_email")
+    eb_pay_email = st.session_state.get("email", "") or "guest@nawoon.onrender.com"
     eb_product = st.selectbox("결제 전자책", ["전자책 1,000원", "개운법 전자책 5,000원"], key="eb_product")
     import streamlit.components.v1 as components
     _key = os.environ.get("TOSS_CLIENT_KEY", "")
@@ -2810,7 +2810,7 @@ def page_ebook():
         }};
         </script>""", height=70)
     else:
-        st.warning("결제 이메일을 입력하면 결제 버튼이 나타납니다.")
+        st.warning("결제 버튼을 눌러 바로 결제하세요.")
 
     if st.session_state.get("selected_ebook_notice"):
         _render_purchase_notice_card(st.session_state.selected_ebook_notice)
