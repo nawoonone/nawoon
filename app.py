@@ -2940,6 +2940,17 @@ def create_reservation(name, phone, email, consult_type, reserve_date, reserve_t
     order_id = f"RES-{rid}-{int(_now_kst().timestamp())}"
     c.execute("UPDATE reservations SET order_id=? WHERE id=?", (order_id, rid))
     conn.commit(); conn.close()
+    _ok, _detail = notify_owner_sms(
+        f"[나운명리 새 상담예약 #{rid}]\n"
+        f"{name} · {phone}\n"
+        f"{consult_type} · 희망 {reserve_date} {str(reserve_time)[:5]}\n"
+        f"입금 확인 후 관리자 메뉴에서 '입금확인·확정'을 눌러 주세요."
+    )
+    try:
+        _log_notification(rid, "문자(선생님)", RESERVATION_PHONE,
+                          "발송완료" if _ok else "발송대기", _detail)
+    except Exception:
+        pass
     return rid, order_id
 
 
@@ -3047,6 +3058,16 @@ def send_sms_solapi(to_phone, text):
     try:
         with urllib.request.urlopen(req, timeout=15) as resp:
             return True, f"발송 완료 ({resp.status})"
+    except Exception as e:
+        return False, f"발송 실패: {e}"
+
+
+
+def notify_owner_sms(text):
+    """새 주문·예약이 들어오면 선생님 휴대폰(RESERVATION_PHONE)으로 알림 문자.
+    실패해도 주문 접수는 막지 않는다. 반환: (성공여부, 사유)"""
+    try:
+        return send_sms_solapi(RESERVATION_PHONE, text)
     except Exception as e:
         return False, f"발송 실패: {e}"
 
@@ -3220,6 +3241,17 @@ def create_pdf_order(name, phone, email, birth_date, birth_time, gender, concern
     order_id = f"PDF-{oid}-{int(_now_kst().timestamp())}"
     c.execute("UPDATE pdf_orders SET order_id=? WHERE id=?", (order_id, oid))
     conn.commit(); conn.close()
+    _ok, _detail = notify_owner_sms(
+        f"[나운명리 총운 PDF 새 주문 #{oid}]\n"
+        f"{name} · {phone}\n"
+        f"20,000원 입금 안내를 보내고, 입금 확인 후 관리자 메뉴에서 "
+        f"'입금확인·PDF 생성·발송'을 눌러 주세요."
+    )
+    try:
+        _log_pdf_notification(oid, "문자(선생님)", RESERVATION_PHONE,
+                              "발송완료" if _ok else "발송대기", _detail)
+    except Exception:
+        pass
     return oid, order_id
 
 
