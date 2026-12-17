@@ -2791,6 +2791,27 @@ def page_ebook():
         }
         st.rerun()
 
+
+    st.markdown("#### 💳 전자책 자동 결제")
+    eb_pay_email = st.text_input("결제 이메일", value=st.session_state.get("email", ""), key="eb_pay_email")
+    eb_product = st.selectbox("결제 전자책", ["전자책 1,000원", "개운법 전자책 5,000원"], key="eb_product")
+    import streamlit.components.v1 as components
+    _key = os.environ.get("TOSS_CLIENT_KEY", "")
+    _amt = 1000 if eb_product.startswith("전자책") else 5000
+    if _key and "@" in (eb_pay_email or ""):
+        components.html(f"""
+        <script src="https://js.tosspayments.com/v2/standard"></script>
+        <button id="ebpay" style="width:100%;padding:14px;background:#3182f6;color:white;border:0;border-radius:8px;font-size:16px;">토스페이먼츠로 전자책 결제하기</button>
+        <script>
+        const tossPayments = TossPayments("{_key}");
+        const payment = tossPayments.payment({{customerKey: "{eb_pay_email}"}});
+        document.getElementById("ebpay").onclick = async () => {{
+          await payment.requestPayment({{method:"CARD", amount:{{currency:"KRW", value:{_amt}}}, orderId:"nawoon-eb-" + Date.now(), orderName:"{eb_product}", successUrl: window.location.origin + "/?payment=success&plan={eb_product}&email={eb_pay_email}", failUrl: window.location.origin + "/?payment=fail", customerEmail:"{eb_pay_email}"}});
+        }};
+        </script>""", height=70)
+    else:
+        st.warning("결제 이메일을 입력하면 결제 버튼이 나타납니다.")
+
     if st.session_state.get("selected_ebook_notice"):
         _render_purchase_notice_card(st.session_state.selected_ebook_notice)
 
