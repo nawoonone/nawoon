@@ -8,6 +8,10 @@ import shutil
 import sqlite3
 from collections import Counter
 from datetime import date, datetime, time
+from zoneinfo import ZoneInfo
+KST = ZoneInfo("Asia/Seoul")
+def _now_kst():
+    return datetime.now(KST)
 
 from lunar_python import Solar
 from pypdf import PdfReader
@@ -655,7 +659,7 @@ st.markdown(
     padding: 12px 14px !important;
   }
   div[data-testid="stChatMessage"] * { color: var(--text-main) !important; }
-  div[data-testid="stChatInput"] { background-color: #091124 !important; }
+  div[data-testid="stChatInput"] { background-color: #091124 !important; bottom: calc(78px + env(safe-area-inset-bottom, 0px)) !important; }
 
   .stRadio label, .stDateInput label, .stNumberInput label, .stSelectbox label, .stTextInput label, .stTextArea label, .stCheckbox label {
     color: var(--gold-primary) !important;
@@ -726,7 +730,7 @@ st.markdown(
 # [1] 상태 관리, 구독자 동기화, DB 및 인증
 # ==========================================
 def _today_str():
-    return date.today().isoformat()
+    return _now_kst().date().isoformat()
 
 
 def _get_conn():
@@ -1342,7 +1346,7 @@ def compute_dayun(row, birth_year, gender, birth_hour=12, birth_minute=0):
 
 
 def get_seun_list(center_year=None):
-    yr_base = int(center_year or datetime.now().year)
+    yr_base = int(center_year or _now_kst().year)
     result = []
     for y in range(yr_base - 1, yr_base + 4):
         try:
@@ -1355,7 +1359,7 @@ def get_seun_list(center_year=None):
 
 
 def get_daily_fortune(day_master, row=None):
-    now = datetime.now()
+    now = _now_kst()
     today_solar = Solar.fromYmdHms(now.year, now.month, now.day, 12, 0, 0)
     today_ganzhi = (today_solar.getLunar().getEightChar().getDay() or "甲子").strip()
     today_stem = today_ganzhi[0] if today_ganzhi else "甲"
@@ -1937,7 +1941,7 @@ def nav_bar():
     else:
         rem_text = f"플랜 <b>{effective_tier}</b> · 채팅 {max(0, effective_limit - used)}회"
 
-    pillars_badge = f" · {st.session_state.profile_pillars}" if st.session_state.profile_pillars else ""
+    pillars_badge = ""
     topbar_html = (
         f'<div class="nawoon-topbar">'
         f'<div class="nawoon-brand"><span>☯ 나운명리</span><span class="nawoon-badge">사주 AI 챗봇{pillars_badge}</span></div>'
@@ -2008,7 +2012,7 @@ def render_myeongshik_simple(row):
 
 
 def _render_seun_card(title="📅 세운 (연도별 흐름)", intro=""):
-    cur_year = datetime.now().year
+    cur_year = _now_kst().year
     seun_list = get_seun_list(cur_year)
     chips = []
     for item in seun_list:
@@ -2030,7 +2034,7 @@ def render_dayun_simple(dayun, forward=True, show_detail=False):
         return
     cells = []
     detail_rows = []
-    cur_year = datetime.now().year
+    cur_year = _now_kst().year
     for d in dayun:
         gz = d.get("ganzhi") or "??"
         hg = d.get("hangul") or gz
@@ -2072,7 +2076,7 @@ def render_dayun_simple(dayun, forward=True, show_detail=False):
 
 
 def render_daily_hero(fort):
-    today_str = datetime.now().strftime("%Y년 %m월 %d일")
+    today_str = _now_kst().strftime("%Y년 %m월 %d일")
     phy, emo, intel = fort["bio"]["신체"], fort["bio"]["감정"], fort["bio"]["지성"]
 
     def state_txt(v):
@@ -2239,9 +2243,10 @@ def page_home():
     if q2.button("📖 나운명리 전자책 열람", use_container_width=True):
         go("ebook")
 
-    with st.expander("🛠️ 연구소 관리자 메뉴"):
-        if st.button("관리자 설정 페이지 열기", use_container_width=True):
-            go("admin")
+    if st.session_state.get("is_admin"):
+        with st.expander("🛠️ 연구소 관리자 메뉴"):
+            if st.button("관리자 설정 페이지 열기", use_container_width=True):
+                go("admin")
 
 
 def page_daily():
@@ -2582,7 +2587,7 @@ def page_premium():
                 st.success("✅ FREE 등급으로 전환(구독 해지)되었습니다.")
                 st.rerun()
     with c2:
-        st.markdown("<div class='plan-card'><div class='plan-title'>PLUS · 월 9,900</div><div class='plan-desc'>데일리 운세<br/>채팅 30회/일<br/>심층 명식 분석</div></div>", unsafe_allow_html=True)
+        st.markdown("<div class='plan-card'><div class='plan-title'>PLUS · 월 9,900원</div><div class='plan-desc'>데일리 운세<br/>채팅 30회/일<br/>심층 명식 분석</div></div>", unsafe_allow_html=True)
         if st.button("Plus 체험", use_container_width=True, type="primary", key="btn_plus"):
             set_user_subscription(email, "PLUS")
             mark_user_unlocked(email, True)
@@ -2594,7 +2599,7 @@ def page_premium():
             }
             st.rerun()
     with c3:
-        st.markdown("<div class='plan-card'><div class='plan-title'>PRO · 연 79,000</div><div class='plan-desc'>채팅 무제한<br/>전자책 전권 열람<br/>우선 업데이트</div></div>", unsafe_allow_html=True)
+        st.markdown("<div class='plan-card'><div class='plan-title'>PRO · 연 79,000원</div><div class='plan-desc'>채팅 무제한<br/>전자책 전권 열람<br/>우선 업데이트</div></div>", unsafe_allow_html=True)
         if st.button("Pro 체험", use_container_width=True, type="primary", key="btn_pro"):
             set_user_subscription(email, "PRO")
             mark_user_unlocked(email, True)
