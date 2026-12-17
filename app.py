@@ -76,7 +76,7 @@ FREE_CHAT_LIMIT = 3
 PLUS_CHAT_LIMIT = 30
 PRO_CHAT_LIMIT = 9999
 
-VALID_TABS = {"home", "chat", "result", "daily", "birth", "timeline", "premium", "ebook", "admin", "reserve"}
+VALID_TABS = {"home", "chat", "result", "daily", "birth", "timeline", "premium", "ebook", "admin", "reserve", "pdf"}
 
 # 상담 예약 (입금 순 확정)
 RESERVATION_PHONE = "010-3929-6465"
@@ -84,9 +84,12 @@ RESERVATION_TYPES = {
     "10분 집중상담 (12,000원)": {"price": 12000, "minutes": 10},
     "30분 기본상담 (30,000원)": {"price": 30000, "minutes": 30},
     "60분 심층상담 (50,000원)": {"price": 50000, "minutes": 60},
-    "총운 PDF (40,000원)": {"price": 40000, "minutes": 60},
+    "총운 PDF (20,000원)": {"price": 20000, "minutes": 60},
 }
 RESERVATION_STATUSES = ["입금대기", "입금확인", "예약확정", "완료", "취소"]
+PDF_PRODUCT_NAME = "나운명리 총운 PDF"
+PDF_PRICE = 20000
+PDF_ORDER_STATUSES = ["입금대기", "입금확인", "발송완료", "취소"]
 
 st.markdown(
     """<style>
@@ -862,6 +865,19 @@ def init_db():
         status TEXT DEFAULT '입금대기',
         order_id TEXT DEFAULT '', paid_at TEXT DEFAULT '',
         confirmed_at TEXT DEFAULT '', created_at TEXT DEFAULT ''
+    )""")
+    c.execute("""CREATE TABLE IF NOT EXISTS pdf_orders (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT, phone TEXT, email TEXT,
+        birth_date TEXT, birth_time TEXT, gender TEXT, concern TEXT,
+        price INTEGER DEFAULT 20000, status TEXT DEFAULT '입금대기',
+        order_id TEXT DEFAULT '', paid_at TEXT DEFAULT '',
+        sent_at TEXT DEFAULT '', created_at TEXT DEFAULT ''
+    )""")
+    c.execute("""CREATE TABLE IF NOT EXISTS pdf_notification_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        pdf_order_id INTEGER, channel TEXT, target TEXT,
+        status TEXT, detail TEXT, created_at TEXT DEFAULT ''
     )""")
     c.execute("""CREATE TABLE IF NOT EXISTS notification_logs (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1989,7 +2005,8 @@ def nav_bar():
         '<div style="margin:8px 0;padding:10px 12px;border:1px solid rgba(230,193,122,.55);border-radius:12px;background:rgba(230,193,122,.10);text-align:center;">'
         '<b>📞 선생님과 상담예약</b> · 입금 순으로 예약이 확정됩니다<br>'
         f'문자 예약 <a href="sms:{RESERVATION_PHONE.replace("-", "")}" style="white-space:nowrap;">{RESERVATION_PHONE}</a> · '
-        '<a href="?tab=reserve" target="_self"><b>상담 예약하기 →</b></a></div>',
+        '<a href="?tab=reserve" target="_self"><b>상담 예약하기 →</b></a> · '
+        '<a href="?tab=pdf" target="_self"><b>총운 PDF 20,000원 →</b></a></div>',
         unsafe_allow_html=True,
     )
 
@@ -2990,7 +3007,7 @@ def list_notification_logs(limit=50):
     conn.close(); return rows
 
 
-def send_email_smtp(to_email, subject, body):
+def send_email_smtp(to_email, subject, body, attachment_bytes=None, attachment_name=None):
     """SMTP 환경변수가 있을 때만 실제 발송. 없으면 (False, 사유)."""
     host = os.environ.get("SMTP_HOST", ""); user = os.environ.get("SMTP_USER", "")
     pw = os.environ.get("SMTP_PASS", ""); sender = os.environ.get("SMTP_FROM", user)
@@ -2999,6 +3016,9 @@ def send_email_smtp(to_email, subject, body):
         return False, "SMTP 환경변수 미설정 (발송 대기)"
     msg = EmailMessage(); msg["Subject"] = subject; msg["From"] = sender; msg["To"] = to_email
     msg.set_content(body)
+    if attachment_bytes:
+        msg.add_attachment(attachment_bytes, maintype="application", subtype="pdf",
+                           filename=attachment_name or "nawoon-report.pdf")
     try:
         with smtplib.SMTP(host, port, timeout=15) as server:
             server.starttls(context=ssl.create_default_context())
@@ -3087,6 +3107,18 @@ def handle_toss_payment_success(params):
     orderId가 RES-{예약id}-... 이고 금액이 예약 금액과 일치하면 자동 확정한다.
     주의: 운영 시 토스 서버 승인 API(시크릿 키)로 paymentKey 검증을 반드시 추가할 것."""
     order_id = str(params.get("orderId", "") or "")
+    pm = re.match(r"PDF-(\d+)-", order_id)
+    if pm:
+        porder = get_pdf_order(int(pm.group(1)))
+        if not porder:
+            return None
+        try:
+            pamount = int(float(params.get("amount", 0) or 0))
+        except Exception:
+            pamount = 0
+        if pamount and pamount != int(porder["price"]):
+            return (False, f"결제 금액({pamount:,}원)이 총운 PDF 금액({int(porder['price']):,}원)과 달라 자동 발송하지 않았습니다.")
+        return confirm_pdf_order(porder["id"], source="토스페이먼츠 결제")
     m = re.match(r"RES-(\d+)-", order_id)
     if not m:
         return None
@@ -3172,6 +3204,280 @@ def page_reserve():
             st.warning("예약번호와 연락처가 일치하는 예약을 찾지 못했습니다.")
 
 
+# ==========================================
+# [6-2] 총운 PDF 20,000원 주문 · 자동 제작 · 발송
+# ==========================================
+def create_pdf_order(name, phone, email, birth_date, birth_time, gender, concern):
+    conn = _get_conn(); c = conn.cursor()
+    c.execute(
+        """INSERT INTO pdf_orders
+           (name, phone, email, birth_date, birth_time, gender, concern, price, status, created_at)
+           VALUES (?,?,?,?,?,?,?,?, '입금대기', ?)""",
+        (name, phone, email, str(birth_date), str(birth_time), gender, concern,
+         PDF_PRICE, _now_kst().strftime("%Y-%m-%d %H:%M:%S")),
+    )
+    oid = c.lastrowid
+    order_id = f"PDF-{oid}-{int(_now_kst().timestamp())}"
+    c.execute("UPDATE pdf_orders SET order_id=? WHERE id=?", (order_id, oid))
+    conn.commit(); conn.close()
+    return oid, order_id
+
+
+def list_pdf_orders(limit=100):
+    conn = _get_conn(); c = conn.cursor()
+    try:
+        c.execute("SELECT * FROM pdf_orders ORDER BY id DESC LIMIT ?", (limit,))
+        rows = [dict(r) for r in c.fetchall()]
+    except Exception:
+        rows = []
+    conn.close(); return rows
+
+
+def get_pdf_order(oid):
+    conn = _get_conn(); c = conn.cursor()
+    try:
+        c.execute("SELECT * FROM pdf_orders WHERE id=?", (oid,))
+        row = c.fetchone()
+    except Exception:
+        row = None
+    conn.close()
+    return dict(row) if row else None
+
+
+def _log_pdf_notification(oid, channel, target, status, detail):
+    conn = _get_conn(); c = conn.cursor()
+    c.execute(
+        "INSERT INTO pdf_notification_logs (pdf_order_id, channel, target, status, detail, created_at) VALUES (?,?,?,?,?,?)",
+        (oid, channel, target, status, str(detail)[:500], _now_kst().strftime("%Y-%m-%d %H:%M:%S")),
+    )
+    conn.commit(); conn.close()
+
+
+def list_pdf_notification_logs(limit=50):
+    conn = _get_conn(); c = conn.cursor()
+    try:
+        c.execute("SELECT * FROM pdf_notification_logs ORDER BY id DESC LIMIT ?", (limit,))
+        rows = [dict(r) for r in c.fetchall()]
+    except Exception:
+        rows = []
+    conn.close(); return rows
+
+
+def build_pdf_report_text(order):
+    """기존 사주 계산(명식·대운·세운·오행 분석) + 고민 맞춤 템플릿으로 총운 리포트 본문 생성."""
+    bdate = datetime.strptime(str(order["birth_date"])[:10], "%Y-%m-%d").date()
+    try:
+        btime = datetime.strptime(str(order["birth_time"])[:5], "%H:%M").time()
+    except Exception:
+        btime = time(12, 0)
+    row, pillars = calculate_chart(bdate, btime)
+    gender = order.get("gender") or "남"
+    dayun, forward = compute_dayun(row, bdate.year, gender, btime.hour, btime.minute)
+    seun = get_seun_list()
+    analysis = analyze_saju(row)
+    dm = row.get("day_stem", "")
+    dm_elem = ELEMENT.get(dm, "")
+    now = _now_kst()
+    age = now.year - bdate.year
+    cur_dayun = None
+    for d in dayun:
+        if d["start_age"] <= age <= d["end_age"]:
+            cur_dayun = d
+    lines = []
+    lines.append("나운명리 총운 PDF")
+    lines.append(f"{order['name']}님 · {now.strftime('%Y년 %m월 %d일')} 작성")
+    lines.append("")
+    lines.append("1. 사주 명식")
+    lines.append(f"생년월일시: {bdate} {btime.strftime('%H:%M')} ({gender})")
+    lines.append(f"사주팔자: {pillars}")
+    lines.append(f"일간: {dm}({dm_elem}) — 나를 나타내는 중심 기운입니다.")
+    lines.append("")
+    lines.append("2. 원국 분석")
+    lines.append(analysis)
+    lines.append("")
+    lines.append("3. 대운 흐름 (10년 단위)")
+    for d in dayun:
+        mark = " ← 현재" if cur_dayun and d is cur_dayun else ""
+        lines.append(f"{d['start_age']}~{d['end_age']}세 ({d['start_year']}년~) {d['ganzhi']}({d['hangul']}) 대운{mark}")
+    if cur_dayun:
+        lines.append(f"지금은 {cur_dayun['ganzhi']}({cur_dayun['hangul']}) 대운 구간입니다. "
+                     "대운이 바뀌는 시기에는 일·관계·거주 환경의 방향 전환이 함께 오는 경우가 많으니, "
+                     "무리한 확장보다 다음 10년의 축을 정하는 데 집중하시면 좋습니다.")
+    lines.append("")
+    lines.append("4. 세운 (연도별 흐름)")
+    for s in seun:
+        lines.append(f"{s['year']}년 {s['ganzhi']}({s['hangul']})")
+    lines.append("세운은 그해의 날씨와 같습니다. 대운이라는 계절 안에서 해마다 강약이 달라지므로, "
+                 "중요한 결정은 대운의 방향과 세운의 타이밍을 함께 보고 정하시면 좋습니다.")
+    lines.append("")
+    lines.append("5. 고민에 대한 안내")
+    concern = (order.get("concern") or "").strip()
+    if concern:
+        lines.append(f"남겨 주신 고민: {concern}")
+    lines.append("고민의 답은 명식의 강약과 현재 대운·세운의 조합에서 찾습니다. "
+                 "지금 구간에서는 조급한 단정보다, 내가 바꿀 수 있는 조건(환경·습관·관계의 거리)을 먼저 정리하는 것이 "
+                 "운의 흐름을 내 편으로 만드는 가장 빠른 방법입니다. 구체적인 선택지가 있다면 상담에서 함께 좁혀 드립니다.")
+    lines.append("")
+    lines.append("6. 개운 습관")
+    lines.append("아침에 오늘 할 일 한 가지를 정하고, 저녁에 짧게 돌아보는 루틴을 권합니다. "
+                 "부족한 오행은 색·방향·음식·활동으로 일상에서 채울 수 있으며, 자세한 방법은 개운법 전자책과 상담에서 안내드립니다.")
+    lines.append("")
+    lines.append("이 리포트는 명리 해석을 바탕으로 한 참고 자료이며, 건강·투자·법률 판단의 근거로 사용할 수 없습니다.")
+    lines.append(f"문의: 문자 {RESERVATION_PHONE} · https://nawoon.onrender.com/")
+    return "\n".join(lines)
+
+
+def _wrap_pdf_line(line, width=38):
+    if not line:
+        return [""]
+    out, cur = [], ""
+    for ch in line:
+        cur += ch
+        if len(cur) >= width:
+            out.append(cur); cur = ""
+    if cur:
+        out.append(cur)
+    return out
+
+
+def generate_pdf_bytes(order):
+    """외부 라이브러리 없이 한국어 CID 폰트(UniKS-UCS2-H)로 텍스트 PDF 생성."""
+    text = build_pdf_report_text(order)
+    wrapped = []
+    for line in text.split("\n"):
+        wrapped.extend(_wrap_pdf_line(line))
+    per_page = 42
+    pages = [wrapped[i:i + per_page] for i in range(0, len(wrapped), per_page)] or [[""]]
+    objects = []
+    def add(obj):
+        objects.append(obj if isinstance(obj, bytes) else obj.encode("latin-1"))
+        return len(objects)
+    font_id = add("<< /Type /Font /Subtype /Type0 /BaseFont /HYGoThic-Medium "
+                  "/Encoding /UniKS-UCS2-H /DescendantFonts [<< /Type /Font /Subtype /CIDFontType0 "
+                  "/BaseFont /HYGoThic-Medium /CIDSystemInfo << /Registry (Adobe) /Ordering (Korea1) /Supplement 0 >> "
+                  "/FontDescriptor << /Type /FontDescriptor /FontName /HYGoThic-Medium /Flags 4 "
+                  "/FontBBox [0 -120 1000 880] /Ascent 880 /Descent -120 /CapHeight 700 /StemV 80 >> "
+                  "/DW 1000 >>] >>")
+    page_ids = []
+    content_ids = []
+    for page_lines in pages:
+        stream_lines = ["BT /F1 12 Tf 16 TL 48 794 Td"]
+        for i, ln in enumerate(page_lines):
+            hexs = ln.encode("utf-16-be").hex()
+            stream_lines.append(f"<{hexs}> Tj" if i == 0 else f"T* <{hexs}> Tj")
+        stream_lines.append("ET")
+        stream = "\n".join(stream_lines).encode("ascii")
+        cid = add(b"<< /Length " + str(len(stream)).encode() + b" >>\nstream\n" + stream + b"\nendstream")
+        content_ids.append(cid)
+    pages_id_placeholder = len(objects) + len(pages) + 1
+    for cid in content_ids:
+        pid = add(f"<< /Type /Page /Parent {pages_id_placeholder} 0 R /MediaBox [0 0 595 842] "
+                  f"/Resources << /Font << /F1 {font_id} 0 R >> >> /Contents {cid} 0 R >>")
+        page_ids.append(pid)
+    kids = " ".join(f"{pid} 0 R" for pid in page_ids)
+    pages_id = add(f"<< /Type /Pages /Kids [{kids}] /Count {len(page_ids)} >>")
+    assert pages_id == pages_id_placeholder
+    catalog_id = add(f"<< /Type /Catalog /Pages {pages_id} 0 R >>")
+    out = bytearray(b"%PDF-1.4\n")
+    offsets = [0]
+    for i, obj in enumerate(objects, start=1):
+        offsets.append(len(out))
+        out += f"{i} 0 obj\n".encode() + obj + b"\nendobj\n"
+    xref = len(out)
+    out += f"xref\n0 {len(objects) + 1}\n".encode()
+    out += b"0000000000 65535 f \n"
+    for off in offsets[1:]:
+        out += f"{off:010d} 00000 n \n".encode()
+    out += (f"trailer\n<< /Size {len(objects) + 1} /Root {catalog_id} 0 R >>\n"
+            f"startxref\n{xref}\n%%EOF").encode()
+    return bytes(out)
+
+
+def confirm_pdf_order(oid, source="관리자 입금확인"):
+    """입금확인 → PDF 생성 → 이메일 첨부 발송 + 문자 알림. 환경변수 없으면 발송대기 기록."""
+    order = get_pdf_order(oid)
+    if not order:
+        return False, "주문을 찾을 수 없습니다."
+    if order["status"] == "발송완료":
+        return True, "이미 발송 완료된 주문입니다."
+    now = _now_kst().strftime("%Y-%m-%d %H:%M:%S")
+    conn = _get_conn(); c = conn.cursor()
+    c.execute("UPDATE pdf_orders SET status='입금확인', paid_at=? WHERE id=?", (now, oid))
+    conn.commit(); conn.close()
+    order = get_pdf_order(oid)
+    try:
+        pdf_bytes = generate_pdf_bytes(order)
+    except Exception as e:
+        return False, f"PDF 생성 실패: {e}"
+    body = (f"[나운명리] {order['name']}님, 총운 PDF를 보내드립니다.\n"
+            f"주문번호: {order['order_id']}\n첨부 파일을 확인해 주세요.\n문의: {RESERVATION_PHONE}")
+    ok_m, detail_m = send_email_smtp(order.get("email", ""), "[나운명리] 총운 PDF 발송 안내", body,
+                                     attachment_bytes=pdf_bytes,
+                                     attachment_name=f"nawoon-total-{oid}.pdf")
+    _log_pdf_notification(oid, "메일", order.get("email", ""), "발송완료" if ok_m else "발송대기", detail_m)
+    sms_text = (f"[나운명리] {order['name']}님 총운 PDF가 이메일({order.get('email','')})로 발송되었습니다. "
+                f"문의: {RESERVATION_PHONE}")
+    ok_s, detail_s = send_sms_solapi(order.get("phone", ""), sms_text)
+    _log_pdf_notification(oid, "문자", order.get("phone", ""), "발송완료" if ok_s else "발송대기", detail_s)
+    if ok_m:
+        conn = _get_conn(); c = conn.cursor()
+        c.execute("UPDATE pdf_orders SET status='발송완료', sent_at=? WHERE id=?",
+                  (_now_kst().strftime("%Y-%m-%d %H:%M:%S"), oid))
+        conn.commit(); conn.close()
+    return True, (f"총운 PDF 생성 완료 ({source}). 메일 {'발송' if ok_m else '발송대기'}, "
+                  f"문자 {'발송' if ok_s else '발송대기'} (환경변수 설정 시 실제 발송)")
+
+
+def update_pdf_order_status(oid, status):
+    if status not in PDF_ORDER_STATUSES:
+        return
+    conn = _get_conn(); c = conn.cursor()
+    c.execute("UPDATE pdf_orders SET status=? WHERE id=?", (status, oid))
+    conn.commit(); conn.close()
+
+
+def page_pdf_order():
+    nav_bar()
+    st.markdown("### 📄 나운명리 총운 PDF · 20,000원")
+    st.info(
+        "사주 명식, 원국 분석, 대운·세운 흐름과 고민 안내를 담은 총운 PDF를 이메일로 보내드립니다. "
+        "**입금이 확인되면** PDF가 제작되어 발송되고, 문자 알림이 함께 갑니다."
+    )
+    with st.form("pdf_order_form"):
+        name = st.text_input("이름 *")
+        phone = st.text_input("연락처 (휴대폰) *", placeholder="010-0000-0000")
+        email = st.text_input("이메일 (PDF 수신) *")
+        col_d, col_t = st.columns(2)
+        bdate = col_d.date_input("생년월일 *", value=date(1990, 1, 1),
+                                 min_value=date(1920, 1, 1), max_value=_now_kst().date())
+        btime = col_t.time_input("태어난 시간 *", value=time(12, 0))
+        gender = st.radio("성별 *", ["남", "여"], horizontal=True)
+        concern = st.text_area("고민 / 궁금한 점", placeholder="예: 올해 이직을 해도 될까요?")
+        submitted = st.form_submit_button("총운 PDF 주문하기 (20,000원)", type="primary", use_container_width=True)
+    if submitted:
+        if not (name.strip() and phone.strip() and "@" in email):
+            st.error("이름, 연락처, 이메일을 정확히 입력해 주세요.")
+        else:
+            oid, order_id = create_pdf_order(name.strip(), phone.strip(), email.strip(),
+                                             bdate, btime, gender, concern.strip())
+            st.session_state["last_pdf_order_id"] = oid
+            st.success(
+                f"주문 접수 완료! 주문번호 **{oid}** · {order_id}\n\n"
+                f"입금 안내를 문자({RESERVATION_PHONE})로 문의해 주세요. 입금자명은 주문자 이름과 같게 해 주시면 "
+                "확인이 빠릅니다. 입금 확인 후 총운 PDF가 이메일로 발송되고 문자 알림이 갑니다."
+            )
+    st.divider()
+    st.markdown("#### 🔎 내 주문 조회")
+    q_id = st.number_input("주문번호", min_value=0, step=1,
+                           value=int(st.session_state.get("last_pdf_order_id", 0) or 0), key="pdf_lookup_id")
+    q_phone = st.text_input("주문 시 연락처", key="pdf_lookup_phone")
+    if st.button("주문 조회하기"):
+        order = get_pdf_order(int(q_id)) if q_id else None
+        if order and re.sub(r"\D", "", q_phone) == re.sub(r"\D", "", order["phone"] or ""):
+            st.write(f"**{order['name']}님** · 총운 PDF {int(order['price']):,}원 · 상태: **{order['status']}**")
+        else:
+            st.warning("주문번호와 연락처가 일치하는 주문을 찾지 못했습니다.")
+
 
 def page_admin():
     st.markdown("#### 📩 구독 요청 승인")
@@ -3237,6 +3543,38 @@ def page_admin():
         st.caption("발송 로그가 없습니다. SMTP/Solapi 환경변수가 없으면 '발송대기'로 기록됩니다.")
     for _l in _logs:
         st.write(f"{_l['created_at']} · 예약 #{_l['reservation_id']} · {_l['channel']} → {_l['target']} · {_l['status']} · {_l['detail']}")
+
+    # --- 총운 PDF 주문 관리 ---
+    st.divider()
+    st.markdown("#### 📄 총운 PDF 주문 관리 (20,000원)")
+    _pdf_orders = list_pdf_orders()
+    if not _pdf_orders:
+        st.caption("접수된 총운 PDF 주문이 없습니다.")
+    for _o in _pdf_orders:
+        st.write(
+            f"#{_o['id']} {_o['name']} · {_o['phone']} · {_o['email']} · {_o['birth_date']} {_o['birth_time']} · {_o['gender']} · "
+            f"{int(_o['price']):,}원 · 상태: **{_o['status']}** · 접수 {_o['created_at']} · 고민: {_o['concern']}"
+        )
+        _pcols = st.columns(3)
+        if _o["status"] in ("입금대기", "입금확인"):
+            if _pcols[0].button(f"입금확인·PDF 생성·발송 #{_o['id']}", key=f"pdf_confirm_{_o['id']}"):
+                _ok, _msg = confirm_pdf_order(_o["id"])
+                (st.success if _ok else st.warning)(_msg); st.rerun()
+        try:
+            _pcols[1].download_button(f"PDF 다운로드 #{_o['id']}", data=generate_pdf_bytes(_o),
+                                      file_name=f"nawoon-total-{_o['id']}.pdf", mime="application/pdf",
+                                      key=f"pdf_dl_{_o['id']}")
+        except Exception as _e:
+            _pcols[1].caption(f"PDF 생성 오류: {_e}")
+        if _o["status"] not in ("발송완료", "취소"):
+            if _pcols[2].button(f"취소 #{_o['id']}", key=f"pdf_cancel_{_o['id']}"):
+                update_pdf_order_status(_o["id"], "취소"); st.rerun()
+    st.markdown("##### 📨 총운 PDF 발송 로그")
+    _plogs = list_pdf_notification_logs()
+    if not _plogs:
+        st.caption("발송 로그가 없습니다. SMTP/Solapi 환경변수가 없으면 '발송대기'로 기록됩니다.")
+    for _l in _plogs:
+        st.write(f"{_l['created_at']} · 주문 #{_l['pdf_order_id']} · {_l['channel']} → {_l['target']} · {_l['status']} · {_l['detail']}")
 
     st.divider()
     st.markdown("#### 🛡️ 관리자 메일 설정")
@@ -3337,6 +3675,7 @@ def main():
         "ebook": page_ebook,
         "admin": page_admin,
         "reserve": page_reserve,
+        "pdf": page_pdf_order,
     }
     # 토스페이먼츠 결제 성공 콜백으로 예약 자동 확정 (orderId=RES-...)
     try:
