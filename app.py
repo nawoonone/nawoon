@@ -1366,21 +1366,20 @@ def get_daily_fortune(day_master, row=None):
 
     dm_stem = day_master if day_master in ELEMENT else "甲"
     dm_elem = ELEMENT.get(dm_stem, "토")
-    if dm_elem == "화":
-        theme = "주체·경쟁"
-        desc = f"오늘은 {dm_stem}(화) 일간인 당신에게 비견의 기운이 흐르는 날이에요. 내 주관을 확실히 세우고, 독립적인 결정을 내리기에 참 좋은 날씨랍니다. 다만 주변과의 페이스 조절은 잊지 마세요."
-    elif dm_elem == "목":
-        theme = "성장·도전"
-        desc = f"오늘은 {dm_stem}(목) 일간에게 식상의 기운이 가득해요. 그동안 마음속에 품어왔던 아이디어를 세상 밖으로 꺼내보기 좋은 날이에요. 작은 시도가 큰 성장을 불러올 수 있어요."
-    elif dm_elem == "금":
-        theme = "결단·정리"
-        desc = f"오늘은 {dm_stem}(금) 일간에게 재성의 기운이 흐릅니다. 미뤄두었던 일들을 깔끔하게 정리하고, 확실하게 결정을 내리기 좋은 날이에요."
-    elif dm_elem == "수":
-        theme = "지혜·전략"
-        desc = f"오늘은 {dm_stem}(수) 일간에게 관성의 기운이 찾아왔네요. 책임감 있게 행동하고, 원칙을 지키는 것이 가장 큰 무기가 되는 날이에요."
-    else:
-        theme = "안정·휴식"
-        desc = f"오늘은 {dm_stem}(토) 일간에게 인성의 기운이 머뭅니다. 조급해하지 말고, 내실을 다지며 차분하게 에너지를 채우기 좋은 날이에요."
+    order_elem = ["목", "화", "토", "금", "수"]
+    t_elem0 = ELEMENT.get(today_stem, "토")
+    rel0 = (order_elem.index(t_elem0) - order_elem.index(dm_elem) + 5) % 5
+    ten_god = {0:"비견",1:"식상",2:"재성",3:"관성",4:"인성"}[rel0]
+    theme_map = {"비견":"주체·경쟁","식상":"성장·표현","재성":"결실·재물","관성":"책임·결단","인성":"안정·휴식"}
+    desc_map = {
+        "비견": f"오늘은 {dm_stem}({dm_elem}) 일간에게 비견의 기운이 흐르는 날이에요. 내 주관을 확실히 세우고 독립적인 결정을 내리기 좋아요. 다만 주변과의 페이스 조절은 잊지 마세요.",
+        "식상": f"오늘은 {dm_stem}({dm_elem}) 일간에게 식상의 기운이 가득해요. 마음속 아이디어를 세상 밖으로 꺼내보기 좋은 날이에요.",
+        "재성": f"오늘은 {dm_stem}({dm_elem}) 일간에게 재성의 기운이 흐릅니다. 미뤄둔 일을 정리하고 결실을 챙기기 좋은 날이에요.",
+        "관성": f"오늘은 {dm_stem}({dm_elem}) 일간에게 관성의 기운이 찾아왔네요. 책임감 있게 행동하고 원칙을 지키는 것이 무기가 되는 날이에요.",
+        "인성": f"오늘은 {dm_stem}({dm_elem}) 일간에게 인성의 기운이 머뭅니다. 조급해하지 말고 내실을 다지며 에너지를 채우기 좋은 날이에요.",
+    }
+    theme = theme_map[ten_god]
+    desc = desc_map[ten_god]
 
     if isinstance(row, dict) and row.get("birth_year") and row.get("birth_month") and row.get("birth_day"):
         try:
@@ -2232,6 +2231,17 @@ def page_home():
             go("chat")
         if c3.button("🔄 사주 변경", use_container_width=True):
             go("birth")
+        if st.button("🗑 등록된 명식 삭제", use_container_width=True, key="delete_saved_saju"):
+            st.session_state.profile_pillars = ""
+            st.session_state.profile_row = {}
+            st.session_state.profile_meta = {}
+            for _path in (SAVED_SAJU_FILE, SESSION_SAJU_FILE):
+                try:
+                    if os.path.exists(_path):
+                        os.remove(_path)
+                except Exception:
+                    pass
+            st.rerun()
     else:
         if st.button("+ 사주 등록하고 오늘 운세 보기", type="primary", use_container_width=True):
             go("birth")
@@ -2641,7 +2651,7 @@ def page_premium():
     if st.session_state.get("selected_plan_notice"):
         _render_purchase_notice_card(st.session_state.selected_plan_notice)
 
-    st.info(f"결제 및 구매 문의는 {PURCHASE_CONTACT_EMAIL} 로 구매 의사를 보내주시면 안내해 드립니다.")
+    st.info(f"결제 및 구매 문의는 {PURCHASE_CONTACT_EMAIL} 로 구매 의사를 보내주시면 안내해 드립니다. 표시 가격은 부가세 포함 금액이며, 구독은 자동 갱신되지 않습니다. 결제 후 이용을 시작하지 않은 경우 환불 문의는 같은 메일로 보내주세요.")
 
 
 def page_ebook():
@@ -2658,8 +2668,8 @@ def page_ebook():
         f"<div class='saju-card'>"
         f"<div class='saju-title'><span>🛒 전자책 구매 안내</span><span class='nawoon-badge'>미구매 시 최대 3쪽</span></div>"
         f"<div style='font-size:13px; color:#f3efe6; line-height:1.65; margin-bottom:10px;'>"
-        f"• <b>전자책.pdf</b> : <b>1,000원</b><br/>"
-        f"• <b>전자책-1 (2026년말 2027년 타고난 사주팔자 내편으로 만드는 개운법)</b> : <b>5,000원</b><br/>"
+        f"• <b>나운명리 비전 전자책</b> : <b>1,000원</b><br/>"
+        f"• <b>2027년 타고난 사주팔자 내편으로 만드는 개운법</b> : <b>5,000원</b><br/>"
         f"미구매 상태에서는 <b>최대 3페이지</b>까지만 열람됩니다. 전체 페이지 열람을 원하시면 <b>{PURCHASE_CONTACT_EMAIL}</b> 로 구매 의사를 보내주세요."
         f"</div></div>",
         unsafe_allow_html=True,
@@ -2669,18 +2679,18 @@ def page_ebook():
     if eb1.button("전자책 구매 (1,000원)", type="primary", use_container_width=True, key="buy_ebook_1"):
         st.session_state.selected_ebook_notice = {
             "type": "전자책 구매",
-            "title": "전자책.pdf",
+            "title": "나운명리 비전 전자책",
             "price": "1,000원",
-            "desc": "전자책.pdf (1,000원) 구매를 원하시면 아래 메일로 구매 의사를 보내주세요.",
+            "desc": "나운명리 비전 전자책 (1,000원) 구매를 원하시면 아래 메일로 구매 의사를 보내주세요.",
         }
         st.rerun()
 
-    if eb2.button("전자책-1 구매 (5,000원)", type="primary", use_container_width=True, key="buy_ebook_2"):
+    if eb2.button("개운법 전자책 구매 (5,000원)", type="primary", use_container_width=True, key="buy_ebook_2"):
         st.session_state.selected_ebook_notice = {
             "type": "전자책 구매",
-            "title": "전자책-1(2026년말 2027년 타고난 사주팔자 내편으로 만드는 개운법)",
+            "title": "2027년 타고난 사주팔자 내편으로 만드는 개운법",
             "price": "5,000원",
-            "desc": "전자책-1(2026년말 2027년 타고난 사주팔자 내편으로 만드는 개운법) (5,000원) 구매를 원하시면 아래 메일로 구매 의사를 보내주세요.",
+            "desc": "2027년 타고난 사주팔자 내편으로 만드는 개운법 (5,000원) 구매를 원하시면 아래 메일로 구매 의사를 보내주세요.",
         }
         st.rerun()
 
@@ -2689,7 +2699,8 @@ def page_ebook():
 
     existing_pdfs = [f for f in PDF_FILES if os.path.exists(f)]
     if existing_pdfs:
-        selected_pdf = st.selectbox("열람할 전자책 선택", existing_pdfs)
+        pdf_labels = {"전자책.pdf": "나운명리 비전 전자책 (1,000원)", "전자책-1.pdf": "2027년 개운법 전자책 (5,000원)"}
+        selected_pdf = st.selectbox("열람할 전자책 선택", existing_pdfs, format_func=lambda x: pdf_labels.get(x, x))
         try:
             reader = PdfReader(selected_pdf)
             if reader.is_encrypted:
@@ -2715,7 +2726,7 @@ def page_ebook():
             safe_page_num = min(max(1, int(page_num)), max_viewable_page)
             page_text = reader.pages[safe_page_num - 1].extract_text() or "해당 페이지에서 추출된 텍스트가 없습니다."
             st.markdown(
-                f"<div class='saju-card'><div class='saju-title'><span>{selected_pdf}</span><span style='font-size:12px;color:#f7dc9c;'>{safe_page_num} / {total_pages} 쪽 · {status_badge}</span></div>"
+                f"<div class='saju-card'><div class='saju-title'><span>{pdf_labels.get(selected_pdf, selected_pdf)}</span><span style='font-size:12px;color:#f7dc9c;'>{safe_page_num} / {total_pages} 쪽 · {status_badge}</span></div>"
                 f"<div style='font-size:13.5px; line-height:1.8; color:#f3efe6; white-space:pre-wrap;'>{page_text}</div></div>",
                 unsafe_allow_html=True,
             )
