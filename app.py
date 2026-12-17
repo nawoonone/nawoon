@@ -1987,8 +1987,8 @@ def nav_bar():
     # 모든 페이지 상단 상담예약 안내
     st.markdown(
         '<div style="margin:8px 0;padding:10px 12px;border:1px solid rgba(230,193,122,.55);border-radius:12px;background:rgba(230,193,122,.10);text-align:center;">'
-        '<b>📞 선생님과 상담예약</b> · 입금 순으로 예약이 확정됩니다 · '
-        f'문자 예약 <a href="sms:{RESERVATION_PHONE.replace("-", "")}">{RESERVATION_PHONE}</a> · '
+        '<b>📞 선생님과 상담예약</b> · 입금 순으로 예약이 확정됩니다<br>'
+        f'문자 예약 <a href="sms:{RESERVATION_PHONE.replace("-", "")}" style="white-space:nowrap;">{RESERVATION_PHONE}</a> · '
         '<a href="?tab=reserve" target="_self"><b>상담 예약하기 →</b></a></div>',
         unsafe_allow_html=True,
     )
