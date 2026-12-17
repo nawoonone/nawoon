@@ -832,6 +832,11 @@ def init_db():
         )"""
     )
     c.execute("""CREATE TABLE IF NOT EXISTS system (key TEXT PRIMARY KEY, value TEXT)""")
+    c.execute("""CREATE TABLE IF NOT EXISTS subscription_requests (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        email TEXT, plan TEXT, name TEXT, phone TEXT, memo TEXT,
+        status TEXT DEFAULT '대기', created_at TEXT DEFAULT ''
+    )""")
 
     c.execute("PRAGMA table_info(users)")
     cols = {info[1] for info in c.fetchall()}
@@ -2497,6 +2502,28 @@ def _render_purchase_notice_card(notice_info):
     st.markdown(card_html, unsafe_allow_html=True)
 
 
+def create_subscription_request(email, plan, name, phone, memo):
+    conn = _get_conn(); c = conn.cursor()
+    c.execute("INSERT INTO subscription_requests (email, plan, name, phone, memo, status, created_at) VALUES (?,?,?,?,?,'대기',?)",
+              ((email or "").strip().lower(), plan, name, phone, memo, _now_kst().strftime("%Y-%m-%d %H:%M")))
+    conn.commit(); conn.close()
+
+def list_subscription_requests():
+    conn = _get_conn(); c = conn.cursor()
+    try:
+        c.execute("SELECT * FROM subscription_requests ORDER BY id DESC LIMIT 50")
+        rows = [dict(r) for r in c.fetchall()]
+    except Exception:
+        rows = []
+    conn.close(); return rows
+
+def approve_subscription_request(req_id, email, plan):
+    set_user_subscription(email, plan)
+    conn = _get_conn(); c = conn.cursor()
+    c.execute("UPDATE subscription_requests SET status='승인' WHERE id=?", (req_id,))
+    conn.commit(); conn.close()
+
+
 def page_premium():
     nav_bar()
 
@@ -2576,6 +2603,43 @@ def page_premium():
                     else:
                         set_user_password(email, new_pw_in)
                         st.success("✅ 비밀번호가 새 비밀번호로 변경되었습니다.")
+
+
+    st.markdown("#### 📩 구독 요청하기")
+    st.caption("아래를 작성해 요청하시면 관리자 확인 후 승인됩니다. 요청 메일도 함께 보낼 수 있어요.")
+    with st.form("subscription_request_form"):
+        req_email = st.text_input("요청 이메일", value=st.session_state.get("email", ""), key="req_email")
+        req_plan = st.selectbox("신청 플랜", ["PLUS · 월 9,900원", "PRO · 연 79,000원", "전자책 1,000원", "개운법 전자책 5,000원"], key="req_plan")
+        req_name = st.text_input("이름", key="req_name")
+        req_phone = st.text_input("연락처", key="req_phone")
+        req_memo = st.text_area("메모 (입금자명 등)", key="req_memo")
+        req_submit = st.form_submit_button("구독 요청 보내기", type="primary", use_container_width=True)
+    if req_submit:
+        if "@" not in (req_email or ""):
+            st.error("올바른 이메일을 입력해 주세요.")
+        else:
+            plan_code = "PLUS" if req_plan.startswith("PLUS") else ("PRO" if req_plan.startswith("PRO") else req_plan)
+            create_subscription_request(req_email, plan_code, req_name, req_phone, req_memo)
+            st.session_state.email = req_email.strip().lower()
+            subject = f"[나운명리 구독 요청] {req_plan} - {req_email}"
+            body = f"플랜: {req_plan}\n이메일: {req_email}\n이름: {req_name}\n연락처: {req_phone}\n메모: {req_memo}"
+            from urllib.parse import quote as _q
+            st.success("✅ 구독 요청이 접수됐습니다. 관리자 확인 후 승인됩니다.")
+            st.markdown(f"[📧 요청 메일도 보내기](mailto:{PURCHASE_CONTACT_EMAIL}?subject={_q(subject)}&body={_q(body)})")
+
+
+    st.markdown("#### 💳 자동 결제 (토스페이먼츠)")
+    st.caption("결제 완료 후 플랜이 자동 전환되고 전자책 열람이 열립니다. 실제 결제 키는 Render 환경변수 TOSS_CLIENT_KEY / TOSS_SECRET_KEY 에 등록하세요.")
+    pay_plan = st.selectbox("결제 상품", ["PLUS · 월 9,900원", "PRO · 연 79,000원", "전자책 1,000원", "개운법 전자책 5,000원"], key="pay_plan")
+    pay_email = st.text_input("결제 이메일", value=st.session_state.get("email", ""), key="pay_email")
+    amount_map = {"PLUS · 월 9,900원": 9900, "PRO · 연 79,000원": 79000, "전자책 1,000원": 1000, "개운법 전자책 5,000원": 5000}
+    if st.button("토스페이먼츠로 결제하기", type="primary", use_container_width=True, key="btn_toss_pay"):
+        if "@" not in (pay_email or ""):
+            st.error("올바른 이메일을 입력해 주세요.")
+        else:
+            create_subscription_request(pay_email, pay_plan, "", "", "토스페이먼츠 결제 요청")
+            st.success("결제 요청이 접수됐습니다. 결제창 연동 키 등록 후 실제 결제가 진행됩니다.")
+            st.info(f"상품: {pay_plan} · 금액: {amount_map[pay_plan]:,}원 · 이메일: {pay_email}")
 
     st.markdown(f"### 🧭 플랜·구독 <span class='nawoon-badge'>{plan_label}</span>", unsafe_allow_html=True)
 
@@ -2752,6 +2816,14 @@ def page_ebook():
 
 
 def page_admin():
+    st.markdown("#### 📩 구독 요청 승인")
+    for _r in list_subscription_requests():
+        st.write(f"#{_r['id']} {_r['created_at']} · {_r['email']} · {_r['plan']} · {_r['name']} · {_r['phone']} · {_r['memo']} · 상태: {_r['status']}")
+        if _r['status'] == '대기' and _r['plan'] in ('PLUS', 'PRO'):
+            if st.button(f"승인 #{_r['id']}", key=f"approve_req_{_r['id']}"):
+                approve_subscription_request(_r['id'], _r['email'], _r['plan'])
+                st.success("승인 완료"); st.rerun()
+
     nav_bar()
     st.markdown("### 🛠️ 관리자 설정")
     st.caption("이 페이지는 관리자 전용입니다. 관리자 메일 설정, 고객 구독/전자책 락 해제 및 비밀번호 관리, API 키 및 지식베이스를 관리할 수 있습니다.")
