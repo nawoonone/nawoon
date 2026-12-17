@@ -2639,15 +2639,14 @@ def page_premium():
     order_id = "nawoon-" + _now_kst().strftime("%Y%m%d%H%M%S")
     if toss_client_key and "@" in (pay_email or ""):
         components.html(f"""
-        <script src="https://js.tosspayments.com/v2/standard"></script>
+        <script src="https://js.tosspayments.com/v1/payment"></script>
         <button id="pay" style="width:100%;padding:14px;background:#3182f6;color:white;border:0;border-radius:8px;font-size:16px;">토스페이먼츠로 결제하기</button>
         <script>
         const tossPayments = TossPayments("{toss_client_key}");
-        const payment = tossPayments.payment({{customerKey: "{pay_email}"}});
         document.getElementById("pay").onclick = async () => {{
-          await payment.requestPayment({{
+          await tossPayments.requestPayment("카드", {{
             method: "CARD",
-            amount: {{currency: "KRW", value: {amount}}},
+            amount: {amount},
             orderId: "{order_id}",
             orderName: "{pay_plan}",
             successUrl: window.location.origin + "/?payment=success&plan={pay_plan}&email={pay_email}",
@@ -2800,13 +2799,12 @@ def page_ebook():
     _amt = 1000 if eb_product.startswith("전자책") else 5000
     if _key and "@" in (eb_pay_email or ""):
         components.html(f"""
-        <script src="https://js.tosspayments.com/v2/standard"></script>
+        <script src="https://js.tosspayments.com/v1/payment"></script>
         <button id="ebpay" style="width:100%;padding:14px;background:#3182f6;color:white;border:0;border-radius:8px;font-size:16px;">토스페이먼츠로 전자책 결제하기</button>
         <script>
         const tossPayments = TossPayments("{_key}");
-        const payment = tossPayments.payment({{customerKey: "{eb_pay_email}"}});
         document.getElementById("ebpay").onclick = async () => {{
-          await payment.requestPayment({{method:"CARD", amount:{{currency:"KRW", value:{_amt}}}, orderId:"nawoon-eb-" + Date.now(), orderName:"{eb_product}", successUrl: window.location.origin + "/?payment=success&plan={eb_product}&email={eb_pay_email}", failUrl: window.location.origin + "/?payment=fail", customerEmail:"{eb_pay_email}"}});
+          await tossPayments.requestPayment("카드", {{method:"CARD", amount:{{currency:"KRW", value:{_amt}}}, orderId:"nawoon-eb-" + Date.now(), orderName:"{eb_product}", successUrl: window.location.origin + "/?payment=success&plan={eb_product}&email={eb_pay_email}", failUrl: window.location.origin + "/?payment=fail", customerEmail:"{eb_pay_email}"}});
         }};
         </script>""", height=70)
     else:
