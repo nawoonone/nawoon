@@ -6,8 +6,15 @@ import random
 import re
 import shutil
 import sqlite3
+import smtplib
+import ssl
+import hmac
+import base64
+import urllib.request
+import urllib.parse
+from email.message import EmailMessage
 from collections import Counter
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 KST = ZoneInfo("Asia/Seoul")
 def _now_kst():
@@ -69,7 +76,17 @@ FREE_CHAT_LIMIT = 3
 PLUS_CHAT_LIMIT = 30
 PRO_CHAT_LIMIT = 9999
 
-VALID_TABS = {"home", "chat", "result", "daily", "birth", "timeline", "premium", "ebook", "admin"}
+VALID_TABS = {"home", "chat", "result", "daily", "birth", "timeline", "premium", "ebook", "admin", "reserve"}
+
+# 상담 예약 (입금 순 확정)
+RESERVATION_PHONE = "010-3929-6465"
+RESERVATION_TYPES = {
+    "10분 집중상담 (12,000원)": {"price": 12000, "minutes": 10},
+    "30분 기본상담 (30,000원)": {"price": 30000, "minutes": 30},
+    "60분 심층상담 (50,000원)": {"price": 50000, "minutes": 60},
+    "총운 PDF (40,000원)": {"price": 40000, "minutes": 60},
+}
+RESERVATION_STATUSES = ["입금대기", "입금확인", "예약확정", "완료", "취소"]
 
 st.markdown(
     """<style>
@@ -836,6 +853,20 @@ def init_db():
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         email TEXT, plan TEXT, name TEXT, phone TEXT, memo TEXT,
         status TEXT DEFAULT '대기', created_at TEXT DEFAULT ''
+    )""")
+    c.execute("""CREATE TABLE IF NOT EXISTS reservations (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT, phone TEXT, email TEXT, consult_type TEXT,
+        price INTEGER DEFAULT 0, duration_min INTEGER DEFAULT 30,
+        reserve_date TEXT, reserve_time TEXT, memo TEXT,
+        status TEXT DEFAULT '입금대기',
+        order_id TEXT DEFAULT '', paid_at TEXT DEFAULT '',
+        confirmed_at TEXT DEFAULT '', created_at TEXT DEFAULT ''
+    )""")
+    c.execute("""CREATE TABLE IF NOT EXISTS notification_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        reservation_id INTEGER, channel TEXT, target TEXT,
+        status TEXT, detail TEXT, created_at TEXT DEFAULT ''
     )""")
 
     c.execute("PRAGMA table_info(users)")
@@ -1953,6 +1984,14 @@ def nav_bar():
         f"</div>"
     )
     st.markdown(topbar_html, unsafe_allow_html=True)
+    # 모든 페이지 상단 상담예약 안내
+    st.markdown(
+        '<div style="margin:8px 0;padding:10px 12px;border:1px solid rgba(230,193,122,.55);border-radius:12px;background:rgba(230,193,122,.10);text-align:center;">'
+        '<b>📞 선생님과 상담예약</b> · 입금 순으로 예약이 확정됩니다 · '
+        f'문자 예약 <a href="sms:{RESERVATION_PHONE.replace("-", "")}">{RESERVATION_PHONE}</a> · '
+        '<a href="?tab=reserve" target="_self"><b>상담 예약하기 →</b></a></div>',
+        unsafe_allow_html=True,
+    )
 
     nav_items = [
         ("home", "홈", '<path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/><path d="M9.5 20v-6h5v6"/>'),
@@ -2867,6 +2906,273 @@ def page_ebook():
             )
 
 
+# ==========================================
+# [6-1] 상담 예약 (입금 순 확정 · 자동 알림 · 스케줄)
+# ==========================================
+def create_reservation(name, phone, email, consult_type, reserve_date, reserve_time, memo):
+    info = RESERVATION_TYPES.get(consult_type, {"price": 0, "minutes": 30})
+    conn = _get_conn(); c = conn.cursor()
+    c.execute(
+        """INSERT INTO reservations
+           (name, phone, email, consult_type, price, duration_min, reserve_date, reserve_time, memo, status, created_at)
+           VALUES (?,?,?,?,?,?,?,?,?,'입금대기',?)""",
+        (name, phone, email, consult_type, info["price"], info["minutes"],
+         str(reserve_date), str(reserve_time), memo, _now_kst().strftime("%Y-%m-%d %H:%M:%S")),
+    )
+    rid = c.lastrowid
+    order_id = f"RES-{rid}-{int(_now_kst().timestamp())}"
+    c.execute("UPDATE reservations SET order_id=? WHERE id=?", (order_id, rid))
+    conn.commit(); conn.close()
+    return rid, order_id
+
+
+def list_reservations(limit=100):
+    conn = _get_conn(); c = conn.cursor()
+    try:
+        c.execute("SELECT * FROM reservations ORDER BY reserve_date, reserve_time, id LIMIT ?", (limit,))
+        rows = [dict(r) for r in c.fetchall()]
+    except Exception:
+        rows = []
+    conn.close(); return rows
+
+
+def get_reservation(rid):
+    conn = _get_conn(); c = conn.cursor()
+    c.execute("SELECT * FROM reservations WHERE id=?", (rid,))
+    row = c.fetchone(); conn.close()
+    return dict(row) if row else None
+
+
+def _res_start(res):
+    try:
+        return datetime.strptime(f"{res['reserve_date']} {res['reserve_time']}", "%Y-%m-%d %H:%M:%S").replace(tzinfo=KST)
+    except Exception:
+        try:
+            return datetime.strptime(f"{res['reserve_date']} {res['reserve_time']}", "%Y-%m-%d %H:%M").replace(tzinfo=KST)
+        except Exception:
+            return None
+
+
+def _slot_conflict(res):
+    """같은 시간대에 이미 확정된 예약이 있으면 그 예약을 반환 (입금 순 우선)."""
+    start = _res_start(res)
+    if not start:
+        return None
+    end = start + timedelta(minutes=int(res.get("duration_min") or 30))
+    for other in list_reservations():
+        if other["id"] == res["id"] or other["status"] != "예약확정":
+            continue
+        o_start = _res_start(other)
+        if not o_start:
+            continue
+        o_end = o_start + timedelta(minutes=int(other.get("duration_min") or 30))
+        if start < o_end and o_start < end:
+            return other
+    return None
+
+
+def _log_notification(rid, channel, target, status, detail):
+    conn = _get_conn(); c = conn.cursor()
+    c.execute(
+        "INSERT INTO notification_logs (reservation_id, channel, target, status, detail, created_at) VALUES (?,?,?,?,?,?)",
+        (rid, channel, target, status, str(detail)[:500], _now_kst().strftime("%Y-%m-%d %H:%M:%S")),
+    )
+    conn.commit(); conn.close()
+
+
+def list_notification_logs(limit=50):
+    conn = _get_conn(); c = conn.cursor()
+    try:
+        c.execute("SELECT * FROM notification_logs ORDER BY id DESC LIMIT ?", (limit,))
+        rows = [dict(r) for r in c.fetchall()]
+    except Exception:
+        rows = []
+    conn.close(); return rows
+
+
+def send_email_smtp(to_email, subject, body):
+    """SMTP 환경변수가 있을 때만 실제 발송. 없으면 (False, 사유)."""
+    host = os.environ.get("SMTP_HOST", ""); user = os.environ.get("SMTP_USER", "")
+    pw = os.environ.get("SMTP_PASS", ""); sender = os.environ.get("SMTP_FROM", user)
+    port = int(os.environ.get("SMTP_PORT", "587") or 587)
+    if not (host and user and pw and sender and to_email):
+        return False, "SMTP 환경변수 미설정 (발송 대기)"
+    msg = EmailMessage(); msg["Subject"] = subject; msg["From"] = sender; msg["To"] = to_email
+    msg.set_content(body)
+    try:
+        with smtplib.SMTP(host, port, timeout=15) as server:
+            server.starttls(context=ssl.create_default_context())
+            server.login(user, pw); server.send_message(msg)
+        return True, "발송 완료"
+    except Exception as e:
+        return False, f"발송 실패: {e}"
+
+
+def send_sms_solapi(to_phone, text):
+    """Solapi 환경변수가 있을 때만 실제 발송. 없으면 (False, 사유)."""
+    api_key = os.environ.get("SOLAPI_API_KEY", ""); secret = os.environ.get("SOLAPI_API_SECRET", "")
+    sender = re.sub(r"\D", "", os.environ.get("SOLAPI_SENDER", ""))
+    to = re.sub(r"\D", "", to_phone or "")
+    if not (api_key and secret and sender and to):
+        return False, "Solapi 환경변수 미설정 (발송 대기)"
+    date_str = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    salt = base64.b64encode(os.urandom(16)).decode()
+    signature = hmac.new(secret.encode(), (date_str + salt).encode(), hashlib.sha256).hexdigest()
+    payload = json.dumps({"message": {"to": to, "from": sender, "text": text}}).encode()
+    req = urllib.request.Request(
+        "https://api.solapi.com/messages/v4/send", data=payload, method="POST",
+        headers={"Content-Type": "application/json",
+                 "Authorization": f"HMAC-SHA256 apiKey={api_key}, date={date_str}, salt={salt}, signature={signature}"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            return True, f"발송 완료 ({resp.status})"
+    except Exception as e:
+        return False, f"발송 실패: {e}"
+
+
+def _confirmation_text(res):
+    return (
+        f"[나운명리] {res['name']}님 상담 예약이 확정되었습니다.\n"
+        f"일시: {res['reserve_date']} {str(res['reserve_time'])[:5]}\n"
+        f"상담: {res['consult_type']}\n"
+        f"예약번호: {res['id']}\n문의: {RESERVATION_PHONE}"
+    )
+
+
+def notify_reservation_confirmed(res):
+    """확정 메일+문자 발송 시도 후 로그 기록. 환경변수 없으면 발송 대기로 기록."""
+    text = _confirmation_text(res)
+    ok_m, detail_m = send_email_smtp(res.get("email", ""), "[나운명리] 상담 예약 확정 안내", text)
+    _log_notification(res["id"], "메일", res.get("email", ""), "발송완료" if ok_m else "발송대기", detail_m)
+    ok_s, detail_s = send_sms_solapi(res.get("phone", ""), text)
+    _log_notification(res["id"], "문자", res.get("phone", ""), "발송완료" if ok_s else "발송대기", detail_s)
+    return ok_m, ok_s
+
+
+def confirm_reservation(rid, source="관리자 입금확인"):
+    """입금확인 → 시간 충돌 검사 → 예약확정 + 확정 메일/문자 자동 발송.
+    반환: (성공여부, 안내문구)"""
+    res = get_reservation(rid)
+    if not res:
+        return False, "예약을 찾을 수 없습니다."
+    if res["status"] == "예약확정":
+        return True, "이미 확정된 예약입니다."
+    conflict = _slot_conflict(res)
+    now = _now_kst().strftime("%Y-%m-%d %H:%M:%S")
+    conn = _get_conn(); c = conn.cursor()
+    if conflict:
+        c.execute("UPDATE reservations SET status='입금확인', paid_at=? WHERE id=?", (now, rid))
+        conn.commit(); conn.close()
+        return False, (f"같은 시간대에 먼저 입금·확정된 예약(#{conflict['id']})이 있어 대기 상태입니다. "
+                       "입금 순 확정이므로 시간 변경 안내가 필요합니다.")
+    c.execute("UPDATE reservations SET status='예약확정', paid_at=?, confirmed_at=? WHERE id=?", (now, now, rid))
+    conn.commit(); conn.close()
+    res = get_reservation(rid)
+    ok_m, ok_s = notify_reservation_confirmed(res)
+    return True, (f"예약 확정 완료 ({source}). 메일 {'발송' if ok_m else '발송대기'}, "
+                  f"문자 {'발송' if ok_s else '발송대기'} (환경변수 설정 시 실제 발송)")
+
+
+def update_reservation_status(rid, status):
+    if status not in RESERVATION_STATUSES:
+        return
+    conn = _get_conn(); c = conn.cursor()
+    c.execute("UPDATE reservations SET status=? WHERE id=?", (status, rid))
+    conn.commit(); conn.close()
+
+
+def handle_toss_payment_success(params):
+    """토스페이먼츠 결제 성공 콜백 연동 지점.
+    orderId가 RES-{예약id}-... 이고 금액이 예약 금액과 일치하면 자동 확정한다.
+    주의: 운영 시 토스 서버 승인 API(시크릿 키)로 paymentKey 검증을 반드시 추가할 것."""
+    order_id = str(params.get("orderId", "") or "")
+    m = re.match(r"RES-(\d+)-", order_id)
+    if not m:
+        return None
+    res = get_reservation(int(m.group(1)))
+    if not res:
+        return None
+    try:
+        amount = int(float(params.get("amount", 0) or 0))
+    except Exception:
+        amount = 0
+    if amount and amount != int(res["price"]):
+        return (False, f"결제 금액({amount:,}원)이 예약 금액({int(res['price']):,}원)과 달라 자동 확정하지 않았습니다.")
+    return confirm_reservation(res["id"], source="토스페이먼츠 결제")
+
+
+def make_reservation_ics(res):
+    start = _res_start(res) or _now_kst()
+    end = start + timedelta(minutes=int(res.get("duration_min") or 30))
+    fmt = "%Y%m%dT%H%M%S"
+    lines = [
+        "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//nawoon//reservation//KO",
+        "BEGIN:VEVENT", f"UID:nawoon-res-{res['id']}@nawoon.onrender.com",
+        f"DTSTAMP:{_now_kst().strftime(fmt)}",
+        f"DTSTART;TZID=Asia/Seoul:{start.strftime(fmt)}",
+        f"DTEND;TZID=Asia/Seoul:{end.strftime(fmt)}",
+        f"SUMMARY:나운명리 상담 예약 - {res['name']}님 ({res['consult_type']})",
+        f"DESCRIPTION:예약번호 {res['id']} / 문의 {RESERVATION_PHONE}",
+        "BEGIN:VALARM", "TRIGGER:-PT30M", "ACTION:DISPLAY", "DESCRIPTION:나운명리 상담 30분 전 알림", "END:VALARM",
+        "END:VEVENT", "END:VCALENDAR",
+    ]
+    return "\r\n".join(lines).encode("utf-8")
+
+
+def page_reserve():
+    nav_bar()
+    st.markdown("### 📞 선생님과 상담예약")
+    st.info(
+        "예약은 **입금 순으로 확정**됩니다. 아래 폼으로 접수하시거나, 문자·메일로 예약해 주세요. "
+        "입금이 확인되면 예약 확정 메일과 문자가 발송됩니다."
+    )
+    sms_body = urllib.parse.quote("[나운명리 상담예약] 이름 / 희망 일시 / 상담 종류를 적어 보내주세요.")
+    mail_subject = urllib.parse.quote("[나운명리 상담예약]")
+    mail_body = urllib.parse.quote("이름:\n연락처:\n희망 일시:\n상담 종류:\n메모:")
+    c1, c2 = st.columns(2)
+    c1.markdown(f'<a href="sms:{RESERVATION_PHONE.replace("-", "")}?body={sms_body}"><button style="width:100%;padding:10px;">💬 문자 예약 {RESERVATION_PHONE}</button></a>', unsafe_allow_html=True)
+    c2.markdown(f'<a href="mailto:{PURCHASE_CONTACT_EMAIL}?subject={mail_subject}&body={mail_body}"><button style="width:100%;padding:10px;">✉️ 메일 예약</button></a>', unsafe_allow_html=True)
+
+    st.divider()
+    with st.form("reservation_form"):
+        name = st.text_input("이름 *")
+        phone = st.text_input("연락처 (휴대폰) *", placeholder="010-0000-0000")
+        email = st.text_input("이메일 (확정 메일 수신) *")
+        consult_type = st.selectbox("상담 종류 *", list(RESERVATION_TYPES.keys()))
+        col_d, col_t = st.columns(2)
+        rdate = col_d.date_input("희망 날짜 *", value=_now_kst().date())
+        rtime = col_t.time_input("희망 시간 *", value=time(10, 0))
+        memo = st.text_area("메모 (궁금한 주제 등)")
+        submitted = st.form_submit_button("상담 예약 접수하기", type="primary", use_container_width=True)
+    if submitted:
+        if not (name.strip() and phone.strip() and "@" in email):
+            st.error("이름, 연락처, 이메일을 정확히 입력해 주세요.")
+        else:
+            rid, order_id = create_reservation(name.strip(), phone.strip(), email.strip(), consult_type, rdate, rtime, memo.strip())
+            st.session_state["last_reservation_id"] = rid
+            st.success(
+                f"예약 접수 완료! 예약번호 **{rid}** · 주문번호 {order_id}\n\n"
+                f"입금 안내를 문자({RESERVATION_PHONE})로 문의해 주세요. 입금 순으로 확정되며, "
+                "입금 확인 후 확정 메일과 문자가 발송됩니다."
+            )
+
+    st.divider()
+    st.markdown("#### 🔎 내 예약 조회")
+    q_id = st.number_input("예약번호", min_value=0, step=1, value=int(st.session_state.get("last_reservation_id", 0) or 0))
+    q_phone = st.text_input("예약 시 연락처", key="reserve_lookup_phone")
+    if st.button("조회하기"):
+        res = get_reservation(int(q_id)) if q_id else None
+        if res and re.sub(r"\D", "", q_phone) == re.sub(r"\D", "", res["phone"] or ""):
+            st.write(f"**{res['name']}님** · {res['reserve_date']} {str(res['reserve_time'])[:5]} · {res['consult_type']} · 상태: **{res['status']}**")
+            if res["status"] == "예약확정":
+                st.download_button("📅 캘린더 일정(.ics) 다운로드", data=make_reservation_ics(res),
+                                   file_name=f"nawoon-reservation-{res['id']}.ics", mime="text/calendar")
+        else:
+            st.warning("예약번호와 연락처가 일치하는 예약을 찾지 못했습니다.")
+
+
+
 def page_admin():
     st.markdown("#### 📩 구독 요청 승인")
     for _r in list_subscription_requests():
@@ -2894,6 +3200,43 @@ def page_admin():
     else:
         st.warning(f"⚠️ 등록된 관리자 이메일을 입력해주세요. (등록됨: {', '.join(get_admin_emails())})")
         return
+
+    # --- 상담 예약 관리 ---
+    st.divider()
+    st.markdown("#### 📞 상담 예약 관리 (입금 순 확정)")
+    _reservations = list_reservations()
+    _now = _now_kst()
+    for _r in _reservations:
+        _start = _res_start(_r)
+        if _r["status"] == "예약확정" and _start and _now <= _start <= _now + timedelta(hours=24):
+            st.warning(f"⏰ 임박 예약: #{_r['id']} {_r['name']}님 {_r['reserve_date']} {str(_r['reserve_time'])[:5]} {_r['consult_type']}")
+    if not _reservations:
+        st.caption("접수된 예약이 없습니다.")
+    for _r in _reservations:
+        st.write(
+            f"#{_r['id']} {_r['reserve_date']} {str(_r['reserve_time'])[:5]} · {_r['name']} · {_r['phone']} · {_r['email']} · "
+            f"{_r['consult_type']} · {int(_r['price']):,}원 · 상태: **{_r['status']}** · 접수 {_r['created_at']} · 메모: {_r['memo']}"
+        )
+        _cols = st.columns(4)
+        if _r["status"] in ("입금대기", "입금확인"):
+            if _cols[0].button(f"입금확인·확정 #{_r['id']}", key=f"res_confirm_{_r['id']}"):
+                _ok, _msg = confirm_reservation(_r["id"])
+                (st.success if _ok else st.warning)(_msg); st.rerun()
+        if _r["status"] == "예약확정":
+            _cols[1].download_button(f"일정 .ics #{_r['id']}", data=make_reservation_ics(_r),
+                                     file_name=f"nawoon-reservation-{_r['id']}.ics", mime="text/calendar",
+                                     key=f"res_ics_{_r['id']}")
+            if _cols[2].button(f"완료 #{_r['id']}", key=f"res_done_{_r['id']}"):
+                update_reservation_status(_r["id"], "완료"); st.rerun()
+        if _r["status"] not in ("완료", "취소"):
+            if _cols[3].button(f"취소 #{_r['id']}", key=f"res_cancel_{_r['id']}"):
+                update_reservation_status(_r["id"], "취소"); st.rerun()
+    st.markdown("##### 📨 확정 메일·문자 발송 로그")
+    _logs = list_notification_logs()
+    if not _logs:
+        st.caption("발송 로그가 없습니다. SMTP/Solapi 환경변수가 없으면 '발송대기'로 기록됩니다.")
+    for _l in _logs:
+        st.write(f"{_l['created_at']} · 예약 #{_l['reservation_id']} · {_l['channel']} → {_l['target']} · {_l['status']} · {_l['detail']}")
 
     st.divider()
     st.markdown("#### 🛡️ 관리자 메일 설정")
@@ -2993,7 +3336,18 @@ def main():
         "premium": page_premium,
         "ebook": page_ebook,
         "admin": page_admin,
+        "reserve": page_reserve,
     }
+    # 토스페이먼츠 결제 성공 콜백으로 예약 자동 확정 (orderId=RES-...)
+    try:
+        _qp = {k: st.query_params.get(k) for k in ("orderId", "amount", "paymentKey")}
+        if _qp.get("orderId"):
+            _result = handle_toss_payment_success(_qp)
+            if _result:
+                _ok, _msg = _result
+                (st.success if _ok else st.warning)(_msg)
+    except Exception:
+        pass
     routes.get(st.session_state.page, page_home)()
 
 
