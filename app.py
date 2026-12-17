@@ -2633,13 +2633,46 @@ def page_premium():
     pay_plan = st.selectbox("결제 상품", ["PLUS · 월 9,900원", "PRO · 연 79,000원", "전자책 1,000원", "개운법 전자책 5,000원"], key="pay_plan")
     pay_email = st.text_input("결제 이메일", value=st.session_state.get("email", ""), key="pay_email")
     amount_map = {"PLUS · 월 9,900원": 9900, "PRO · 연 79,000원": 79000, "전자책 1,000원": 1000, "개운법 전자책 5,000원": 5000}
-    if st.button("토스페이먼츠로 결제하기", type="primary", use_container_width=True, key="btn_toss_pay"):
-        if "@" not in (pay_email or ""):
-            st.error("올바른 이메일을 입력해 주세요.")
-        else:
-            create_subscription_request(pay_email, pay_plan, "", "", "토스페이먼츠 결제 요청")
-            st.success("결제 요청이 접수됐습니다. 결제창 연동 키 등록 후 실제 결제가 진행됩니다.")
-            st.info(f"상품: {pay_plan} · 금액: {amount_map[pay_plan]:,}원 · 이메일: {pay_email}")
+    import streamlit.components.v1 as components
+    toss_client_key = os.environ.get("TOSS_CLIENT_KEY", "")
+    amount = amount_map[pay_plan]
+    order_id = "nawoon-" + _now_kst().strftime("%Y%m%d%H%M%S")
+    if toss_client_key and "@" in (pay_email or ""):
+        components.html(f"""
+        <script src="https://js.tosspayments.com/v2/standard"></script>
+        <button id="pay" style="width:100%;padding:14px;background:#3182f6;color:white;border:0;border-radius:8px;font-size:16px;">토스페이먼츠로 결제하기</button>
+        <script>
+        const tossPayments = TossPayments("{toss_client_key}");
+        const payment = tossPayments.payment({{customerKey: "{pay_email}"}});
+        document.getElementById("pay").onclick = async () => {{
+          await payment.requestPayment({{
+            method: "CARD",
+            amount: {{currency: "KRW", value: {amount}}},
+            orderId: "{order_id}",
+            orderName: "{pay_plan}",
+            successUrl: window.location.origin + "/?payment=success&plan={pay_plan}&email={pay_email}",
+            failUrl: window.location.origin + "/?payment=fail",
+            customerEmail: "{pay_email}"
+          }});
+        }};
+        </script>
+        """, height=70)
+    else:
+        st.warning("결제 이메일 입력과 Render 환경변수 TOSS_CLIENT_KEY 등록이 필요합니다.")
+    # success callback handling
+    try:
+        qp = st.query_params
+        if qp.get("payment") == "success":
+            _plan = qp.get("plan", "")
+            _email = qp.get("email", "")
+            if _email and _plan.startswith("PLUS"):
+                set_user_subscription(_email, "PLUS"); st.success("결제 완료, PLUS 플랜으로 전환됐습니다.")
+            elif _email and _plan.startswith("PRO"):
+                set_user_subscription(_email, "PRO"); st.success("결제 완료, PRO 플랜으로 전환됐습니다.")
+            elif _email:
+                st.success("결제 완료, 전자책 열람이 열렸습니다.")
+    except Exception:
+        pass
 
     st.markdown(f"### 🧭 플랜·구독 <span class='nawoon-badge'>{plan_label}</span>", unsafe_allow_html=True)
 
