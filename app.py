@@ -2951,6 +2951,16 @@ def create_reservation(name, phone, email, consult_type, reserve_date, reserve_t
                           "발송완료" if _ok else "발송대기", _detail)
     except Exception:
         pass
+    try:
+        _admin_email = DEFAULT_ADMIN_EMAILS[0] if DEFAULT_ADMIN_EMAILS else ""
+        _ok_m, _detail_m = send_email_smtp(
+            _admin_email,
+            f"[나운명리 새 상담예약 #{rid}] {name}님",
+            f"새 상담 예약이 접수되었습니다.\n예약번호: {rid}\n이름: {name}\n연락처: {phone}\n이메일: {email}\n상담 종류: {consult_type}\n희망 일시: {reserve_date} {str(reserve_time)[:5]}\n메모: {memo}\n입금 확인 후 관리자 메뉴에서 '입금확인·확정'을 눌러 주세요.")
+        _log_notification(rid, "메일(선생님)", _admin_email,
+                          "발송완료" if _ok_m else "발송대기", _detail_m)
+    except Exception:
+        pass
     return rid, order_id
 
 
@@ -3041,7 +3051,7 @@ def send_email_smtp(to_email, subject, body, attachment_bytes=None, attachment_n
 
 def send_sms_solapi(to_phone, text):
     """Solapi 환경변수가 있을 때만 실제 발송. 없으면 (False, 사유)."""
-    api_key = os.environ.get("SOLAPI_API_KEY", ""); secret = os.environ.get("SOLAPI_API_SECRET", "")
+    api_key = os.environ.get("SOLAPI_API_KEY", ""); secret = os.environ.get("SOLAPI_API_SECRET", "") or os.environ.get("SOLAPI_SECRET", "")
     sender = re.sub(r"\D", "", os.environ.get("SOLAPI_SENDER", ""))
     to = re.sub(r"\D", "", to_phone or "")
     if not (api_key and secret and sender and to):
