@@ -2365,6 +2365,63 @@ def page_home():
         unsafe_allow_html=True,
     )
 
+    # --- 오늘의 행동지침 · 위로 · 궁금증 해소 ---
+    _comfort = [
+        "오늘 하루가 뜻대로 안 풀려도, 당신이 부족해서가 아닙니다. 흐름이 느린 날도 있는 겁니다.",
+        "비교하지 마세요. 남의 대운과 내 대운은 계절이 다릅니다. 내 계절은 내 속도로 옵니다.",
+        "불안한 마음은 잘못된 신호가 아닙니다. 중요한 결정을 앞두고 있다는 뜻일 뿐입니다.",
+        "어제 못한 일은 오늘의 짐이 아닙니다. 오늘 할 수 있는 한 가지만 정하면 됩니다.",
+        "관계가 어긋날 때는 상대가 나빠서가 아니라, 서로의 흐름이 다른 날일 수 있습니다.",
+        "돈 걱정이 클수록 큰 결정은 하루 미루세요. 흐름이 가라앉으면 판단이 맑아집니다.",
+        "쉬는 것도 운을 모으는 일입니다. 비어 있어야 새 기운이 들어옵니다.",
+    ]
+    _actions = {
+        "비견": ("내 기준을 먼저 정하세요", "남의 속도에 맞추지 말고, 오늘 할 일 1순위를 스스로 정해 끝내세요.", "충동적인 경쟁·비교는 피하세요."),
+        "식상": ("말하고 보여주세요", "미뤄둔 연락, 제안, 글을 오늘 밖으로 꺼내세요. 표현이 기회를 부릅니다.", "말이 앞서는 약속은 한 번 더 확인하세요."),
+        "재성": ("챙기고 정리하세요", "미수금·영수증·계약서를 정리하고, 받을 것을 챙기세요. 작은 결실이 큰 흐름을 엽니다.", "큰 지출·투자는 내일로 미루세요."),
+        "관성": ("원칙대로 처리하세요", "해야 할 일을 순서대로 처리하면 신뢰가 쌓이는 날입니다. 서류·기한을 확인하세요.", "감정 섞인 대답은 피하고 한 박자 쉬세요."),
+        "인성": ("채우고 배우세요", "읽고, 쉬고, 몸을 돌보세요. 오늘 채운 에너지가 내일의 결정력이 됩니다.", "무리한 일정 추가는 피하세요."),
+    }
+    _row = st.session_state.get("profile_row") or {}
+    if _row.get("day_stem"):
+        _fort = get_daily_fortune(_row["day_stem"], row=_row)
+        _theme = _fort.get("theme", "")
+        _ten = {"주체·경쟁": "비견", "성장·표현": "식상", "결실·재물": "재성", "책임·결단": "관성", "안정·휴식": "인성"}.get(_theme, "인성")
+        _act = _actions[_ten]
+        _guide = f"오늘은 <b>{_theme}</b>의 날, {_fort.get('score', '')}점입니다.<br/><b>✔ 할 것:</b> {_act[0]} — {_act[1]}<br/><b>✘ 피할 것:</b> {_act[2]}"
+    else:
+        _guide = "사주를 등록하면 <b>내 일간 기준</b>으로 오늘 할 것과 피할 것을 매일 알려드립니다. 등록은 1분이면 됩니다."
+    st.markdown(
+        "<div class='saju-card'>"
+        "<div class='saju-title'><span>🧭 오늘의 행동지침</span><span class='nawoon-badge'>매일 아침 확인</span></div>"
+        f"<div style='color:#dbe4f5; font-size:14.5px; line-height:1.85;'>{_guide}</div>"
+        f"<div style='color:#f7dc9c; font-size:14px; line-height:1.8; margin-top:10px;'>💛 {_comfort[_today.toordinal() % len(_comfort)]}</div>"
+        "</div>",
+        unsafe_allow_html=True,
+    )
+    st.markdown("**✅ 오늘 체크리스트** — 하나씩 지워보세요")
+    _checks = ["오늘 운세 확인했다", "행동지침 중 하나를 실천했다", "궁금한 것 하나를 물어봤다", "내일 이야기 예고를 봤다"]
+    _done = sum(1 for i, c in enumerate(_checks) if st.checkbox(c, key=f"daily_check_{_today}_{i}"))
+    if _done == len(_checks):
+        st.success("오늘 흐름을 다 챙기셨네요. 내일 아침, 새 행동지침으로 만나요.")
+    elif _done:
+        st.caption(f"{_done}/{len(_checks)} 완료 — 나머지도 천천히 챙겨보세요.")
+
+    st.markdown(
+        "<div class='saju-card'>"
+        "<div class='saju-title'><span>❓ 요즘 가장 궁금한 것, 바로 물어보세요</span></div>"
+        "<div style='color:#dbe4f5; font-size:14px; line-height:1.8;'>돈이 언제 풀릴지, 그 사람과 이어질지, 이직해도 될지. 혼자 검색하며 불안해하지 말고, 내 명식 기준으로 답을 들어보세요.</div>"
+        "</div>",
+        unsafe_allow_html=True,
+    )
+    qq1, qq2, qq3 = st.columns(3)
+    if qq1.button("💰 돈·재물운", use_container_width=True, key="q_money"):
+        go("chat")
+    if qq2.button("💗 연애·인연", use_container_width=True, key="q_love"):
+        go("chat")
+    if qq3.button("💼 일·이직", use_container_width=True, key="q_job"):
+        go("chat")
+
     # --- 전환 퍼널: 머물 이유 · 전자책 이유 · 상담 이유 ---
     st.markdown(
         "<div class='saju-card'>"
