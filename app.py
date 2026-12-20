@@ -2073,17 +2073,22 @@ def format_answer_html(text):
         buf = []
         for sent in sentences:
             # '조심할 것은' 같은 전환 문장은 새 문단으로 끊는다
-            if buf and sent.startswith(("조심할 것", "다만", "그래서", "현금흐름", "오늘은", "상대의")):
+            if buf and sent.startswith(("조심할 것", "다만", "그래서", "현금흐름", "오늘은", "상대의", "시기:", "솔직히", "더 깊이", "결론부터", "이 질문은")):
                 paras.append(" ".join(buf)); buf = []
             buf.append(sent)
             if len(buf) >= 2:
                 paras.append(" ".join(buf)); buf = []
         if buf:
             paras.append(" ".join(buf))
-    return "".join(
-        f"<p style='margin:0 0 14px;line-height:1.95;word-break:keep-all;'>{_html.escape(p)}</p>"
-        for p in paras
-    )
+    out = []
+    for p in paras:
+        esc = _html.escape(p)
+        esc = esc.replace(
+            "https://nawoon.onrender.com/?tab=reserve",
+            "<a href='?tab=reserve' target='_self' style='color:#f7dc9c;font-weight:800;'>상담 예약하기 →</a>",
+        )
+        out.append(f"<p style='margin:0 0 14px;line-height:1.95;word-break:keep-all;'>{esc}</p>")
+    return "".join(out)
 
 
 def _split_chunks(text, chunk_size=750, overlap=140):
@@ -2427,49 +2432,193 @@ def _topic_fact(question, row):
     return _topic_fact_v2(question, row) + _mulsang_topic(question, row)
 
 
+# --- 풀이 엔진 v4: 시기·판정·주제 확장·상담 연결 ---
+CONSULT_LINE = ("더 깊이 보고 싶으시면 선생님이 명식 전체를 놓고 직접 보는 1:1 상담이 있습니다. "
+                "10분 12,000원부터이며, 상담 예약은 https://nawoon.onrender.com/?tab=reserve 에서 하실 수 있어요.")
+CONSULT_STRONG = ("이 질문은 명식 전체와 상대·상황까지 함께 봐야 정확합니다. "
+                  "선생님 1:1 상담(10분 12,000원부터)으로 이어가시면 더 깊이 봐드립니다. "
+                  "상담 예약: https://nawoon.onrender.com/?tab=reserve")
+_SENSITIVE = ["이혼", "소송", "사망", "죽", "임신", "출산", "진단", "수술", "사고", "자살",
+              "파산", "로또", "주식 종목", "코인", "합격할까", "떨어질까", "헤어질까"]
+_JOB_BY_ELEM = {
+    "목": "교육·출판·상담·패션·가구·식물 관련 일",
+    "화": "미디어·방송·IT·조명·뷰티·홍보 관련 일",
+    "토": "부동산·건설·요식·중개·플랫폼 관련 일",
+    "금": "금융·기계·자동차·의료기기·브랜드 관련 일",
+    "수": "무역·유통·여행·상담·데이터 관련 일",
+}
+_HEALTH_BY_ELEM = {
+    "목": "간·담·눈과 근육", "화": "심장·혈압·눈과 수면", "토": "위장·소화와 피부",
+    "금": "폐·호흡기와 대장", "수": "신장·방광과 허리·뼈",
+}
+
+
+def _year_ganzhi(year):
+    i = (int(year) - 1984) % 60
+    return STEMS[i % 10] + BRANCHES[i % 12]
+
+
+def _timing_years(row, group=None, elem=None, span=8):
+    day_stem = row.get("day_stem", "")
+    out = []
+    start = _now_kst().year
+    for y in range(start, start + span + 1):
+        gz = _year_ganzhi(y)
+        gods = [get_sipsung_label(day_stem, gz[0]), get_sipsung_label(day_stem, gz[1])]
+        groups = [_GOD_GROUP.get(g, g) for g in gods]
+        elems = [ELEMENT.get(gz[0]), ELEMENT.get(gz[1])]
+        if (group and group in groups) or (elem and elem in elems):
+            out.append((y, gz, gods))
+    return out
+
+
+def _timing_sentence(row, group, label):
+    years = _timing_years(row, group=group)
+    if not years:
+        return ""
+    near = years[:3]
+    parts = ", ".join(f"{y}년 {gz}({STEM_HANGUL.get(gz[0],'')}{BRANCH_HANGUL.get(gz[1],'')})" for y, gz, _ in near)
+    return f"시기: {label} 기운이 들어오는 해는 {parts}입니다. 큰 결정은 이 해들에 배치하시면 흐름을 탑니다. "
+
+
+def _verdict_sentence(question, row):
+    q = (question or "").lower()
+    if not any(k in q for k in ["해도", "될까", "괜찮", "사도", "팔아도", "시작해도", "옮겨도", "선택"]):
+        return ""
+    layers = _yongsin_layers(row)
+    gz = _year_ganzhi(_now_kst().year)
+    elems = [ELEMENT.get(gz[0]), ELEMENT.get(gz[1])]
+    if layers["최종"] in elems:
+        return (f"결론부터 말씀드리면, 올해는 용신 {layers['최종']} 기운이 들어오는 해라 "
+                f"준비가 됐다면 움직여도 좋은 흐름입니다. 다만 계약과 문서는 한 번 더 확인하세요. ")
+    if layers["기신"] in elems:
+        return (f"결론부터 말씀드리면, 올해는 기신 {layers['기신']} 기운이 강한 해라 "
+                f"무리한 시작보다 준비와 점검에 무게를 두는 편이 안전합니다. ")
+    return "결론부터 말씀드리면, 올해 흐름은 중간이라 준비한 만큼 결과가 나오는 해입니다. 서두르지만 않으면 됩니다. "
+
+
+def _classify(question):
+    q = (question or "").lower()
+    table = [
+        ("올해", ["올해", "내년", "신년", "운세", "대운", "세운"]),
+        ("자녀", ["자녀", "아들", "딸", "아이", "육아"]),
+        ("부모", ["부모", "어머니", "아버지", "엄마", "아빠"]),
+        ("형제", ["형제", "친구", "동료", "사람 관계", "인간관계"]),
+        ("이동", ["자동차", "여행", "이동", "유학", "해외", "역마"]),
+        ("장사", ["장사", "음식점", "가게", "매출", "손님"]),
+        ("돈", ["재물", "돈", "투자", "자산", "재테크", "금전"]),
+        ("연애", ["결혼", "연애", "배우자", "인연", "궁합", "애정", "재회"]),
+        ("일", ["사업", "창업", "동업", "자영업", "이직", "승진", "직업", "취업", "회사", "일"]),
+        ("건강", ["건강", "몸", "병원", "질병", "아프"]),
+        ("부동산", ["부동산", "집", "땅", "매매", "아파트", "전세", "월세", "이사"]),
+        ("옷", ["옷", "패션", "쇼핑", "신발", "가방", "스타일"]),
+        ("공부", ["공부", "시험", "책", "학업", "자격증", "수능", "고시"]),
+        ("마음", ["힘들", "우울", "감정", "기복", "불안", "스트레스", "고민", "포기", "희망"]),
+    ]
+    for key, words in table:
+        if any(w in q for w in words):
+            return key
+    return ""
+
+
+def _extra_topic_fact(key, row):
+    day_stem = row.get("day_stem", "")
+    gods = _god_counts(row)
+    layers = _yongsin_layers(row)
+    if key == "올해":
+        y = _now_kst().year
+        gz = _year_ganzhi(y)
+        g1, g2 = get_sipsung_label(day_stem, gz[0]), get_sipsung_label(day_stem, gz[1])
+        elems = [ELEMENT.get(gz[0]), ELEMENT.get(gz[1])]
+        flow = ("용신 기운이 들어와 일이 풀리는 해" if layers["최종"] in elems
+                else "기신 기운이 강해 무리하지 말아야 하는 해" if layers["기신"] in elems
+                else "준비한 만큼 결과가 나오는 해")
+        return (f"{y}년 {gz}({STEM_HANGUL.get(gz[0],'')}{BRANCH_HANGUL.get(gz[1],'')}) 세운은 "
+                f"천간 {g1}·지지 {g2}의 해로, {flow}입니다. ")
+    if key == "자녀":
+        god = "식상" if row.get("gender") == "여" else "관성"
+        hour_god = get_sipsung_label(day_stem, row.get("hour_stem", ""))
+        return (f"자녀는 {god}과 시주로 봅니다. 시주 천간이 {hour_god}이라 자녀와의 인연이 그 기질로 드러나고, "
+                f"{god}이 {'강해 자녀에게 쏟는 마음이 큽니다' if gods.get(god,0)>=2 else '약해 자녀와 거리를 두는 편이 편합니다'}. ")
+    if key == "부모":
+        return (f"부모는 인성과 년·월주로 봅니다. 인성이 {gods.get('인성',0)}개라 "
+                f"{'윗사람과 문서의 도움을 받는 구조입니다' if gods.get('인성',0)>=1 else '스스로 서는 힘이 강하고 부모 도움은 적은 구조입니다'}. ")
+    if key == "형제":
+        return (f"사람 관계는 비겁으로 봅니다. 비겁이 {gods.get('비겁',0)}개라 "
+                f"{'주변 사람이 많고 나눠 갖는 일도 많습니다' if gods.get('비겁',0)>=3 else '소수의 깊은 관계가 맞는 명식입니다'}. ")
+    if key == "이동":
+        sal = _sinsal(row)
+        return ("역마가 있어 이동·여행·해외에서 기회가 열리는 명식입니다. " if "역마" in sal
+                else "역마가 강하지 않아 한자리에 뿌리내릴 때 운이 쌓이는 명식입니다. ")
+    if key == "장사":
+        return (f"장사는 식신과 재성으로 봅니다. 식상이 {gods.get('식상',0)}개, 재성이 {gods.get('재성',0)}개라 "
+                f"{'먹거리·서비스로 손님을 끄는 구조입니다' if gods.get('식상',0)>=1 and gods.get('재성',0)>=1 else '단골과 입소문을 만드는 통로를 따로 설계해야 합니다'}. ")
+    if key == "일":
+        gyeok, _, _ = _gyeokguk(row)
+        return (f"직업 적성은 {gyeok}과 용신 {layers['최종']} 기운으로 보면 {_JOB_BY_ELEM[layers['최종']]}이 맞습니다. ")
+    if key == "건강":
+        counts = _elem_counts(row)
+        weak = min(["목", "화", "토", "금", "수"], key=lambda e: counts.get(e, 0))
+        return (f"몸은 약한 {weak} 기운과 닿은 {_HEALTH_BY_ELEM[weak]} 쪽 신호를 먼저 챙기시면 좋습니다. "
+                f"진단은 병원이, 생활 습관은 명식이 돕는 영역입니다. ")
+    if key == "돈":
+        patterns = dict(_patterns(row))
+        if "식신생재" in patterns:
+            return "돈 버는 방식은 내 기술·표현·서비스를 파는 식신생재형이 맞습니다. "
+        if gods.get("편재", 0) or _specific_gods(row).get("편재", 0):
+            return "돈 버는 방식은 크게 오가는 편재형이라, 기회 포착은 좋으나 지키는 장치가 필요합니다. "
+        return "돈 버는 방식은 차곡차곡 모으는 정재형이 맞습니다. "
+    return ""
+
+
 def generate_curated_answer(question, saju_context, row, raw_context):
     if not isinstance(row, dict):
         row = {}
     q = (question or "").lower()
-    analysis = analyze_saju(row)
-    fact = _topic_fact(question, row)
+    key = _classify(question)
+    sensitive = any(k in q for k in _SENSITIVE)
+    fact = _topic_fact(question, row) + _extra_topic_fact(key, row)
     cautions = _caution_list(row)
     caution = f"조심할 것은 이것입니다. {cautions[0]} " if cautions else ""
 
-    if any(k in q for k in ["힘들", "우울", "감정", "기복", "불안", "스트레스", "고민", "포기"]):
-        opening = "지금 많이 지쳐 있으시군요. 힘들 때는 힘들다고 말할 수 있는 용기가 필요합니다. "
-        closing = "오늘은 큰 결정 대신 몸을 쉬게 하는 한 가지를 먼저 하세요. 흐름은 대운이 바뀔 때 반드시 달라집니다."
-    elif any(k in q for k in ["재물", "돈", "투자", "자산", "재테크", "금전"]):
-        opening = "돈 걱정은 삶을 책임지고 있다는 신호입니다. 명식부터 정확히 보겠습니다. "
-        closing = "현금흐름을 먼저 정리하고, 큰 지출은 용신 기운이 들어오는 해로 배치하세요."
-    elif any(k in q for k in ["결혼", "연애", "배우자", "인연", "궁합", "애정", "재회"]):
-        opening = "인연 앞에서 조급해지는 마음은 자연스러운 일입니다. 명식의 인연 구조를 보겠습니다. "
-        closing = "상대의 속도와 생활 리듬을 존중하는 사람이 진짜 인연입니다. 조급함이 가장 큰 적입니다."
-    elif any(k in q for k in ["사업", "창업", "동업", "자영업", "이직", "승진", "직업", "일"]):
-        opening = "새로운 도전을 앞두고 기대와 불안이 교차하시겠어요. 명식의 일 구조를 보겠습니다. "
-        closing = "작은 검증으로 자신감을 쌓는 시기입니다. 감정이 격한 날에는 계약서에 도장 찍지 마세요."
-    elif any(k in q for k in ["건강", "몸", "병원", "질병", "수술", "아프"]):
-        opening = "몸을 걱정하는 마음은 삶을 소중히 여기는 첫걸음입니다. "
-        closing = "수면·수분·규칙적 식사, 이 세 가지만 지켜도 큰 차이가 납니다."
-    elif any(k in q for k in ["부동산", "집", "땅", "매매", "아파트", "전세", "월세", "이사"]):
-        opening = "집은 삶이 머무는 자리라 결정이 무겁습니다. 명식과 물상으로 보겠습니다. "
-        closing = "계약 전 등기와 문서 확인을 직접 하시고, 서두른 결정은 피하세요."
-    elif any(k in q for k in ["옷", "패션", "쇼핑", "신발", "가방", "스타일"]):
-        opening = "옷은 몸에 닿는 물상이라 운에도 닿습니다. 명식으로 보겠습니다. "
-        closing = "용신 색을 한 가지라도 걸치면 그날의 기운이 달라집니다."
-    elif any(k in q for k in ["공부", "시험", "책", "학업", "자격증", "수능", "고시"]):
-        opening = "공부는 머리에 쌓이는 물상입니다. 명식의 공부 구조를 보겠습니다. "
-        closing = "결과보다 매일의 루틴이 성적을 만듭니다. 오늘 한 페이지부터 시작하세요."
-    else:
-        opening = f"'{question}'에 대해 고민이 많으시군요. 명식 근거부터 보겠습니다. "
-        closing = "자신의 기질을 이해하고 받아들일 때, 비로소 운명의 주인이 될 수 있습니다."
+    openings = {
+        "마음": "지금 많이 지쳐 있으시군요. 힘들 때는 힘들다고 말할 수 있는 용기가 필요합니다. ",
+        "돈": "돈 걱정은 삶을 책임지고 있다는 신호입니다. 명식부터 정확히 보겠습니다. ",
+        "연애": "인연 앞에서 조급해지는 마음은 자연스러운 일입니다. 명식의 인연 구조를 보겠습니다. ",
+        "일": "새로운 도전을 앞두고 기대와 불안이 교차하시겠어요. 명식의 일 구조를 보겠습니다. ",
+        "건강": "몸을 걱정하는 마음은 삶을 소중히 여기는 첫걸음입니다. ",
+        "부동산": "집은 삶이 머무는 자리라 결정이 무겁습니다. 명식과 물상으로 보겠습니다. ",
+        "옷": "옷은 몸에 닿는 물상이라 운에도 닿습니다. 명식으로 보겠습니다. ",
+        "공부": "공부는 머리에 쌓이는 물상입니다. 명식의 공부 구조를 보겠습니다. ",
+        "올해": "한 해의 흐름을 먼저 잡으면 결정이 쉬워집니다. 세운부터 보겠습니다. ",
+        "자녀": "자녀 걱정은 부모 마음의 가장 깊은 자리입니다. 명식으로 보겠습니다. ",
+    }
+    closings = {
+        "마음": "오늘은 큰 결정 대신 몸을 쉬게 하는 한 가지를 먼저 하세요. 흐름은 대운이 바뀔 때 반드시 달라집니다. ",
+        "돈": "현금흐름을 먼저 정리하고, 큰 지출은 용신 기운이 들어오는 해로 배치하세요. ",
+        "연애": "상대의 속도와 생활 리듬을 존중하는 사람이 진짜 인연입니다. 조급함이 가장 큰 적입니다. ",
+        "일": "작은 검증으로 자신감을 쌓는 시기입니다. 감정이 격한 날에는 계약서에 도장 찍지 마세요. ",
+        "건강": "수면·수분·규칙적 식사, 이 세 가지만 지켜도 큰 차이가 납니다. ",
+        "부동산": "계약 전 등기와 문서 확인을 직접 하시고, 서두른 결정은 피하세요. ",
+        "옷": "용신 색을 한 가지라도 걸치면 그날의 기운이 달라집니다. ",
+        "공부": "결과보다 매일의 루틴이 성적을 만듭니다. 오늘 한 페이지부터 시작하세요. ",
+    }
 
-    body = opening
-    if fact:
-        body += fact
-    elif analysis:
-        body += analysis + " "
-    body += caution + closing
+    if not key and not sensitive:
+        body = ("솔직히 말씀드리면, 이 질문은 명식만으로 단정하기 어려운 영역입니다. "
+                + _mulsang_scene(row) + " "
+                + "돈·연애·일·건강·부동산·공부처럼 주제를 좁혀 다시 물어보시면 명식 근거로 정확히 답해드립니다. ")
+        return body + CONSULT_STRONG
+
+    opening = openings.get(key, "명식 근거부터 보겠습니다. ")
+    body = opening + _verdict_sentence(question, row) + fact
+
+    timing_group = {"돈": "재성", "연애": "관성" if row.get("gender") == "여" else "재성",
+                    "일": "관성", "공부": "인성", "부동산": "인성", "장사": "재성"}.get(key)
+    if timing_group and any(k in q for k in ["언제", "시기", "몇 년", "올해", "내년"]):
+        body += _timing_sentence(row, timing_group, timing_group)
+    body += caution + closings.get(key, "자신의 기질을 이해하고 받아들일 때, 비로소 운명의 주인이 될 수 있습니다. ")
+    body += CONSULT_STRONG if sensitive else CONSULT_LINE
     return body
 
 
@@ -3476,6 +3625,23 @@ def page_chat():
             f"<div style='color:#f3efe6;font-size:15px;line-height:1.9;word-break:keep-all;'>{format_answer_html(_la)}</div></div>",
             unsafe_allow_html=True,
         )
+
+    if st.session_state.get("last_qa"):
+        _scols = st.columns(2)
+        if _scols[0].button("😊 답이 도움이 됐어요", key="sat_yes", use_container_width=True):
+            st.success("다행입니다. 다른 궁금증도 편하게 물어보세요.")
+        if _scols[1].button("🔍 더 깊이 알고 싶어요", key="sat_deep", use_container_width=True):
+            st.session_state["show_consult_guide"] = True
+        if st.session_state.get("show_consult_guide"):
+            st.markdown(
+                "<div class='saju-card'><div class='saju-title'><span>📞 선생님 1:1 상담</span></div>"
+                "<div style='color:#f3efe6;font-size:15px;line-height:1.9;'>"
+                "AI 답으로 부족하시면, 선생님이 명식 전체와 대운·세운을 놓고 직접 봐드립니다.<br>"
+                "10분 12,000원 · 30분 30,000원 · 60분 50,000원 · 총운 PDF 20,000원<br>"
+                "<a href='?tab=reserve' target='_self' style='color:#f7dc9c;font-weight:800;'>상담 예약하기 →</a>"
+                "</div></div>",
+                unsafe_allow_html=True,
+            )
 
     # 상담 답변 행간·문단 간격 (가독성)
     st.markdown(
