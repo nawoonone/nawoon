@@ -679,9 +679,13 @@ st.markdown(
     padding: 12px 14px !important;
   }
   div[data-testid="stChatMessage"] * { color: var(--text-main) !important; }
-  div[data-testid="stBottom"], div[data-testid="stBottomBlockContainer"] {
-    background: var(--bg-deep) !important;
-    background-color: var(--bg-deep) !important;
+  html, body, #root, .stApp, div[data-testid="stAppViewContainer"], div[data-testid="stMain"],
+  section.main, section[data-testid="stBottom"], div[data-testid="stBottom"],
+  div[data-testid="stBottomBlockContainer"],
+  div:has(> div[data-testid="stChatInput"]) {
+    background: #070d1c !important;
+    background-color: #070d1c !important;
+    box-shadow: none !important;
   }
   div[data-testid="stChatInput"] {
     background-color: transparent !important;
