@@ -740,7 +740,11 @@ st.markdown(
     border-radius: 10px !important;
   }
   div[data-testid="stDateInput"] * { background-color: transparent !important; }
-  div[data-testid="stDateInput"] input { color: var(--text-main) !important; }
+  div[data-testid="stDateInput"] input {
+    color: #f5ecd7 !important;
+    -webkit-text-fill-color: #f5ecd7 !important;
+    font-weight: 600 !important;
+  }
   div[data-testid="stChatInput"] {
     background-color: transparent !important;
     bottom: calc(78px + env(safe-area-inset-bottom, 0px)) !important;
