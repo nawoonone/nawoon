@@ -852,6 +852,9 @@ def init_db():
         )"""
     )
     c.execute("""CREATE TABLE IF NOT EXISTS system (key TEXT PRIMARY KEY, value TEXT)""")
+    c.execute("""CREATE TABLE IF NOT EXISTS visits (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, visit_date TEXT, tab TEXT DEFAULT '', created_at TEXT DEFAULT ''
+    )""")
     c.execute("""CREATE TABLE IF NOT EXISTS subscription_requests (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         email TEXT, plan TEXT, name TEXT, phone TEXT, memo TEXT,
@@ -2006,6 +2009,17 @@ def format_to_ganmyeongji(text):
 # [5] UI 렌더링
 # ==========================================
 def nav_bar():
+    if not st.session_state.get("_visit_counted"):
+        st.session_state["_visit_counted"] = True
+        try:
+            _conn = _get_conn()
+            _conn.execute(
+                "INSERT INTO visits (visit_date, tab, created_at) VALUES (?, ?, ?)",
+                (_today_str(), st.session_state.get("page", "home"), _now_kst().strftime("%Y-%m-%d %H:%M:%S")),
+            )
+            _conn.commit()
+        except Exception:
+            pass
     cur = st.session_state.page
     email = st.session_state.get("email", "")
     rec = get_user_record(email)
@@ -2033,9 +2047,9 @@ def nav_bar():
     st.markdown(
         '<div style="margin:8px 0;padding:10px 12px;border:1px solid rgba(230,193,122,.55);border-radius:12px;background:rgba(230,193,122,.10);text-align:center;">'
         '<b>📞 선생님과 상담예약</b> · 입금 순으로 예약이 확정됩니다<br>'
-        f'문자 예약 <a href="sms:{RESERVATION_PHONE.replace("-", "")}" style="white-space:nowrap;">{RESERVATION_PHONE}</a> · '
-        '<a href="?tab=reserve" target="_self"><b>상담 예약하기 →</b></a> · '
-        '<a href="?tab=pdf" target="_self"><b>총운 PDF 20,000원 →</b></a></div>',
+        f'문자 예약 <a href="sms:{RESERVATION_PHONE.replace("-", "")}" style="white-space:nowrap;color:#f7dc9c;font-weight:700;text-decoration:underline;">{RESERVATION_PHONE}</a> · '
+        '<a href="?tab=reserve" target="_self" style="color:#f7dc9c;font-weight:800;text-decoration:underline;"><b>상담 예약하기 →</b></a> · '
+        '<a href="?tab=pdf" target="_self" style="color:#f7dc9c;font-weight:800;text-decoration:underline;"><b>총운 PDF 20,000원 →</b></a></div>',
         unsafe_allow_html=True,
     )
 
@@ -2725,6 +2739,15 @@ def page_chat():
             }
         ]
 
+    if st.session_state.get("last_qa"):
+        _lq, _la = st.session_state["last_qa"]
+        st.markdown(
+            "<div class='saju-card'><div class='saju-title'><span>✨ 방금 질문의 답</span></div>"
+            f"<div style='color:#f7dc9c;font-size:13px;margin-bottom:8px;'>Q. {_lq}</div>"
+            f"<div style='color:#f3efe6;font-size:15px;line-height:1.85;'>{_la}</div></div>",
+            unsafe_allow_html=True,
+        )
+
     for msg in st.session_state.chat:
         with st.chat_message(msg["role"]):
             st.markdown(msg["text"])
@@ -2745,6 +2768,7 @@ def page_chat():
         with st.spinner("답변을 준비하고 있습니다..."):
             reply, _ = chat_like_human(q, saju_context, mode="chat", row=row)
         st.session_state.chat.append({"role": "assistant", "text": reply})
+        st.session_state["last_qa"] = (q, reply)
         st.rerun()
 
 
@@ -3760,6 +3784,24 @@ def page_admin():
     else:
         st.warning(f"⚠️ 등록된 관리자 이메일을 입력해주세요. (등록됨: {', '.join(get_admin_emails())})")
         return
+
+    # --- 방문자·이용 통계 ---
+    st.divider()
+    st.markdown("#### 📊 방문자 · 이용 통계")
+    try:
+        _conn = _get_conn()
+        _today = _today_str()
+        _v_today = _conn.execute("SELECT COUNT(*) FROM visits WHERE visit_date=?", (_today,)).fetchone()[0]
+        _v_total = _conn.execute("SELECT COUNT(*) FROM visits").fetchone()[0]
+        _v_7 = _conn.execute("SELECT visit_date, COUNT(*) FROM visits GROUP BY visit_date ORDER BY visit_date DESC LIMIT 7").fetchall()
+        _users = _conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+        _res = _conn.execute("SELECT COUNT(*) FROM reservations").fetchone()[0]
+        _pdf = _conn.execute("SELECT COUNT(*) FROM pdf_orders").fetchone()[0]
+        st.write(f"오늘 방문 {_v_today} · 전체 방문 {_v_total} · 회원 {_users} · 예약 {_res}건 · 총운 PDF 주문 {_pdf}건")
+        for _d, _n in _v_7:
+            st.caption(f"{_d}: {_n} 방문")
+    except Exception as _e:
+        st.caption(f"통계 조회 실패: {_e}")
 
     # --- 상담 예약 관리 ---
     st.divider()
