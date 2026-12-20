@@ -801,6 +801,19 @@ st.markdown(
     background-color: #101a30 !important;
     color: var(--text-main) !important;
   }
+  div[data-baseweb="popover"] {
+    background-color: #101a30 !important;
+    border: 1px solid var(--border-gold) !important;
+    border-radius: 10px !important;
+  }
+  div[data-baseweb="popover"] * {
+    background-color: transparent !important;
+    color: #ffffff !important;
+    opacity: 1 !important;
+  }
+  div[data-baseweb="popover"] li:hover, ul[data-baseweb="menu"] li:hover {
+    background-color: rgba(230, 193, 122, 0.18) !important;
+  }
   div[data-baseweb="popover"] li, ul[data-baseweb="menu"] li {
     background-color: #101a30 !important;
     color: var(--text-main) !important;
