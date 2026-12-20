@@ -1509,58 +1509,267 @@ def get_daily_fortune(day_master, row=None):
 # ==========================================
 # [3] 사주 원국 심층 분석기
 # ==========================================
-def analyze_saju(row):
-    if not isinstance(row, dict) or not row:
-        return ""
-    elements = []
-    for key in ["year_stem", "month_stem", "day_stem", "hour_stem", "year_branch", "month_branch", "day_branch", "hour_branch"]:
-        val = row.get(key, "")
-        if val in ELEMENT:
-            elements.append(ELEMENT[val])
+# --- 명식 심층 분석 엔진 (십성·합충·조후·대운 근거 풀이) ---
+JIJANGGAN_BONGI = {"子": "癸", "丑": "己", "寅": "甲", "卯": "乙", "辰": "戊", "巳": "丙",
+                   "午": "丁", "未": "己", "申": "庚", "酉": "辛", "戌": "戊", "亥": "壬"}
+_SAENG = {"목": "화", "화": "토", "토": "금", "금": "수", "수": "목"}
+_GEUK = {"목": "토", "토": "수", "수": "화", "화": "금", "금": "목"}
+_GOD_GROUP = {"비견": "비겁", "겁재": "비겁", "식신": "식상", "상관": "식상",
+              "편재": "재성", "정재": "재성", "편관": "관성", "정관": "관성",
+              "편인": "인성", "정인": "인성"}
+_POSITIONS = [("년주", "year_stem", "year_branch"), ("월주", "month_stem", "month_branch"),
+              ("일주", "day_stem", "day_branch"), ("시주", "hour_stem", "hour_branch")]
 
-    counts = Counter(elements)
+
+def _elem_counts(row):
+    elems = [ELEMENT[row[k]] for _, sk, bk in _POSITIONS for k in (sk, bk) if row.get(k) in ELEMENT]
+    return Counter(elems)
+
+
+def _god_counts(row):
     day_stem = row.get("day_stem", "")
-    month_branch = row.get("month_branch", "")
+    gods = []
+    for label, sk, bk in _POSITIONS:
+        if label != "일주" and row.get(sk) in ELEMENT:
+            gods.append(_GOD_GROUP.get(get_sipsung_label(day_stem, row[sk]), ""))
+        bongi = JIJANGGAN_BONGI.get(row.get(bk, ""), "")
+        if bongi:
+            gods.append(_GOD_GROUP.get(get_sipsung_label(day_stem, bongi), ""))
+    return Counter([g for g in gods if g])
+
+
+def _strength(row):
+    day_stem = row.get("day_stem", "")
     day_elem = ELEMENT.get(day_stem, "")
-    month_elem = ELEMENT.get(month_branch, "")
-
-    saeng = {"목": "화", "화": "토", "토": "금", "금": "수", "수": "목"}
-    geuk = {"목": "토", "토": "수", "수": "화", "화": "금", "금": "목"}
-
-    if month_elem and day_elem and (month_elem == day_elem or saeng.get(month_elem) == day_elem):
-        strength = "신강(身強)"
-        strength_desc = "기운이 넘치고 주관이 뚜렷한 편입니다. 때로는 유연함을 기르는 것이 좋습니다."
-    elif month_elem and day_elem and geuk.get(month_elem) == day_elem:
-        strength = "신약(身弱)"
-        strength_desc = "기운이 섬세하고 주변 환경에 민감합니다. 자신을 보호하고 채워주는 노력이 필요합니다."
+    month_bongi = JIJANGGAN_BONGI.get(row.get("month_branch", ""), "")
+    month_elem = ELEMENT.get(month_bongi, "")
+    score = 0
+    deukryeong = bool(month_elem and day_elem and (month_elem == day_elem or _SAENG.get(month_elem) == day_elem))
+    if deukryeong:
+        score += 3
+    elif month_elem and _GEUK.get(month_elem) == day_elem:
+        score -= 2
+    elif month_elem:
+        score -= 1
+    day_bongi = JIJANGGAN_BONGI.get(row.get("day_branch", ""), "")
+    day_branch_elem = ELEMENT.get(day_bongi, "")
+    if day_branch_elem and (day_branch_elem == day_elem or _SAENG.get(day_branch_elem) == day_elem):
+        score += 2
+    gods = _god_counts(row)
+    score += gods.get("인성", 0) + gods.get("비겁", 0)
+    score -= (gods.get("재성", 0) + gods.get("관성", 0)) * 0.5
+    if score >= 5:
+        label = "신강(身強)"
+    elif score >= 3:
+        label = "신강에 가까운 중화(中和)"
+    elif score >= 1:
+        label = "중화(中和)"
+    elif score >= -1:
+        label = "신약에 가까운 중화(中和)"
     else:
-        strength = "중화(中和)"
-        strength_desc = "기운이 균형을 이루고 있어 안정적입니다. 균형을 유지하는 것이 곧 강점입니다."
+        label = "신약(身弱)"
+    return label, deukryeong, score
 
-    if counts:
-        strongest_elem = counts.most_common(1)[0][0]
-        weakest_elem = [e for e in ["목", "화", "토", "금", "수"] if counts.get(e, 0) == 0]
-        weakest_str = ", ".join(weakest_elem) if weakest_elem else min(["목", "화", "토", "금", "수"], key=lambda e: counts.get(e, 0))
+
+def _johu(row):
+    counts = _elem_counts(row)
+    fire, wood, water, metal, earth = (counts.get(e, 0) for e in ["화", "목", "수", "금", "토"])
+    if water == 0 and fire >= 2 and fire + wood >= 4:
+        return "조열", "목·화가 강하고 수가 없어 조열한 명식입니다. 열을 식혀 줄 수 기운이 절실합니다."
+    if fire == 0 and water + metal >= 4:
+        return "한랭", "수·금이 강하고 화가 없어 한랭한 명식입니다. 따뜻하게 데워 줄 화 기운이 필요합니다."
+    if water >= 3 and fire <= 1:
+        return "습랭", "수 기운이 무거워 습하고 차가운 쪽으로 기울어 있습니다. 화와 토로 말려 주는 흐름이 좋습니다."
+    if earth + metal >= 5 and water == 0:
+        return "건조", "토·금이 많아 건조한 명식입니다. 수 기운으로 윤택하게 해 주는 흐름이 좋습니다."
+    return "평이", "조후가 크게 치우치지는 않아, 대운에서 들어오는 기운을 비교적 고르게 받아들입니다."
+
+
+def _relations(row):
+    rels = []
+    stems = [(label, row.get(sk, "")) for label, sk, _ in _POSITIONS]
+    branches = [(label, row.get(bk, "")) for label, _, bk in _POSITIONS]
+    stem_hap = {frozenset("甲己"): "갑기합", frozenset("乙庚"): "을경합", frozenset("丙辛"): "병신합",
+                frozenset("丁壬"): "정임합", frozenset("戊癸"): "무계합"}
+    branch_hap = {frozenset("子丑"): "자축합", frozenset("寅亥"): "인해합", frozenset("卯戌"): "묘술합",
+                  frozenset("辰酉"): "진유합", frozenset("巳申"): "사신합", frozenset("午未"): "오미합"}
+    chung = {frozenset("子午"): "자오충", frozenset("丑未"): "축미충", frozenset("寅申"): "인신충",
+             frozenset("卯酉"): "묘유충", frozenset("辰戌"): "진술충", frozenset("巳亥"): "사해충"}
+    for i in range(4):
+        for j in range(i + 1, 4):
+            pair = frozenset([stems[i][1], stems[j][1]])
+            if len(pair) == 2 and pair in stem_hap:
+                rels.append((stem_hap[pair], stems[i][0], stems[j][0], "천간합"))
+            bpair = frozenset([branches[i][1], branches[j][1]])
+            if len(bpair) == 2 and bpair in branch_hap:
+                rels.append((branch_hap[bpair], branches[i][0], branches[j][0], "육합"))
+            if len(bpair) == 2 and bpair in chung:
+                rels.append((chung[bpair], branches[i][0], branches[j][0], "충"))
+    branch_set = {b for _, b in branches if b}
+    for group, name, wang in [("申子辰", "신자진 수국", "子"), ("亥卯未", "해묘미 목국", "卯"),
+                              ("寅午戌", "인오술 화국", "午"), ("巳酉丑", "사유축 금국", "酉")]:
+        present = [c for c in group if c in branch_set]
+        if len(present) == 3:
+            rels.append((name + " 삼합", "", "", "삼합"))
+        elif len(present) == 2 and wang in present:
+            rels.append((name + " 반합", "", "", "반합"))
+    for group, name in [("寅巳申", "인사신 삼형"), ("丑戌未", "축술미 삼형")]:
+        if all(c in branch_set for c in group):
+            rels.append((name, "", "", "형"))
+    if "子" in branch_set and "卯" in branch_set:
+        rels.append(("자묘형", "", "", "형"))
+    return rels
+
+
+def _yongsin(row):
+    day_elem = ELEMENT.get(row.get("day_stem", ""), "")
+    johu, _ = _johu(row)
+    strength, _, _ = _strength(row)
+    gods = _god_counts(row)
+    if johu == "조열":
+        elem = "수"
+    elif johu == "한랭":
+        elem = "화"
+    elif "신강" in strength:
+        cands = [(_SAENG.get(day_elem), "식상"), (_GEUK.get(day_elem), "재성"),
+                 ([e for e in _GEUK if _GEUK[e] == day_elem][0], "관성")]
+        elem = min(cands, key=lambda c: gods.get(c[1], 0))[0]
+    elif "신약" in strength:
+        elem = [e for e in _SAENG if _SAENG[e] == day_elem][0]
     else:
-        strongest_elem = "알 수 없음"
-        weakest_elem = []
-        weakest_str = "알 수 없음"
+        counts = _elem_counts(row)
+        elem = min(["목", "화", "토", "금", "수"], key=lambda e: counts.get(e, 0))
+    god = ""
+    for ch in STEMS:
+        if ELEMENT[ch] == elem:
+            god = _GOD_GROUP.get(get_sipsung_label(row.get("day_stem", ""), ch), "")
+            break
+    return elem, god
 
-    analysis = f"당신의 사주 원국은 8글자 중 {strongest_elem}의 기운이 가장 강하고, {weakest_str}의 기운이 상대적으로 약합니다. 일간({day_stem})의 강약은 {strength}으로, {strength_desc} "
 
-    if weakest_elem:
-        elem_advice = {
-            "목": "숲이나 공원을 자주 걷고, 새로운 것을 배우거나 기획하는 활동이 도움이 됩니다.",
-            "화": "햇빛을 쬐고, 밝은 색상의 옷을 입거나 사람들과 어울려 에너지를 나누세요.",
-            "토": "규칙적인 생활과 안정적인 루틴을 만들고, 땅을 밟으며 산책하는 것이 좋습니다.",
-            "금": "불필요한 물건을 정리하고, 결단력을 기르며, 명상이나 근력 운동을 추천합니다.",
-            "수": "충분한 수분을 섭취하고, 물과 관련된 공간(바다, 강)을 찾거나 유연한 사고를 기르세요.",
-        }
-        analysis += f"부족한 {weakest_str}의 기운을 채우기 위해 {elem_advice.get(weakest_elem[0], '균형 잡힌 생활을 유지하세요.')}"
-    else:
-        analysis += "오행이 골고루 분포되어 있어 큰 결핍은 없습니다. 다만 과한 오행을 조절하는 지혜가 필요합니다."
+def _caution_list(row):
+    if not isinstance(row, dict) or not row.get("day_stem"):
+        return []
+    counts = _elem_counts(row)
+    gods = _god_counts(row)
+    johu, _ = _johu(row)
+    rels = _relations(row)
+    out = []
+    if johu == "조열":
+        out.append("조열함: 열이 위로 오르기 쉬우니 혈압·심장·눈 검진과 수면, 수분 섭취를 챙기세요. 화날 때 내린 결정은 구설이 되기 쉽습니다.")
+    if johu in ("한랭", "습랭"):
+        out.append("한랭함: 몸이 차고 처지기 쉬우니 햇빛·운동·따뜻한 음식으로 체온과 기분을 데우세요.")
+    if counts.get("수", 0) == 0 and johu != "조열":
+        out.append("수 기운 부족: 쉬는 시간과 수분을 의식적으로 채우지 않으면 금방 지칩니다.")
+    if counts.get("화", 0) == 0 and johu != "한랭":
+        out.append("화 기운 부족: 의욕이 가라앉기 쉬우니 밝은 환경과 사람 만나는 자리를 일부러 만드세요.")
+    day_hap = [r for r in rels if r[3] == "천간합" and "일주" in (r[1], r[2])]
+    if day_hap:
+        out.append(f"돈·인연이 묶이는 합({day_hap[0][0]}): 보증, 동업, 무리한 투자는 피하고 돈거래는 문서로 남기세요.")
+    if gods.get("인성", 0) >= 3:
+        out.append("인성 과다: 생각이 많고 결정을 미루기 쉽습니다. 윗사람·문서 문제에 휘둘리지 않게 기한을 정해 움직이세요.")
+    if gods.get("비겁", 0) >= 3:
+        out.append("비겁 과다: 돈과 일이 나눠지기 쉽습니다. 동업·공동명의·친구 돈거래는 특히 조심하세요.")
+    if gods.get("식상", 0) >= 3:
+        out.append("식상 과다: 말이 앞서 구설이 되기 쉽고 체력 소모가 큽니다. 말하기 전에 한 박자 쉬세요.")
+    if gods.get("관성", 0) >= 3:
+        out.append("관성 과다: 책임과 압박을 혼자 떠안기 쉽습니다. 거절할 일은 거절해야 몸이 버팁니다.")
+    if gods.get("재성", 0) == 0:
+        out.append("재성 부재: 돈 흐름의 기복이 크기 쉬우니 현금흐름 관리와 비상금을 먼저 챙기세요.")
+    for name, p1, p2, kind in rels:
+        if kind == "충":
+            where = "배우자궁" if "일주" in (p1, p2) else ("직업·부모 자리" if "월주" in (p1, p2) else "자리")
+            out.append(f"{name}: {where}에 변화·이동의 기운이 있어, 큰 결정은 서두르지 말고 한 번 더 확인하세요.")
+            break
+    if any(r[3] == "형" for r in rels):
+        out.append("형살: 시비·구설이 붙기 쉬우니 계약과 약속은 문서로 확인하세요.")
+    return out[:4]
 
-    return analysis
+
+def _current_dayun(row):
+    try:
+        birth_year = int(row.get("birth_year") or 0)
+        if not birth_year:
+            return None, None
+        dayun, forward = compute_dayun(row, birth_year, row.get("gender", "남"), birth_hour=int(row.get("birth_hour", 12) or 12), birth_minute=int(row.get("birth_minute", 0) or 0))
+        age = _now_kst().year - birth_year
+        for d in dayun:
+            if d["start_age"] <= age <= d["end_age"]:
+                return d, forward
+    except Exception:
+        pass
+    return None, None
+
+
+def build_myeongshik_facts(row):
+    if not isinstance(row, dict) or not row.get("day_stem"):
+        return ""
+    day_stem = row["day_stem"]
+    lines = []
+    for label, sk, bk in _POSITIONS:
+        stem, branch = row.get(sk, ""), row.get(bk, "")
+        sip_s = "일간(나)" if label == "일주" else get_sipsung_label(day_stem, stem)
+        bongi = JIJANGGAN_BONGI.get(branch, "")
+        lines.append(f"{label} {stem}{branch}({STEM_HANGUL.get(stem,'')}{BRANCH_HANGUL.get(branch,'')}) "
+                     f"천간 {sip_s}, 지지 {get_sipsung_label(day_stem, branch)}(지장간 본기 {bongi})")
+    counts = _elem_counts(row)
+    lines.append("오행 개수: " + " ".join(f"{e}{counts.get(e,0)}" for e in ["목", "화", "토", "금", "수"]))
+    gods = _god_counts(row)
+    lines.append("십성 분포: " + " ".join(f"{g}{gods.get(g,0)}" for g in ["비겁", "식상", "재성", "관성", "인성"]))
+    strength, deukryeong, _ = _strength(row)
+    lines.append(f"일간 강약: {strength}, 월령 {'득령' if deukryeong else '실령'}")
+    johu, johu_desc = _johu(row)
+    lines.append(f"조후: {johu} - {johu_desc}")
+    rels = _relations(row)
+    if rels:
+        lines.append("합충형: " + ", ".join(f"{n}({p1}·{p2})" if p1 else n for n, p1, p2, _ in rels))
+    elem, god = _yongsin(row)
+    lines.append(f"용신 후보: {elem}({god}) 기운이 들어오는 대운·세운에 풀리는 구조")
+    cur, forward = _current_dayun(row)
+    if cur:
+        lines.append(f"현재 대운: {cur['ganzhi']}({cur['hangul']}) {cur['start_age']}~{cur['end_age']}세, "
+                     f"천간 {get_sipsung_label(day_stem, cur['ganzhi'][0])}·지지 {get_sipsung_label(day_stem, cur['ganzhi'][1])} 운")
+    try:
+        for s in get_seun_list():
+            if s["year"] in (_now_kst().year, _now_kst().year + 1) and s["ganzhi"]:
+                lines.append(f"{s['year']}년 세운 {s['ganzhi']}({s['hangul']}): "
+                             f"천간 {get_sipsung_label(day_stem, s['ganzhi'][0])}·지지 {get_sipsung_label(day_stem, s['ganzhi'][1])}")
+    except Exception:
+        pass
+    cautions = _caution_list(row)
+    if cautions:
+        lines.append("조심할 것: " + " / ".join(cautions))
+    return "\n".join(lines)
+
+
+def analyze_saju(row):
+    if not isinstance(row, dict) or not row.get("day_stem"):
+        return ""
+    day_stem = row["day_stem"]
+    day_elem = ELEMENT.get(day_stem, "")
+    month_branch = row.get("month_branch", "")
+    counts = _elem_counts(row)
+    gods = _god_counts(row)
+    strength, deukryeong, _ = _strength(row)
+    johu, johu_desc = _johu(row)
+    rels = _relations(row)
+    elem, god = _yongsin(row)
+    count_str = "·".join(f"{e}{counts.get(e,0)}" for e in ["목", "화", "토", "금", "수"])
+    text = (f"{day_stem}({day_elem}) 일간이 {month_branch}({BRANCH_HANGUL.get(month_branch,'')})월에 태어나 "
+            f"{'월령을 얻은' if deukryeong else '월령을 얻지 못한'} {strength} 명식입니다. "
+            f"원국 오행은 {count_str}로, {johu_desc} ")
+    strong_gods = [g for g in ["비겁", "식상", "재성", "관성", "인성"] if gods.get(g, 0) >= 3]
+    absent_gods = [g for g in ["비겁", "식상", "재성", "관성", "인성"] if gods.get(g, 0) == 0]
+    if strong_gods:
+        text += f"십성 분포는 {'·'.join(strong_gods)}이 강하게 드러나 그 기질이 삶에서 반복됩니다. "
+    if absent_gods:
+        text += f"반대로 {'·'.join(absent_gods)}은 원국에 없어, 대운·세운에서 들어올 때 비로소 그 영역이 움직입니다. "
+    if rels:
+        rel_str = ", ".join(dict.fromkeys(n for n, _, _, _ in rels))
+        text += f"합충으로는 {rel_str}이 있어, 묶이는 인연과 바뀌는 자리가 함께 있습니다. "
+    text += (f"그래서 {elem}({god}) 기운이 들어오는 시기에 일이 풀리고, "
+             f"그 기운을 일상에서 채우는 것이 개운의 핵심입니다.")
+    return text
 
 
 # ==========================================
@@ -1773,112 +1982,114 @@ def find_snippet(raw_context, keywords, max_len=95):
     return None
 
 
+def _topic_fact(question, row):
+    if not isinstance(row, dict) or not row.get("day_stem"):
+        return ""
+    q = (question or "").lower()
+    day_stem = row["day_stem"]
+    gods = _god_counts(row)
+    rels = _relations(row)
+    gender = row.get("gender", "")
+
+    def god_positions(group):
+        found = []
+        for label, sk, bk in _POSITIONS:
+            if label != "일주" and _GOD_GROUP.get(get_sipsung_label(day_stem, row.get(sk, ""))) == group:
+                found.append(f"{label} 천간 {row.get(sk,'')}({get_sipsung_label(day_stem, row.get(sk,''))})")
+            bongi = JIJANGGAN_BONGI.get(row.get(bk, ""), "")
+            if bongi and _GOD_GROUP.get(get_sipsung_label(day_stem, bongi)) == group:
+                found.append(f"{label} 지지 {row.get(bk,'')}")
+        return found
+
+    if any(k in q for k in ["재물", "돈", "투자", "자산", "재테크", "부자", "금전", "사업", "창업", "동업"]):
+        pos = god_positions("재성")
+        text = f"재성은 {'·'.join(pos)}에 있습니다. " if pos else "재성은 원국에 드러나지 않아 대운에서 들어올 때 돈 흐름이 커지는 구조입니다. "
+        if gods.get("식상", 0) >= 1 and gods.get("재성", 0) >= 1:
+            text += "식상이 재성을 생하는 식신생재 구조라, 내 기술·표현이 돈으로 이어지는 길이 있습니다. "
+        if any(r[3] == "천간합" and "일주" in (r[1], r[2]) for r in rels):
+            text += "다만 일간이 합으로 묶여 돈이 묶이는 일이 생기기 쉬우니 보증·동업·무리한 투자는 피하세요. "
+        if gods.get("비겁", 0) >= 3:
+            text += "비겁이 강해 돈이 나눠지기 쉬우니 공동명의와 친구 돈거래를 조심하세요. "
+        return text
+    if any(k in q for k in ["결혼", "연애", "배우자", "인연", "궁합", "애정", "재회", "짝사랑"]):
+        spouse_god = "관성" if gender == "여" else "재성"
+        pos = god_positions(spouse_god)
+        day_branch = row.get("day_branch", "")
+        text = (f"배우자성인 {spouse_god}은 {'·'.join(pos) if pos else '원국에 약하게 있어 대운에서 들어올 때 인연이 움직이는 구조'}"
+                f"{'에 있습니다' if pos else '입니다'}. "
+                f"배우자궁인 일지는 {day_branch}({get_sipsung_label(day_stem, day_branch)})입니다. ")
+        if any(r[3] == "충" and "일주" in (r[1], r[2]) for r in rels):
+            text += "배우자궁이 충을 받아 관계나 거주에 변화가 오기 쉬우니, 감정이 격할 때 결론을 내리지 마세요. "
+        if any(r[3] in ("육합", "삼합", "반합") for r in rels):
+            text += "합이 있어 한 번 맺어진 인연은 쉽게 끊어지지 않는 편입니다. "
+        return text
+    if any(k in q for k in ["건강", "몸", "병원", "질병", "수술", "아프"]):
+        johu, johu_desc = _johu(row)
+        return f"조후로 보면 {johu_desc} 무리한 일정보다 수면·수분·규칙적인 식사를 먼저 챙기시고, 이상 신호가 있으면 검진을 미루지 마세요. "
+    if any(k in q for k in ["직업", "이직", "승진", "일", "취업", "회사"]):
+        pos = god_positions("관성")
+        text = f"관성은 {'·'.join(pos)}에 있습니다. " if pos else "관성은 원국에 약해 조직의 틀보다 내 전문성으로 서는 구조입니다. "
+        if gods.get("식상", 0) >= 2:
+            text += "식상이 강해 내 아이디어와 표현이 인정받는 자리에서 성과가 납니다. "
+        if gods.get("인성", 0) >= 2:
+            text += "인성이 있어 자격·문서·공부가 커리어의 무기가 됩니다. "
+        return text
+    if any(k in q for k in ["학업", "시험", "공부", "유학", "자격증", "수능", "고시"]):
+        pos = god_positions("인성")
+        return (f"인성은 {'·'.join(pos) if pos else '원국에 약해'}"
+                f"{'에 있어 문서·자격 운이 받쳐 줍니다' if pos else ' 벼락치기보다 꾸준한 루틴이 성적을 만듭니다'}. "
+                "식상으로 정리해 출력하는 연습을 함께 하시면 효율이 오릅니다. ")
+    if any(k in q for k in ["올해", "운세", "흐름", "신년", "앞으로", "대운", "세운"]):
+        cur, _ = _current_dayun(row)
+        text = ""
+        if cur:
+            text += (f"지금은 {cur['ganzhi']}({cur['hangul']}) 대운({cur['start_age']}~{cur['end_age']}세)으로, "
+                     f"천간 {get_sipsung_label(day_stem, cur['ganzhi'][0])}·지지 {get_sipsung_label(day_stem, cur['ganzhi'][1])}의 흐름입니다. ")
+        elem, god = _yongsin(row)
+        text += f"이 명식은 {elem}({god}) 기운이 들어오는 해에 일이 풀리니, 그 해를 노려 큰 결정을 배치하세요. "
+        return text
+    if any(k in q for k in ["이사", "이주", "방향", "집", "주거", "부동산"]):
+        elem, god = _yongsin(row)
+        direction = {"목": "동쪽·동남쪽", "화": "남쪽", "토": "중앙·남서쪽", "금": "서쪽·북서쪽", "수": "북쪽"}.get(elem, "")
+        return f"이 명식은 {elem}({god}) 기운이 필요해 {direction} 방향과 그 기운을 채우는 환경이 맞습니다. 계약 전 문서 확인은 꼭 하세요. "
+    return ""
+
+
 def generate_curated_answer(question, saju_context, row, raw_context):
     if not isinstance(row, dict):
         row = {}
     q = (question or "").lower()
-    day_master = row.get("day_stem", "")
-    day_elem = ELEMENT.get(day_master, "")
-    saju_analysis = analyze_saju(row)
-
-    if any(k in q for k in ["이사", "이주", "방향", "집", "주거", "부동산"]):
-        base = f"새로운 공간으로의 이동을 고민하고 계시군요. 낯선 환경에 대한 기대와 두려움이 공존하는 건 당연한 마음입니다. 사주를 살펴보면, {saju_analysis} 이사 방향은 당신에게 부족한 오행을 보충해주는 방향이 좋습니다. "
-        snippet = find_snippet(raw_context, ["이사", "방향", "용신", "공간", "부동산"])
-        if snippet:
-            base += f'전자책에 따르면 "{snippet}"라고 조언합니다. '
-        base += "심리적으로는 지금의 불안을 인정하고, 새로운 공간에서의 긍정적인 루틴을 미리 그려보세요. 그것이 좋은 기운을 부르는 첫걸음입니다."
-        return base
-
-    if any(k in q for k in ["사업", "창업", "동업", "아이템", "자영업", "프랜차이즈", "업종"]):
-        industry = {
-            "목": "교육, 출판, 디자인, 패션, 식물/원예, 컨설팅",
-            "화": "IT, 미디어, 방송, AI, 에너지, 뷰티, 엔터테인먼트",
-            "토": "부동산, 건설, 플랫폼, 중개, 요식업, 유통",
-            "금": "금융, 기계, 의료, 법무, 정밀기술, 자동차",
-            "수": "무역, 유통, 컨설팅, 여행, 수산, 심리상담",
-        }.get(day_elem, "자신의 전문성을 살릴 수 있는 분야")
-        base = f"새로운 도전을 앞두고 설렘과 불안이 교차하시겠어요. 사업은 용기만으로도, 두려움만으로도 할 수 없는 일이지요. 당신의 원국을 분석해보면, {saju_analysis} {day_elem}의 기운을 살릴 수 있는 분야, 예를 들어 {industry} 쪽이 당신의 강점과 잘 맞습니다. "
-        snippet = find_snippet(raw_context, ["사업", "창업", "동업", "아이템", "업종"])
-        if snippet:
-            base += f'전자책의 기록에 따르면 "{snippet}"라고 조언합니다. '
-        base += "심리학적으로는 실패에 대한 두려움을 '배움의 과정'으로 재정의해보세요. 지금은 작은 검증을 통해 자신감을 쌓는 시기입니다."
-        return base
-
-    if any(k in q for k in ["재물", "돈", "투자", "자산", "재테크", "부자", "금전"]):
-        base = f"경제적 안정에 대한 갈망은 누구나 느끼는 자연스러운 감정입니다. 당신이 재물에 관심을 갖는 것은 미래를 준비하려는 건강한 신호입니다. 사주를 살펴보면, {saju_analysis} 2026 병오년의 확산과 2027 정미년의 옥석 가리기를 염두에 두고, 현금 흐름과 리스크 관리를 함께 챙기세요. "
-        snippet = find_snippet(raw_context, ["재물", "재성", "정재", "편재", "현금", "유동성"])
-        if snippet:
-            base += f'전자책에서는 "{snippet}"라고 조언합니다. '
-        base += "심리학적으로는 돈에 대한 불안을 인정하되, 그것이 당신의 삶을 지배하게 두지 마세요. 재물은 서두르지 않을 때 오히려 더 크게 모입니다."
-        return base
-
-    if any(k in q for k in ["결혼", "연애", "배우자", "인연", "궁합", "애정", "재회", "짝사랑"]):
-        base = f"인연을 기다리고 사랑을 꿈꾸는 당신의 마음이 느껴집니다. 사랑 앞에서 조급함과 외로움이 교차하는 것은 지극히 자연스러운 감정입니다. 사주를 살펴보면, {saju_analysis} 감정의 파도를 넘어 서로의 속도와 생활 리듬을 존중하는 사람이 진짜 인연입니다. "
-        snippet = find_snippet(raw_context, ["인연", "배우자", "결혼", "도화", "홍염", "재회"])
-        if snippet:
-            base += f'전자책에 따르면 "{snippet}"라고 합니다. '
-        base += "심리학적으로는 인연을 '찾는 것'이 아니라 '준비하는 것'으로 관점을 바꿔보세요. 자신을 먼저 사랑할 때, 진짜 사랑이 찾아옵니다."
-        return base
-
-    if any(k in q for k in ["건강", "몸", "병원", "질병", "수술", "아프"]):
-        base = f"몸과 마음의 건강을 걱정하는 당신의 마음이 느껴집니다. 건강에 대한 관심은 삶을 소중히 여기는 첫걸음입니다. 사주를 살펴보면, {saju_analysis} 특히 계절 변화와 화토(火土) 조열·수분 균형 관리가 중요합니다. "
-        snippet = find_snippet(raw_context, ["건강", "질병", "오행", "장부", "수면", "수분"])
-        if snippet:
-            base += f'전자책에서는 "{snippet}"라고 강조합니다. '
-        base += "심리학적으로는 과로와 스트레스가 면역력을 떨어뜨린다는 사실을 기억하세요. 수면·수분·규칙적 식사, 이 세 가지를 지키는 것만으로도 큰 차이가 납니다."
-        return base
-
-    if any(k in q for k in ["성격", "기질", "장점", "단점", "성향", "나는 어떤", "타고난"]):
-        base = f"자신의 본질을 이해하고 싶다는 것은 성장의 강력한 신호입니다. 당신은 자신을 더 깊이 알고 싶어 하는 사람입니다. 사주를 살펴보면, {saju_analysis} 장점은 관찰력과 집중력, 단점은 지나친 완벽주의나 자기 소진입니다. "
-        snippet = find_snippet(raw_context, ["성정", "기질", "일간", "성격", "완벽"])
-        if snippet:
-            base += f'전자책에서는 "{snippet}"라고 표현합니다. '
-        base += "심리학적으로는 자신의 단점을 억누르지 말고, 그것을 장점의 이면으로 바라보는 연습이 필요합니다. 자기 수용이 곧 성장의 시작입니다."
-        return base
+    analysis = analyze_saju(row)
+    fact = _topic_fact(question, row)
+    cautions = _caution_list(row)
+    caution = f"조심할 것은 이것입니다. {cautions[0]} " if cautions else ""
 
     if any(k in q for k in ["힘들", "우울", "감정", "기복", "불안", "스트레스", "고민", "포기"]):
-        base = f"지금 많이 지쳐 있으시군요. 그 마음 충분히 이해합니다. 힘들 때는 힘들다고 말할 수 있는 용기가 필요합니다. 당신의 사주를 살펴보면, {saju_analysis} 그 감수성과 섬세함이 위기를 넘기는 힘이 될 수 있습니다. "
-        snippet = find_snippet(raw_context, ["인성", "편인", "감정", "예술", "상상력", "내면"])
-        if snippet:
-            base += f'전자책에서는 "{snippet}"라고 위로합니다. '
-        base += "심리학적으로는 지금의 감정을 판단하지 말고 그저 흘려보내는 연습을 해보세요. 잠시 멈추고 스스로를 돌보는 것이 가장 중요합니다."
-        return base
+        opening = "지금 많이 지쳐 있으시군요. 힘들 때는 힘들다고 말할 수 있는 용기가 필요합니다. "
+        closing = "오늘은 큰 결정 대신 몸을 쉬게 하는 한 가지를 먼저 하세요. 흐름은 대운이 바뀔 때 반드시 달라집니다."
+    elif any(k in q for k in ["재물", "돈", "투자", "자산", "재테크", "금전"]):
+        opening = "돈 걱정은 삶을 책임지고 있다는 신호입니다. 명식부터 정확히 보겠습니다. "
+        closing = "현금흐름을 먼저 정리하고, 큰 지출은 용신 기운이 들어오는 해로 배치하세요."
+    elif any(k in q for k in ["결혼", "연애", "배우자", "인연", "궁합", "애정", "재회"]):
+        opening = "인연 앞에서 조급해지는 마음은 자연스러운 일입니다. 명식의 인연 구조를 보겠습니다. "
+        closing = "상대의 속도와 생활 리듬을 존중하는 사람이 진짜 인연입니다. 조급함이 가장 큰 적입니다."
+    elif any(k in q for k in ["사업", "창업", "동업", "자영업", "이직", "승진", "직업", "일"]):
+        opening = "새로운 도전을 앞두고 기대와 불안이 교차하시겠어요. 명식의 일 구조를 보겠습니다. "
+        closing = "작은 검증으로 자신감을 쌓는 시기입니다. 감정이 격한 날에는 계약서에 도장 찍지 마세요."
+    elif any(k in q for k in ["건강", "몸", "병원", "질병", "수술", "아프"]):
+        opening = "몸을 걱정하는 마음은 삶을 소중히 여기는 첫걸음입니다. "
+        closing = "수면·수분·규칙적 식사, 이 세 가지만 지켜도 큰 차이가 납니다."
+    else:
+        opening = f"'{question}'에 대해 고민이 많으시군요. 명식 근거부터 보겠습니다. "
+        closing = "자신의 기질을 이해하고 받아들일 때, 비로소 운명의 주인이 될 수 있습니다."
 
-    if any(k in q for k in ["올해", "운세", "전체", "흐름", "2026", "2027", "신년", "앞으로", "이직", "승진"]):
-        base = f"앞날에 대한 기대와 궁금증이 크시군요. 미래를 준비하려는 당신의 태도는 매우 긍정적입니다. 사주를 살펴보면, {saju_analysis} 2026 병오년 연말에는 불필요한 일을 정리하고, 2027 정미년 정밀 제련과 수확의 흐름에 맞춰 실속과 문서·기반을 다져보세요. "
-        snippet = find_snippet(raw_context, ["2027", "정미", "병오", "세운", "대운", "이직", "승진"])
-        if snippet:
-            base += f'전자책에 따르면 "{snippet}"라고 분석합니다. '
-        base += "심리학적으로는 미래에 대한 불안을 '설계의 기회'로 바꿔보세요. 한 걸음씩 나아가는 과정 자체가 의미 있습니다."
-        return base
-
-    if any(k in q for k in ["학업", "시험", "공부", "유학", "자격증", "수능", "고시"]):
-        base = f"목표를 향해 나아가는 당신의 노력이 대단합니다. 학업과 시험은 인내와 집중력의 싸움이지요. 사주를 살펴보면, {saju_analysis} 인성(학습·문서)과 식상(출력·정리)의 균형을 맞추면 준비 효율이 높아집니다. "
-        snippet = find_snippet(raw_context, ["학업", "시험", "인성", "문창", "학당"])
-        if snippet:
-            base += f'전자책에서는 "{snippet}"라고 조언합니다. '
-        base += "심리학적으로는 결과에 대한 집착보다 과정에서의 작은 성취에 집중해보세요. 그 작은 성취들이 모여 큰 결과를 만듭니다."
-        return base
-
-    if any(k in q for k in ["인간관계", "대인", "친구", "동료", "상사", "부하", "인덕"]):
-        base = f"사람들과의 관계에서 오는 고민이 많으시군요. 인간관계는 삶의 기쁨이자 때로는 가장 큰 상처의 근원이기도 합니다. 사주를 살펴보면, {saju_analysis} 경계선과 소통의 균형을 잡는 것이 중요합니다. "
-        snippet = find_snippet(raw_context, ["인간관계", "귀인", "비견", "겁재", "인덕"])
-        if snippet:
-            base += f'전자책에 따르면 "{snippet}"라고 합니다. '
-        base += "심리학적으로는 모든 관계를 '완벽하게' 유지하려는 부담을 내려놓으세요. 진짜 인연은 당신이 애쓰지 않아도 곁에 남는 사람들입니다."
-        return base
-
-    base_templates = [
-        f"'{question}'에 대해 고민이 많으시군요. 그 마음 충분히 이해합니다. 당신의 사주 원국을 분석해보면, {saju_analysis} ",
-        f"당신이 '{question}'을 고민하시는군요. 사주는 정해진 운명이 아니라 가능성의 지도입니다. {saju_analysis} ",
-        f"'{question}'에 대한 답을 찾고 계시군요. {saju_analysis} ",
-    ]
-    base = random.choice(base_templates)
-    snippet = find_snippet(raw_context, ["사주", "운명", "기질", "흐름", "인생", "선택"])
-    if snippet:
-        base += f'전자책의 기록에 따르면 "{snippet}"라고 전합니다. '
-    base += "심리학적으로는 지금의 고민을 '문제'가 아닌 '성장의 기회'로 바라보세요. 자신의 기질을 이해하고 받아들일 때, 비로소 운명의 주인이 될 수 있습니다."
-    return base
+    body = opening
+    if fact:
+        body += fact
+    elif analysis:
+        body += analysis + " "
+    body += caution + closing
+    return body
 
 
 def _call_gemini_api(api_key, prompt):
@@ -1923,33 +2134,43 @@ def chat_like_human(question, saju_context, mode="chat", row=None):
     raw_context = retrieve_knowledge(f"{saju_context} {question}", n_results=3)
     api_key = st.session_state.get("api_key", "") or _get_secret_api_key()
     saju_analysis = analyze_saju(row)
+    facts = build_myeongshik_facts(row)
 
     if not api_key:
         if mode == "report" and isinstance(row, dict) and row:
             return generate_offline_ganmyeongji(row, raw_context), True
         return generate_curated_answer(question, saju_context, row, raw_context), True
 
+    style = """
+[풀이 방식 - 반드시 지킬 것]
+1. 결론을 먼저 말하고, 그 근거가 되는 글자(일간·월지·십성·합충)를 직접 짚어 설명하세요. 근거 없는 일반론은 쓰지 마세요.
+2. 오행 개수와 조후(조열/한랭), 십성 분포의 과다·부재, 합충형이 만드는 실제 삶의 모습을 연결하세요.
+3. 현재 대운과 올해·내년 세운의 십성을 짚어, 지금 시기에 무엇이 풀리고 무엇을 조심해야 하는지 말하세요.
+4. '조심할 것'을 구체적으로 2~3가지 말하고, 마지막은 희망과 실천 가능한 행동지침 1~2가지로 닫으세요.
+5. 건강·투자·결혼을 단정하지 마세요. "~하기 쉬우니 챙기세요"처럼 조심할 점으로 표현하세요.
+6. 전자책 발췌는 참고만 하고, 인용문처럼 따옴표로 옮기지 마세요.
+"""
     if mode == "report":
         prompt = f"""
 당신은 29년 경력의 노련한 명리학자이자 철학관 원장입니다.
 사용자의 사주를 풀이한 '전통 간명지(看命紙)'를 작성해 주세요.
-번호나 글머리 기호 없이, '명국(命局)의 대요', '타고난 성정(性情)', '직업과 재물(財物)', '대운(大運)과 조언' 소제목과 함께 차분하고 깊이 있는 문어체(~이다)로 작성하세요.
-
+'명국(命局)의 대요', '타고난 성정(性情)', '직업과 재물(財物)', '조심할 것과 개운(開運)', '대운(大運)과 조언' 소제목으로 나누고, 차분하고 깊이 있는 문어체(~이다)로 작성하세요.
+{style}
 [사주 정보]: {saju_context}
-[사주 원국 분석]: {saju_analysis}
+[명식 근거 자료]:
+{facts}
+[원국 분석]: {saju_analysis}
 [참고 전자책 발췌]: {raw_context}
 """
     else:
         prompt = f"""
 당신은 심리학적 공감 능력과 정통 명리학을 겸비한 상담가입니다.
-[상담 원칙]
-1. 먼저 내담자의 감정에 따뜻하게 공감하고 위로하세요.
-2. 내담자의 사주 원국({saju_analysis})을 바탕으로 구체적인 근거를 설명하세요.
-3. 현실적이고 실천 가능한 행동 지침을 1~2가지 제시하세요.
-4. 전자책 발췌 내용을 자연스럽게 녹여내되 과도한 기호나 번호 목록은 피하세요.
-
+먼저 내담자의 감정에 한 문장으로 공감한 뒤, 명식 근거를 짚어 풀이하세요.
+{style}
 [사주 정보]: {saju_context}
-[사주 원국 분석]: {saju_analysis}
+[명식 근거 자료]:
+{facts}
+[원국 분석]: {saju_analysis}
 [참고 전자책 발췌]: {raw_context}
 [내담자의 고민]: {question}
 """
@@ -1967,46 +2188,57 @@ def chat_like_human(question, saju_context, mode="chat", row=None):
 def generate_offline_ganmyeongji(row, raw_context):
     if not isinstance(row, dict):
         row = {}
-    day_master = row.get("day_stem", "甲")
-    day_elem = ELEMENT.get(day_master, "")
-    month_branch = row.get("month_branch", "子")
-    saju_analysis = analyze_saju(row)
+    day_stem = row.get("day_stem", "甲")
+    day_elem = ELEMENT.get(day_stem, "")
+    gods = _god_counts(row)
+    rels = _relations(row)
+    cautions = _caution_list(row)
+    elem, god = _yongsin(row)
+    cur, _ = _current_dayun(row)
 
-    def find_snip(keywords, max_len=105):
-        cleaned = clean_pdf_text(raw_context) if raw_context else ""
-        for s in re.split(r"[.]", cleaned):
-            s = re.sub(r"\[[^\]]+\]", "", s).strip()
-            if 18 <= len(s) <= max_len and any(k in s for k in keywords):
-                return s
-        return None
+    myeongguk = analyze_saju(row)
 
-    myeongguk = f"당신의 일간은 {day_master}({day_elem})이며, 월지는 {month_branch}입니다. {saju_analysis} "
-    s = find_snip(["일간", "명국", "기질", "월지"])
-    if s:
-        myeongguk += f'전자책에서는 "{s}"라고 전합니다. '
+    trait_map = {
+        "비겁": "주관이 뚜렷하고 내 힘으로 서려는 기질이 강합니다. 다만 고집이 세지면 주변과 부딪히기 쉽습니다.",
+        "식상": "표현력과 아이디어가 살아 있어, 말과 재능으로 길을 여는 사람입니다. 말이 앞설 때만 조심하면 됩니다.",
+        "재성": "현실 감각이 좋고 결과와 실속을 챙기는 기질입니다. 돈과 사람의 가치를 읽는 눈이 있습니다.",
+        "관성": "책임감과 체면, 원칙을 중시하는 기질입니다. 스스로에게 엄격해 지치기 쉬운 면이 있습니다.",
+        "인성": "생각이 깊고 배우는 것을 좋아하며, 윗사람과 문서의 도움을 받는 기질입니다. 결정이 늦어지는 것만 조심하면 됩니다.",
+    }
+    strong = [g for g in ["비겁", "식상", "재성", "관성", "인성"] if gods.get(g, 0) >= 2]
+    seongjeong = " ".join(trait_map[g] for g in strong[:2]) or trait_map.get("인성", "")
+    if rels:
+        seongjeong += f" 원국에 {', '.join(n for n, _, _, _ in rels[:2])}이 있어, 묶이는 인연과 바뀌는 자리를 함께 겪는 삶입니다."
 
-    seongjeong = f"{day_master}({day_elem}) 일간의 성정은 섬세함과 추진력이 공존하는 구조입니다. 겉으로는 차분해 보이지만, 내면에는 강한 의지와 자존심이 자리하고 있습니다. "
-    s = find_snip(["성정", "성격", "기질", "완벽"])
-    if s:
-        seongjeong += f'"{s}"라는 기록이 이를 뒷받침합니다. '
-    seongjeong += "자신의 기질을 이해할 때, 인간관계와 커리어 모두에서 더 나은 선택을 할 수 있습니다."
+    job_wealth = _topic_fact("재물과 직업", row) or "재물과 직업은 대운에서 재성·관성이 들어올 때 크게 움직이는 구조입니다. "
+    job_wealth += "급격한 확장보다 내실 있는 성장이 이 명식의 재물 구조에 맞습니다. 돈은 서두르지 않을 때 오히려 더 크게 모입니다."
 
-    job_wealth = f"직업과 재물에 관해서는 {day_master}의 {day_elem} 기운이 발현되는 분야에서 성취가 큽니다. 급격한 확장보다 '내실 있는 성장'이 당신의 재물 구조에 맞습니다. "
-    s = find_snip(["직업", "재물", "적성", "커리어", "재성"])
-    if s:
-        job_wealth += f'전자책의 기록에 따르면 "{s}"이라고 조언합니다. '
-    job_wealth += "돈은 서두르지 않을 때 오히려 더 크게 모입니다."
+    caution_text = " ".join(cautions) if cautions else "큰 결정을 감정이 격한 날에 내리지 않는 것이 가장 큰 개운입니다."
+    lucky = {"목": "동쪽 방향, 청록색, 숲과 공원 산책", "화": "남쪽 방향, 붉은 계열 색, 햇빛과 사람 만나는 자리",
+             "토": "중앙·남서쪽, 베이지·황토색, 규칙적인 생활 루틴", "금": "서쪽 방향, 흰색·실버, 정리와 결단",
+             "수": "북쪽 방향, 검정·네이비, 물 가까이 쉬는 시간과 충분한 수분"}.get(elem, "")
+    caution_text += f" 개운의 핵심은 {elem}({god}) 기운을 채우는 것으로, {lucky}이 도움이 됩니다."
 
-    daeun = "2026 병오년의 확장과 정리 국면을 거쳐 2027 정미년 정밀 제련과 수확의 흐름으로 이어집니다. "
-    s = find_snip(["2027", "정미", "병오", "대운", "세운"])
-    if s:
-        daeun += f'"{s}"라는 기록이 있습니다. '
-    daeun += "지금의 노력이 곧 단단한 결실로 이어질 것입니다. 흔들리지 말고 나아가세요."
+    if cur:
+        daeun = (f"지금은 {cur['ganzhi']}({cur['hangul']}) 대운({cur['start_age']}~{cur['end_age']}세)으로, "
+                 f"천간 {get_sipsung_label(day_stem, cur['ganzhi'][0])}·지지 {get_sipsung_label(day_stem, cur['ganzhi'][1])}의 흐름입니다. ")
+    else:
+        daeun = "대운의 방향이 바뀌는 시기에는 무리한 확장보다 다음 10년의 축을 정하는 데 집중하시면 좋습니다. "
+    try:
+        seun = [s for s in get_seun_list() if s["year"] in (_now_kst().year, _now_kst().year + 1)]
+        for s in seun:
+            if s["ganzhi"]:
+                daeun += (f"{s['year']}년 {s['ganzhi']}({s['hangul']}) 세운은 "
+                          f"{get_sipsung_label(day_stem, s['ganzhi'][0])}·{get_sipsung_label(day_stem, s['ganzhi'][1])}의 해입니다. ")
+    except Exception:
+        pass
+    daeun += "흔들리지 말고 나아가세요. 지금의 노력이 곧 단단한 결실로 이어집니다."
 
     return (
         f"<div class='ganmyeongji-section-title'>명국(命局)의 대요</div><div class='ganmyeongji-text'>{myeongguk}</div>"
         f"<div class='ganmyeongji-section-title'>타고난 성정(性情)</div><div class='ganmyeongji-text'>{seongjeong}</div>"
         f"<div class='ganmyeongji-section-title'>직업과 재물(財物)</div><div class='ganmyeongji-text'>{job_wealth}</div>"
+        f"<div class='ganmyeongji-section-title'>조심할 것과 개운(開運)</div><div class='ganmyeongji-text'>{caution_text}</div>"
         f"<div class='ganmyeongji-section-title'>대운(大運)과 조언</div><div class='ganmyeongji-text'>{daeun}</div>"
     )
 
@@ -2676,6 +2908,8 @@ def page_birth():
     if submitted:
         row, pillars = calculate_chart(birth, time(int(hour), int(minute)))
         row["gender"] = gender
+        row["birth_hour"] = int(hour)
+        row["birth_minute"] = int(minute)
         dayun, forward = compute_dayun(row, birth.year, gender, birth_hour=int(hour), birth_minute=int(minute))
         st.session_state.profile_pillars = pillars
         st.session_state.profile_row = row
@@ -3656,7 +3890,11 @@ def build_pdf_report_text(order):
     lines.append("2. 원국 분석")
     lines.append(analysis)
     lines.append("")
-    lines.append("3. 대운 흐름 (10년 단위)")
+    lines.append("3. 조심할 것")
+    for _c in _caution_list(row):
+        lines.append(f"- {_c}")
+    lines.append("")
+    lines.append("4. 대운 흐름 (10년 단위)")
     for d in dayun:
         mark = " ← 현재" if cur_dayun and d is cur_dayun else ""
         lines.append(f"{d['start_age']}~{d['end_age']}세 ({d['start_year']}년~) {d['ganzhi']}({d['hangul']}) 대운{mark}")
@@ -3665,13 +3903,13 @@ def build_pdf_report_text(order):
                      "대운이 바뀌는 시기에는 일·관계·거주 환경의 방향 전환이 함께 오는 경우가 많으니, "
                      "무리한 확장보다 다음 10년의 축을 정하는 데 집중하시면 좋습니다.")
     lines.append("")
-    lines.append("4. 세운 (연도별 흐름)")
+    lines.append("5. 세운 (연도별 흐름)")
     for s in seun:
         lines.append(f"{s['year']}년 {s['ganzhi']}({s['hangul']})")
     lines.append("세운은 그해의 날씨와 같습니다. 대운이라는 계절 안에서 해마다 강약이 달라지므로, "
                  "중요한 결정은 대운의 방향과 세운의 타이밍을 함께 보고 정하시면 좋습니다.")
     lines.append("")
-    lines.append("5. 고민에 대한 안내")
+    lines.append("6. 고민에 대한 안내")
     concern = (order.get("concern") or "").strip()
     if concern:
         lines.append(f"남겨 주신 고민: {concern}")
@@ -3679,8 +3917,10 @@ def build_pdf_report_text(order):
                  "지금 구간에서는 조급한 단정보다, 내가 바꿀 수 있는 조건(환경·습관·관계의 거리)을 먼저 정리하는 것이 "
                  "운의 흐름을 내 편으로 만드는 가장 빠른 방법입니다. 구체적인 선택지가 있다면 상담에서 함께 좁혀 드립니다.")
     lines.append("")
-    lines.append("6. 개운 습관")
-    lines.append("아침에 오늘 할 일 한 가지를 정하고, 저녁에 짧게 돌아보는 루틴을 권합니다. "
+    lines.append("7. 개운 습관")
+    _elem, _god = _yongsin(row)
+    lines.append(f"이 명식은 {_elem}({_god}) 기운을 채우는 것이 개운의 핵심입니다. "
+                 "아침에 오늘 할 일 한 가지를 정하고, 저녁에 짧게 돌아보는 루틴을 권합니다. "
                  "부족한 오행은 색·방향·음식·활동으로 일상에서 채울 수 있으며, 자세한 방법은 개운법 전자책과 상담에서 안내드립니다.")
     lines.append("")
     lines.append("이 리포트는 명리 해석을 바탕으로 한 참고 자료이며, 건강·투자·법률 판단의 근거로 사용할 수 없습니다.")
