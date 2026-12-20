@@ -1647,7 +1647,7 @@ def _yongsin(row):
     return elem, god
 
 
-def _caution_list(row):
+def _caution_list_base(row):
     if not isinstance(row, dict) or not row.get("day_stem"):
         return []
     counts = _elem_counts(row)
@@ -1703,6 +1703,177 @@ def _current_dayun(row):
     return None, None
 
 
+# --- 심층 풀이 엔진 v2: 지장간·12운성·신살·격국·패턴·대운 상호작용 ---
+JIJANGGAN_ALL = {
+    "子": ["壬", "癸"], "丑": ["癸", "辛", "己"], "寅": ["戊", "丙", "甲"], "卯": ["甲", "乙"],
+    "辰": ["乙", "癸", "戊"], "巳": ["戊", "庚", "丙"], "午": ["丙", "己", "丁"], "未": ["丁", "乙", "己"],
+    "申": ["戊", "壬", "庚"], "酉": ["庚", "辛"], "戌": ["辛", "丁", "戊"], "亥": ["戊", "甲", "壬"],
+}
+_STAGE_NAMES = ["장생", "목욕", "관대", "건록", "제왕", "쇠", "병", "사", "묘", "절", "태", "양"]
+_STAGE_START = {"甲": "亥", "乙": "午", "丙": "寅", "丁": "酉", "戊": "寅",
+                "己": "酉", "庚": "巳", "辛": "子", "壬": "申", "癸": "卯"}
+_CHEONEUL = {"甲": "丑未", "戊": "丑未", "庚": "丑未", "乙": "子申", "己": "子申",
+             "丙": "亥酉", "丁": "亥酉", "辛": "寅午", "壬": "卯巳", "癸": "卯巳"}
+_MUNCHANG = {"甲": "巳", "乙": "午", "丙": "申", "丁": "酉", "戊": "申",
+             "己": "酉", "庚": "亥", "辛": "子", "壬": "寅", "癸": "卯"}
+_YANGIN = {"甲": "卯", "丙": "午", "戊": "午", "庚": "酉", "壬": "子"}
+_SAMHAP_GROUP = [("寅午戌", {"도화": "卯", "역마": "申", "화개": "戌"}),
+                 ("申子辰", {"도화": "酉", "역마": "寅", "화개": "辰"}),
+                 ("巳酉丑", {"도화": "午", "역마": "亥", "화개": "丑"}),
+                 ("亥卯未", {"도화": "子", "역마": "巳", "화개": "未"})]
+
+
+def _specific_gods(row):
+    day_stem = row.get("day_stem", "")
+    gods = []
+    for label, sk, bk in _POSITIONS:
+        if label != "일주" and row.get(sk) in ELEMENT:
+            gods.append(get_sipsung_label(day_stem, row[sk]))
+        bongi = JIJANGGAN_BONGI.get(row.get(bk, ""), "")
+        if bongi:
+            gods.append(get_sipsung_label(day_stem, bongi))
+    return Counter(gods)
+
+
+def _twelve_stage(day_stem, branch):
+    if day_stem not in _STAGE_START or branch not in BRANCHES:
+        return ""
+    start = BRANCHES.index(_STAGE_START[day_stem])
+    idx = BRANCHES.index(branch)
+    yang = STEMS.index(day_stem) % 2 == 0
+    step = (idx - start) % 12 if yang else (start - idx) % 12
+    return _STAGE_NAMES[step]
+
+
+def _sinsal(row):
+    day_stem = row.get("day_stem", "")
+    branches = [(label, row.get(bk, "")) for label, _, bk in _POSITIONS]
+    branch_set = {b for _, b in branches if b}
+    found = []
+    for label, b in branches:
+        if b and b in _CHEONEUL.get(day_stem, ""):
+            found.append(f"천을귀인({label})")
+        if b and b == _MUNCHANG.get(day_stem, ""):
+            found.append(f"문창귀인({label})")
+        if b and b == _YANGIN.get(day_stem, ""):
+            found.append(f"양인({label})")
+    base_branches = {row.get("year_branch", ""), row.get("day_branch", "")}
+    for group, sal in _SAMHAP_GROUP:
+        if base_branches & set(group):
+            for name, target in sal.items():
+                if target in branch_set:
+                    found.append(name)
+    day_pillar = (row.get("day_stem", "") + row.get("day_branch", ""))
+    if day_pillar in ("庚辰", "庚戌", "壬辰", "戊戌"):
+        found.append("괴강")
+    if day_pillar in ("甲辰", "乙未", "丙戌", "丁丑", "戊辰", "壬申", "癸丑"):
+        found.append("백호")
+    return list(dict.fromkeys(found))
+
+
+def _gyeokguk(row):
+    day_stem = row.get("day_stem", "")
+    month_bongi = JIJANGGAN_BONGI.get(row.get("month_branch", ""), "")
+    god = get_sipsung_label(day_stem, month_bongi) if month_bongi else ""
+    if god == "비견":
+        name = "건록격"
+    elif god == "겁재":
+        name = "양인격"
+    elif god:
+        name = god + "격"
+    else:
+        name = "격국 미정"
+    투출 = any(get_sipsung_label(day_stem, row.get(sk, "")) == god
+               for label, sk, _ in _POSITIONS if label != "일주" and row.get(sk))
+    return name, god, 투출
+
+
+def _patterns(row):
+    gods = _god_counts(row)
+    spec = _specific_gods(row)
+    strength, _, _ = _strength(row)
+    out = []
+    if spec.get("식신", 0) >= 1 and gods.get("재성", 0) >= 1:
+        out.append(("식신생재", "내 기술과 표현이 돈으로 이어지는 구조입니다"))
+    if gods.get("재성", 0) >= 1 and gods.get("관성", 0) >= 1:
+        out.append(("재생관", "돈과 일이 서로를 키워 주는 구조입니다"))
+    if spec.get("정관", 0) >= 1 and gods.get("인성", 0) >= 1:
+        out.append(("관인상생", "직장과 문서·자격이 서로를 돕는 구조입니다"))
+    if spec.get("편관", 0) >= 1 and gods.get("인성", 0) >= 1:
+        out.append(("살인상생", "압박과 위기를 공부와 문서로 풀어내는 힘이 있습니다"))
+    if spec.get("상관", 0) >= 1 and spec.get("정관", 0) >= 1:
+        out.append(("상관견관", "윗사람·조직과 부딪히기 쉬우니 말과 태도를 조심해야 합니다"))
+    if spec.get("편인", 0) >= 1 and spec.get("식신", 0) >= 1:
+        out.append(("효신탈식", "생각이 많아 실행이 늦어지기 쉬우니 마감 기한을 정해 움직여야 합니다"))
+    if gods.get("비겁", 0) >= 3 and gods.get("재성", 0) >= 1:
+        out.append(("비겁탈재", "돈이 나눠지기 쉬워 동업·공동명의를 조심해야 합니다"))
+    if gods.get("재성", 0) >= 3 and "신약" in strength:
+        out.append(("재다신약", "돈 기회는 많은데 감당할 힘이 부족하기 쉬워 무리한 확장을 피해야 합니다"))
+    if spec.get("정관", 0) >= 1 and spec.get("편관", 0) >= 1:
+        out.append(("관살혼잡", "책임과 압박이 겹쳐 오기 쉬우니 일을 한 번에 벌이지 말아야 합니다"))
+    if gods.get("인성", 0) >= 3 and gods.get("식상", 0) <= 1:
+        out.append(("인성 과다", "생각과 준비만 길어지기 쉬우니 실행으로 옮기는 습관이 필요합니다"))
+    if gods.get("식상", 0) >= 3 and gods.get("재성", 0) == 0:
+        out.append(("식상 과다·재성 부재", "재능은 많은데 돈으로 바꾸는 통로를 따로 만들어야 합니다"))
+    return out
+
+
+def _yongsin_layers(row):
+    day_elem = ELEMENT.get(row.get("day_stem", ""), "")
+    strength, _, _ = _strength(row)
+    johu, _ = _johu(row)
+    gods = _god_counts(row)
+    if "신강" in strength:
+        cands = [(_SAENG.get(day_elem), "식상"), (_GEUK.get(day_elem), "재성"),
+                 ([e for e in _GEUK if _GEUK[e] == day_elem][0], "관성")]
+        억부 = min(cands, key=lambda c: gods.get(c[1], 0))[0]
+    elif "신약" in strength:
+        억부 = [e for e in _SAENG if _SAENG[e] == day_elem][0]
+    else:
+        counts = _elem_counts(row)
+        억부 = min(["목", "화", "토", "금", "수"], key=lambda e: counts.get(e, 0))
+    조후 = {"조열": "수", "한랭": "화", "습랭": "화", "건조": "수"}.get(johu, "")
+    final = 조후 or 억부
+    희신 = [e for e in _SAENG if _SAENG[e] == final][0]
+    기신 = [e for e in _GEUK if _GEUK[e] == final][0]
+    return {"억부": 억부, "조후": 조후, "최종": final, "희신": 희신, "기신": 기신}
+
+
+def _dayun_interaction(row, dayun_ganzhi):
+    if not dayun_ganzhi or len(dayun_ganzhi) < 2:
+        return ""
+    day_stem = row.get("day_stem", "")
+    notes = []
+    stem_hap = {frozenset("甲己"), frozenset("乙庚"), frozenset("丙辛"), frozenset("丁壬"), frozenset("戊癸")}
+    if frozenset([dayun_ganzhi[0], day_stem]) in stem_hap:
+        notes.append("대운 천간이 일간과 합해 인연·돈이 묶이는 시기")
+    chung_pairs = {frozenset("子午"), frozenset("丑未"), frozenset("寅申"),
+                   frozenset("卯酉"), frozenset("辰戌"), frozenset("巳亥")}
+    for label, _, bk in _POSITIONS:
+        if frozenset([dayun_ganzhi[1], row.get(bk, "")]) in chung_pairs:
+            notes.append(f"대운 지지가 {label}와 충해 변화·이동이 오는 시기")
+            break
+    elem, _ = _yongsin(row)
+    if ELEMENT.get(dayun_ganzhi[0]) == elem or ELEMENT.get(dayun_ganzhi[1]) == elem:
+        notes.append(f"용신 {elem} 기운이 들어와 일이 풀리는 대운")
+    return ", ".join(notes)
+
+
+def _caution_list(row):
+    out = _caution_list_base(row)
+    if not isinstance(row, dict) or not row.get("day_stem"):
+        return out
+    for name, desc in _patterns(row):
+        if name in ("상관견관", "효신탈식", "비겁탈재", "재다신약", "관살혼잡"):
+            out.append(f"{name}: {desc}.")
+    sal = _sinsal(row)
+    if "양인" in " ".join(sal):
+        out.append("양인: 기운이 세게 몰릴 때 다툼과 무리한 승부를 조심하세요.")
+    if "괴강" in sal or "백호" in sal:
+        out.append("괴강·백호: 큰 변화 앞에서 서두르지 말고 안전과 문서를 먼저 챙기세요.")
+    return list(dict.fromkeys(out))[:5]
+
+
 def build_myeongshik_facts(row):
     if not isinstance(row, dict) or not row.get("day_stem"):
         return ""
@@ -1711,31 +1882,57 @@ def build_myeongshik_facts(row):
     for label, sk, bk in _POSITIONS:
         stem, branch = row.get(sk, ""), row.get(bk, "")
         sip_s = "일간(나)" if label == "일주" else get_sipsung_label(day_stem, stem)
-        bongi = JIJANGGAN_BONGI.get(branch, "")
+        jiji = "·".join(f"{c}({get_sipsung_label(day_stem, c)})" for c in JIJANGGAN_ALL.get(branch, []))
         lines.append(f"{label} {stem}{branch}({STEM_HANGUL.get(stem,'')}{BRANCH_HANGUL.get(branch,'')}) "
-                     f"천간 {sip_s}, 지지 {get_sipsung_label(day_stem, branch)}(지장간 본기 {bongi})")
+                     f"천간 {sip_s}, 지지 {get_sipsung_label(day_stem, branch)}, "
+                     f"지장간 {jiji}, 12운성 {_twelve_stage(day_stem, branch)}")
     counts = _elem_counts(row)
     lines.append("오행 개수: " + " ".join(f"{e}{counts.get(e,0)}" for e in ["목", "화", "토", "금", "수"]))
     gods = _god_counts(row)
-    lines.append("십성 분포: " + " ".join(f"{g}{gods.get(g,0)}" for g in ["비겁", "식상", "재성", "관성", "인성"]))
+    spec = _specific_gods(row)
+    lines.append("십성 분포: " + " ".join(f"{g}{gods.get(g,0)}" for g in ["비겁", "식상", "재성", "관성", "인성"])
+                 + " / 세부 " + " ".join(f"{g}{spec.get(g,0)}" for g in
+                     ["비견", "겁재", "식신", "상관", "편재", "정재", "편관", "정관", "편인", "정인"] if spec.get(g, 0)))
     strength, deukryeong, _ = _strength(row)
     lines.append(f"일간 강약: {strength}, 월령 {'득령' if deukryeong else '실령'}")
+    gyeok, gyeok_god, 투출 = _gyeokguk(row)
+    lines.append(f"격국: {gyeok} (월지 본기 {gyeok_god}{'이 천간에 투출' if 투출 else '이 천간에 투출되지 않음'})")
     johu, johu_desc = _johu(row)
     lines.append(f"조후: {johu} - {johu_desc}")
     rels = _relations(row)
     if rels:
         lines.append("합충형: " + ", ".join(f"{n}({p1}·{p2})" if p1 else n for n, p1, p2, _ in rels))
-    elem, god = _yongsin(row)
-    lines.append(f"용신 후보: {elem}({god}) 기운이 들어오는 대운·세운에 풀리는 구조")
+    patterns = _patterns(row)
+    if patterns:
+        lines.append("구조 패턴: " + " / ".join(f"{n} - {d}" for n, d in patterns))
+    sal = _sinsal(row)
+    if sal:
+        lines.append("신살: " + ", ".join(sal))
+    layers = _yongsin_layers(row)
+    lines.append(f"용신: 억부 {layers['억부']}, 조후 {layers['조후'] or '해당 없음'}, "
+                 f"최종 {layers['최종']}, 희신 {layers['희신']}, 기신 {layers['기신']}")
     cur, forward = _current_dayun(row)
     if cur:
         lines.append(f"현재 대운: {cur['ganzhi']}({cur['hangul']}) {cur['start_age']}~{cur['end_age']}세, "
-                     f"천간 {get_sipsung_label(day_stem, cur['ganzhi'][0])}·지지 {get_sipsung_label(day_stem, cur['ganzhi'][1])} 운")
+                     f"천간 {get_sipsung_label(day_stem, cur['ganzhi'][0])}·지지 {get_sipsung_label(day_stem, cur['ganzhi'][1])} 운"
+                     + (f", {_dayun_interaction(row, cur['ganzhi'])}" if _dayun_interaction(row, cur['ganzhi']) else ""))
+    try:
+        dayun_all, _f = compute_dayun(row, int(row.get("birth_year") or 0), row.get("gender", "남"),
+                                      birth_hour=int(row.get("birth_hour", 12) or 12),
+                                      birth_minute=int(row.get("birth_minute", 0) or 0)) if row.get("birth_year") else ([], True)
+        if cur and dayun_all:
+            idx = [d["ganzhi"] for d in dayun_all].index(cur["ganzhi"]) if cur["ganzhi"] in [d["ganzhi"] for d in dayun_all] else -1
+            if 0 <= idx < len(dayun_all) - 1:
+                nxt = dayun_all[idx + 1]
+                lines.append(f"다음 대운: {nxt['ganzhi']}({nxt['hangul']}) {nxt['start_age']}~{nxt['end_age']}세")
+    except Exception:
+        pass
     try:
         for s in get_seun_list():
             if s["year"] in (_now_kst().year, _now_kst().year + 1) and s["ganzhi"]:
+                yong_mark = " (용신 기운)" if layers["최종"] in (ELEMENT.get(s["ganzhi"][0]), ELEMENT.get(s["ganzhi"][1])) else ""
                 lines.append(f"{s['year']}년 세운 {s['ganzhi']}({s['hangul']}): "
-                             f"천간 {get_sipsung_label(day_stem, s['ganzhi'][0])}·지지 {get_sipsung_label(day_stem, s['ganzhi'][1])}")
+                             f"천간 {get_sipsung_label(day_stem, s['ganzhi'][0])}·지지 {get_sipsung_label(day_stem, s['ganzhi'][1])}{yong_mark}")
     except Exception:
         pass
     cautions = _caution_list(row)
@@ -1755,10 +1952,13 @@ def analyze_saju(row):
     strength, deukryeong, _ = _strength(row)
     johu, johu_desc = _johu(row)
     rels = _relations(row)
-    elem, god = _yongsin(row)
+    layers = _yongsin_layers(row)
+    gyeok, gyeok_god, 투출 = _gyeokguk(row)
+    patterns = _patterns(row)
+    sal = _sinsal(row)
     count_str = "·".join(f"{e}{counts.get(e,0)}" for e in ["목", "화", "토", "금", "수"])
     text = (f"{day_stem}({day_elem}) 일간이 {month_branch}({BRANCH_HANGUL.get(month_branch,'')})월에 태어나 "
-            f"{'월령을 얻은' if deukryeong else '월령을 얻지 못한'} {strength} 명식입니다. "
+            f"{'월령을 얻은' if deukryeong else '월령을 얻지 못한'} {strength} 명식이며, 격국은 {gyeok}입니다. "
             f"원국 오행은 {count_str}로, {johu_desc} ")
     strong_gods = [g for g in ["비겁", "식상", "재성", "관성", "인성"] if gods.get(g, 0) >= 3]
     absent_gods = [g for g in ["비겁", "식상", "재성", "관성", "인성"] if gods.get(g, 0) == 0]
@@ -1766,12 +1966,41 @@ def analyze_saju(row):
         text += f"십성 분포는 {'·'.join(strong_gods)}이 강하게 드러나 그 기질이 삶에서 반복됩니다. "
     if absent_gods:
         text += f"반대로 {'·'.join(absent_gods)}은 원국에 없어, 대운·세운에서 들어올 때 비로소 그 영역이 움직입니다. "
+    if patterns:
+        text += "구조로는 " + ", ".join(f"{n}({d})" for n, d in patterns[:2]) + ". "
     if rels:
         rel_str = ", ".join(dict.fromkeys(n for n, _, _, _ in rels))
         text += f"합충으로는 {rel_str}이 있어, 묶이는 인연과 바뀌는 자리가 함께 있습니다. "
-    text += (f"그래서 {elem}({god}) 기운이 들어오는 시기에 일이 풀리고, "
-             f"그 기운을 일상에서 채우는 것이 개운의 핵심입니다.")
+    good_sal = [s for s in sal if "귀인" in s]
+    if good_sal:
+        text += f"{', '.join(good_sal)}이 있어 어려울 때 돕는 사람이 붙는 명식입니다. "
+    text += (f"용신은 {layers['최종']} 기운이며 희신은 {layers['희신']}, 기신은 {layers['기신']}입니다. "
+             f"{layers['최종']} 기운이 들어오는 대운·세운에 일이 풀리고, 그 기운을 일상에서 채우는 것이 개운의 핵심입니다.")
     return text
+
+
+def _topic_fact(question, row):
+    base = _topic_fact_base(question, row)
+    if not isinstance(row, dict) or not row.get("day_stem"):
+        return base
+    q = (question or "").lower()
+    patterns = dict(_patterns(row))
+    extra = ""
+    if any(k in q for k in ["재물", "돈", "투자", "자산", "재테크", "금전", "사업", "창업", "동업"]):
+        for name in ("비겁탈재", "재다신약", "재생관"):
+            if name in patterns:
+                extra += f"{name} 구조라 {patterns[name]}. "
+    elif any(k in q for k in ["직업", "이직", "승진", "일", "취업", "회사"]):
+        for name in ("상관견관", "관살혼잡", "관인상생", "살인상생"):
+            if name in patterns:
+                extra += f"{name} 구조라 {patterns[name]}. "
+    elif any(k in q for k in ["결혼", "연애", "배우자", "인연", "궁합", "애정", "재회"]):
+        sal = _sinsal(row)
+        if "도화" in sal:
+            extra += "도화가 있어 이성 인연과 매력이 드러나는 명식입니다. "
+        if any("천을귀인" in s for s in sal):
+            extra += "천을귀인이 있어 인연에서도 돕는 사람이 붙습니다. "
+    return base + extra
 
 
 # ==========================================
@@ -1992,7 +2221,7 @@ def find_snippet(raw_context, keywords, max_len=95):
     return None
 
 
-def _topic_fact(question, row):
+def _topic_fact_base(question, row):
     if not isinstance(row, dict) or not row.get("day_stem"):
         return ""
     q = (question or "").lower()
@@ -2207,11 +2436,14 @@ def generate_offline_ganmyeongji(row, raw_context):
     if not isinstance(row, dict):
         row = {}
     day_stem = row.get("day_stem", "甲")
-    day_elem = ELEMENT.get(day_stem, "")
     gods = _god_counts(row)
     rels = _relations(row)
     cautions = _caution_list(row)
-    elem, god = _yongsin(row)
+    layers = _yongsin_layers(row)
+    elem = layers["최종"]
+    gyeok, gyeok_god, 투출 = _gyeokguk(row)
+    patterns = _patterns(row)
+    sal = _sinsal(row)
     cur, _ = _current_dayun(row)
 
     myeongguk = analyze_saju(row)
@@ -2225,8 +2457,20 @@ def generate_offline_ganmyeongji(row, raw_context):
     }
     strong = [g for g in ["비겁", "식상", "재성", "관성", "인성"] if gods.get(g, 0) >= 2]
     seongjeong = " ".join(trait_map[g] for g in strong[:2]) or trait_map.get("인성", "")
+    stage = _twelve_stage(day_stem, row.get("day_branch", ""))
+    if stage:
+        seongjeong += f" 일지 12운성은 {stage}로, 배우자궁과 내 몸의 기운이 그 단계에 머뭅니다."
     if rels:
-        seongjeong += f" 원국에 {', '.join(n for n, _, _, _ in rels[:2])}이 있어, 묶이는 인연과 바뀌는 자리를 함께 겪는 삶입니다."
+        seongjeong += f" 원국에 {', '.join(dict.fromkeys(n for n, _, _, _ in rels))}이 있어, 묶이는 인연과 바뀌는 자리를 함께 겪는 삶입니다."
+    if sal:
+        seongjeong += f" 신살로는 {', '.join(sal)}이 드러납니다."
+
+    gyeok_text = (f"격국은 {gyeok}이며 월지 본기 {gyeok_god}이 "
+                  f"{'천간에 투출해 격이 분명합니다' if 투출 else '천간에 투출되지 않아 대운에서 투출될 때 격이 살아납니다'}. "
+                  f"용신은 {elem} 기운, 희신은 {layers['희신']}, 기신은 {layers['기신']}입니다. "
+                  f"{elem}·{layers['희신']} 기운이 들어오는 대운과 해에 일이 풀리고, {layers['기신']} 기운이 강한 해에는 무리하지 않는 것이 좋습니다.")
+    if patterns:
+        gyeok_text += " 구조 패턴으로는 " + " / ".join(f"{n} - {d}" for n, d in patterns) + " "
 
     job_wealth = _topic_fact("재물과 직업", row) or "재물과 직업은 대운에서 재성·관성이 들어올 때 크게 움직이는 구조입니다. "
     job_wealth += "급격한 확장보다 내실 있는 성장이 이 명식의 재물 구조에 맞습니다. 돈은 서두르지 않을 때 오히려 더 크게 모입니다."
@@ -2235,25 +2479,31 @@ def generate_offline_ganmyeongji(row, raw_context):
     lucky = {"목": "동쪽 방향, 청록색, 숲과 공원 산책", "화": "남쪽 방향, 붉은 계열 색, 햇빛과 사람 만나는 자리",
              "토": "중앙·남서쪽, 베이지·황토색, 규칙적인 생활 루틴", "금": "서쪽 방향, 흰색·실버, 정리와 결단",
              "수": "북쪽 방향, 검정·네이비, 물 가까이 쉬는 시간과 충분한 수분"}.get(elem, "")
-    caution_text += f" 개운의 핵심은 {elem}({god}) 기운을 채우는 것으로, {lucky}이 도움이 됩니다."
+    caution_text += f" 개운의 핵심은 {elem} 기운을 채우는 것으로, {lucky}이 도움이 됩니다."
 
     if cur:
         daeun = (f"지금은 {cur['ganzhi']}({cur['hangul']}) 대운({cur['start_age']}~{cur['end_age']}세)으로, "
                  f"천간 {get_sipsung_label(day_stem, cur['ganzhi'][0])}·지지 {get_sipsung_label(day_stem, cur['ganzhi'][1])}의 흐름입니다. ")
+        inter = _dayun_interaction(row, cur["ganzhi"])
+        if inter:
+            daeun += inter + "입니다. "
     else:
         daeun = "대운의 방향이 바뀌는 시기에는 무리한 확장보다 다음 10년의 축을 정하는 데 집중하시면 좋습니다. "
     try:
         seun = [s for s in get_seun_list() if s["year"] in (_now_kst().year, _now_kst().year + 1)]
         for s in seun:
             if s["ganzhi"]:
+                yong_mark = " 용신 기운이 들어오는 해라 큰 결정을 배치하기 좋습니다." if elem in (
+                    ELEMENT.get(s["ganzhi"][0]), ELEMENT.get(s["ganzhi"][1])) else ""
                 daeun += (f"{s['year']}년 {s['ganzhi']}({s['hangul']}) 세운은 "
-                          f"{get_sipsung_label(day_stem, s['ganzhi'][0])}·{get_sipsung_label(day_stem, s['ganzhi'][1])}의 해입니다. ")
+                          f"{get_sipsung_label(day_stem, s['ganzhi'][0])}·{get_sipsung_label(day_stem, s['ganzhi'][1])}의 해입니다.{yong_mark} ")
     except Exception:
         pass
     daeun += "흔들리지 말고 나아가세요. 지금의 노력이 곧 단단한 결실로 이어집니다."
 
     return (
         f"<div class='ganmyeongji-section-title'>명국(命局)의 대요</div><div class='ganmyeongji-text'>{myeongguk}</div>"
+        f"<div class='ganmyeongji-section-title'>격국과 용신(用神)</div><div class='ganmyeongji-text'>{gyeok_text}</div>"
         f"<div class='ganmyeongji-section-title'>타고난 성정(性情)</div><div class='ganmyeongji-text'>{seongjeong}</div>"
         f"<div class='ganmyeongji-section-title'>직업과 재물(財物)</div><div class='ganmyeongji-text'>{job_wealth}</div>"
         f"<div class='ganmyeongji-section-title'>조심할 것과 개운(開運)</div><div class='ganmyeongji-text'>{caution_text}</div>"
