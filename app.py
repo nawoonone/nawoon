@@ -1315,7 +1315,14 @@ def calculate_chart(birth_date, birth_time):
     yr_gz = (bazi.getYear() or "甲子").strip()
     mo_gz = (bazi.getMonth() or "甲子").strip()
     dy_gz = (bazi.getDay() or "甲子").strip()
-    tm_gz = (bazi.getTime() or "甲子").strip()
+    # 한국 출생 태양시 보정: 한국 표준시(동경 135도)는 실제 태양시보다
+    # 약 30분 빠르므로, 만세력 기준(-30분)과 같게 시주는 30분을 빼고 산출한다.
+    # 예) 21:04 출생 -> 20:34 술시 (보정 없으면 해시로 잘못 나옴)
+    corrected = datetime(birth_date.year, birth_date.month, birth_date.day, hr, mn) - timedelta(minutes=30)
+    hour_branch_idx = ((corrected.hour + 1) // 2) % 12
+    day_stem_idx = STEMS.index(dy_gz[0]) if dy_gz and dy_gz[0] in STEMS else 0
+    hour_stem_idx = ((day_stem_idx % 5) * 2 + hour_branch_idx) % 10
+    tm_gz = STEMS[hour_stem_idx] + BRANCHES[hour_branch_idx]
 
     row = {
         "year_stem": yr_gz[0],
@@ -2663,6 +2670,7 @@ def page_birth():
         h1, h2 = st.columns(2)
         hour = h1.number_input("출생 시 (0~23시)", 0, 23, default_hour)
         minute = h2.number_input("출생 분 (0~59분)", 0, 59, default_minute)
+        st.caption("한국 출생 기준, 시주는 태양시 보정(-30분)을 적용해 만세력과 같게 계산합니다.")
         submitted = st.form_submit_button("사주 저장하고 오늘 운세 보기", type="primary", use_container_width=True)
 
     if submitted:
