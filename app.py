@@ -2198,6 +2198,19 @@ def format_answer_html(text):
         return ""
     clean = re.sub(r"\*\*(.+?)\*\*", r"\1", str(text))
     # 이미 줄바꿈으로 나뉜 문단은 그대로 살린다
+    if "\n" in clean:
+        line_blocks = [ln.strip() for ln in clean.splitlines() if ln.strip()]
+        out_lines = []
+        for ln in line_blocks:
+            esc = _html.escape(ln)
+            esc = esc.replace(
+                "https://nawoon.onrender.com/?tab=reserve",
+                "<a href='?tab=reserve' target='_self' style='color:#f7dc9c;font-weight:800;'>상담 예약하기 →</a>",
+            )
+            out_lines.append(
+                f"<p style='margin:0 0 12px;line-height:1.95;word-break:keep-all;'>{esc}</p>"
+            )
+        return "".join(out_lines)
     blocks = [re.sub(r"\s+", " ", b).strip() for b in re.split(r"\n\s*\n", clean) if b.strip()]
     paras = []
     for block in blocks:
@@ -2703,6 +2716,206 @@ def _extra_topic_fact(key, row):
     return ""
 
 
+# --- 풀이 엔진 v5: 현실 조언 항목별 구체 답 + 근거 표시 ---
+_ELEM_DIR = {"목": "동쪽·동남쪽", "화": "남쪽", "토": "중앙·남서쪽", "금": "서쪽·북서쪽", "수": "북쪽"}
+_ELEM_BUILDING = {
+    "목": "목조·친환경 자재 건물", "화": "유리·조명이 밝은 건물", "토": "벽돌·콘크리트 건물",
+    "금": "철골·스틸 구조 건물", "수": "물가·유연한 구조의 건물",
+}
+_ELEM_FLOOR_NUM = {"목": "3·8", "화": "2·7", "토": "5·10", "금": "4·9", "수": "1·6"}
+_ELEM_LOOK = {
+    "목": ("키가 크고 단정한 인상", "곧고 성장 지향적", "교육·출판·패션·가구"),
+    "화": ("밝고 화려한 인상", "표현이 빠르고 열정적", "미디어·IT·뷰티·홍보"),
+    "토": ("듬직하고 안정적인 인상", "신중하고 현실적", "부동산·건설·요식·중개"),
+    "금": ("깔끔하고 세련된 인상", "원칙적이고 결단이 빠름", "금융·기계·의료·브랜드"),
+    "수": ("부드럽고 유연한 인상", "지혜롭고 적응력이 좋음", "유통·무역·상담·데이터"),
+}
+
+
+def _month_ganzhi(year, month):
+    branch = BRANCHES[month % 12]
+    year_stem_idx = STEMS.index(_year_ganzhi(year)[0])
+    start = (year_stem_idx % 5) * 2 + 2
+    stem = STEMS[(start + (month - 2)) % 10]
+    return stem + branch
+
+
+def _month_timing(row, group=None, elem=None, span=14):
+    day_stem = row.get("day_stem", "")
+    now = _now_kst()
+    out = []
+    y, m = now.year, now.month
+    for _ in range(span):
+        gz = _month_ganzhi(y, m)
+        gods = [get_sipsung_label(day_stem, gz[0]), get_sipsung_label(day_stem, gz[1])]
+        groups = [_GOD_GROUP.get(g, g) for g in gods]
+        elems = [ELEMENT.get(gz[0]), ELEMENT.get(gz[1])]
+        if (group and group in groups) or (elem and elem in elems):
+            out.append(f"{y}년 {m}월({gz} {STEM_HANGUL.get(gz[0],'')}{BRANCH_HANGUL.get(gz[1],'')}월)")
+        m += 1
+        if m > 12:
+            m = 1
+            y += 1
+    return out[:3]
+
+
+def _day_timing(row, group=None, elem=None, span=75):
+    from datetime import date, timedelta as _td
+    day_stem = row.get("day_stem", "")
+    base = date(2000, 1, 1)
+    base_idx = 54
+    today = _now_kst().date()
+    out = []
+    for i in range(span):
+        d = today + _td(days=i)
+        idx = (base_idx + (d - base).days) % 60
+        gz = STEMS[idx % 10] + BRANCHES[idx % 12]
+        gods = [get_sipsung_label(day_stem, gz[0]), get_sipsung_label(day_stem, gz[1])]
+        groups = [_GOD_GROUP.get(g, g) for g in gods]
+        elems = [ELEMENT.get(gz[0]), ELEMENT.get(gz[1])]
+        if (group and group in groups) or (elem and elem in elems):
+            out.append(f"{d.month}월 {d.day}일({gz} {STEM_HANGUL.get(gz[0],'')}{BRANCH_HANGUL.get(gz[1],'')}일)")
+            if len(out) >= 3:
+                break
+    return out
+
+
+def _when_lines(row, group, label):
+    years = _timing_years(row, group=group)
+    ytxt = ", ".join(f"{y}년 {gz}" for y, gz, _ in years[:3]) or "가까운 해에는 약함"
+    months = _month_timing(row, group=group)
+    days = _day_timing(row, group=group)
+    return (f"시기: {label} 해는 {ytxt}. 달로는 {', '.join(months) if months else '용신 달을 보세요'}. "
+            f"날짜로는 {', '.join(days) if days else '용신 일진을 보세요'}가 좋습니다. "
+            f"(근거: {label} 기운이 들어오는 세운·월운·일진)\n")
+
+
+def _concrete_answer(question, row):
+    q = (question or "").lower()
+    day_stem = row.get("day_stem", "")
+    gods = _god_counts(row)
+    spec = _specific_gods(row)
+    layers = _yongsin_layers(row)
+    yong, gisin = layers["최종"], layers["기신"]
+    rels = _relations(row)
+    patterns = dict(_patterns(row))
+    strength, _, _ = _strength(row)
+    day_branch_elem = ELEMENT.get(row.get("day_branch", ""), "")
+    lines = []
+
+    if any(k in q for k in ["부동산", "집", "땅", "매매", "아파트", "전세", "월세", "이사", "투자"]) and not any(k in q for k in ["결혼", "연애", "배우자", "인연"]):
+        lines.append(_when_lines(row, "재성", "재성(돈·자산)"))
+        lines.append(f"방향: {_ELEM_DIR[yong]}이 좋습니다. (근거: 용신 {yong} 기운의 방위)\n")
+        lines.append(f"건물: {_ELEM_BUILDING[yong]}이 명식과 맞습니다. (근거: 용신 {yong}의 물상)\n")
+        high = yong in ("금", "화")
+        lines.append(f"층수: {'고층' if high else '저층·단층'}이 맞고, 수리학으로는 끝자리 {_ELEM_FLOOR_NUM[yong]}층"
+                     f"(예: {_ELEM_FLOOR_NUM[yong].split('·')[0]}층, {_ELEM_FLOOR_NUM[yong].split('·')[1]}층)이 좋습니다. "
+                     f"(근거: {yong}의 수리 {_ELEM_FLOOR_NUM[yong]})\n")
+        if spec.get("편재", 0) >= 1:
+            lines.append("매수 방식: 경매·공매·급매 같은 기회 물건에서 이득이 나는 구조입니다. 다만 권리 분석은 전문가와 함께 하세요. (근거: 편재가 드러남)\n")
+        else:
+            lines.append("매수 방식: 경매보다 일반매수가 안전합니다. 문서와 등기를 꼼꼼히 확인하세요. (근거: 정재·인성 중심 구조)\n")
+        if day_branch_elem == yong:
+            lines.append("명의: 배우자 명의나 공동명의가 유리합니다. (근거: 일지 오행이 용신과 같음)\n")
+        elif day_branch_elem == gisin or gods.get("비겁", 0) >= 3:
+            lines.append("명의: 본인 단독 명의가 안전합니다. 공동명의는 돈이 나눠지기 쉽습니다. (근거: 일지 오행이 기신이거나 비겁이 강함)\n")
+        else:
+            lines.append("명의: 본인 명의가 기본이고, 배우자와 상의해 공동으로 해도 무방합니다. (근거: 일지 오행이 중립)\n")
+        sell = _timing_years(row, group="식상")
+        lines.append(f"매도 시기: {', '.join(f'{y}년 {gz}' for y, gz, _ in sell[:2]) if sell else '식상 해'}에 파는 흐름이 좋습니다. (근거: 식상이 재성을 생하는 해)\n")
+        if gods.get("인성", 0) >= 1 and gods.get("관성", 0) >= 1:
+            lines.append("대출: 문서·신용이 받쳐 주는 구조라 대출 심사에 유리한 편입니다. 그래도 상환 계획 안에서만 빌리세요. (근거: 인성·관성이 함께 있음)\n")
+        elif "재다신약" in patterns or gods.get("비겁", 0) >= 3:
+            lines.append("대출: 무리한 대출은 피하세요. 돈이 나눠지거나 감당이 버거워지기 쉽습니다. (근거: 재다신약·비겁 과다 구조)\n")
+        else:
+            lines.append("대출: 소득 범위 안의 대출은 가능합니다. 금리와 상환액을 먼저 계산하세요. (근거: 재성 흐름 기준)\n")
+        return "".join(lines)
+
+    if any(k in q for k in ["이직", "승진", "합격", "취업", "직업", "사업", "창업", "직장"]) and not any(k in q for k in ["성격", "기질", "대인관계"]):
+        group = "인성" if "합격" in q else "관성"
+        lines.append(_when_lines(row, group, f"{group}"))
+        if "상관견관" in patterns or gods.get("식상", 0) >= 3:
+            lines.append("움직임의 성격: 자발적 이동이 맞습니다. 내 재능을 알아주는 자리로 스스로 옮기세요. (근거: 식상 강함·상관견관 구조)\n")
+        elif any(r[3] == "충" for r in rels):
+            lines.append("움직임의 성격: 조직 개편·발령 같은 타율적 변화가 오기 쉬우니, 미리 준비해 두면 위기가 기회가 됩니다. (근거: 원국 충)\n")
+        else:
+            lines.append("움직임의 성격: 제안이 와서 옮기는 흐름이 자연스럽습니다. (근거: 관성·인성 구조)\n")
+        biz = gods.get("식상", 0) + spec.get("편재", 0) + (1 if "식신생재" in patterns else 0)
+        job = gods.get("관성", 0) + gods.get("인성", 0)
+        lines.append(f"사업 vs 직장: {'사업·자영업' if biz > job else '직장·조직'} 쪽이 명식과 맞습니다. "
+                     f"(근거: 식상·편재 {biz} 대 관성·인성 {job})\n")
+        lines.append(f"맞는 분야: {_JOB_BY_ELEM[yong]}입니다. (근거: 용신 {yong} 기운)\n")
+        return "".join(lines)
+
+    if any(k in q for k in ["연애", "결혼", "배우자", "인연", "궁합", "재회", "애정"]):
+        spouse_group = "관성" if row.get("gender") == "여" else "재성"
+        lines.append(_when_lines(row, spouse_group, "배우자성"))
+        spouse_god = "정관" if row.get("gender") == "여" else "정재"
+        if spec.get("편관" if row.get("gender") == "여" else "편재", 0) > spec.get(spouse_god, 0):
+            spouse_god = "편관" if row.get("gender") == "여" else "편재"
+        look, nature, jobf = _ELEM_LOOK[day_branch_elem or yong]
+        lines.append(f"대상의 이미지: {look}, 성격은 {nature} 사람입니다. (근거: 배우자궁 일지 {row.get('day_branch','')}의 물상)\n")
+        lines.append(f"직업·경제력: {jobf} 분야가 어울리고, 경제력은 "
+                     f"{'안정적으로 모으는 편' if spouse_god in ('정재', '정관') else '크게 벌고 크게 쓰는 편'}입니다. (근거: 배우자성 {spouse_god})\n")
+        chung_spouse = any(r[3] == "충" and "일주" in (r[1], r[2]) for r in rels)
+        hap_spouse = any(r[3] in ("육합", "삼합", "반합") and "일주" in (r[1], r[2]) for r in rels)
+        if chung_spouse:
+            lines.append("결혼까지: 인연은 오지만 자리가 바뀌는 충이 있어, 결혼 전 생활 방식을 충분히 맞춰야 오래갑니다. 헤어진다면 이사·일 변화 같은 환경 변화가 계기가 되기 쉽습니다. (근거: 배우자궁 충)\n")
+        elif hap_spouse:
+            lines.append("결혼까지: 배우자궁에 합이 있어 한 번 맺으면 오래 묶이는 인연입니다. (근거: 배우자궁 합)\n")
+        else:
+            lines.append("결혼까지: 큰 충합이 없어 만남의 질이 결과를 정합니다. (근거: 배우자궁 평이)\n")
+        lines.append(f"관계 유지법: 용신 {yong} 기운의 색과 방향({_ELEM_DIR[yong]})에서 데이트하고, "
+                     f"{'말을 아끼고 한 박자 쉬는 것' if gods.get('식상',0)>=3 else '표현을 자주 하는 것'}이 핵심입니다. (근거: 용신·식상 분포)\n")
+        if "결혼" in q:
+            if gods.get("인성", 0) >= 1 and gods.get("재성", 0) >= 1:
+                lines.append("집: 자가로 시작해도 문서 운이 받쳐 줍니다. (근거: 인성·재성 함께 있음)\n")
+            else:
+                lines.append("집: 전세로 시작해 목돈을 모은 뒤 자가로 옮기는 순서가 안전합니다. (근거: 인성·재성 중 하나가 약함)\n")
+        return "".join(lines)
+
+    if any(k in q for k in ["출산", "자녀", "아들", "딸", "아이"]):
+        child_group = "식상" if row.get("gender") == "여" else "관성"
+        lines.append(_when_lines(row, child_group, "자녀성"))
+        cnt = gods.get(child_group, 0)
+        lines.append(f"자녀 수: 명식상 {max(1, min(cnt, 3))}명 안팎의 인연이 드러납니다. 단정은 아니고 경향입니다. (근거: 자녀성 {child_group} {cnt}개와 시주)\n")
+        yang = spec.get("식신" if row.get("gender") == "여" else "편관", 0)
+        yin = spec.get("상관" if row.get("gender") == "여" else "정관", 0)
+        lines.append(f"성별 경향: {'아들' if yang > yin else '딸' if yin > yang else '아들·딸 고른'} 기운이 조금 더 드러납니다. 경향일 뿐입니다. (근거: 자녀성 음양 분포)\n")
+        lines.append(f"자녀 직업군: {_JOB_BY_ELEM[yong]} 쪽 재능이 보입니다. (근거: 용신 {yong} 기운)\n")
+        lines.append("출산과 건강은 병원 진료를 먼저 따르시고, 명식은 시기 참고로만 보세요.\n")
+        return "".join(lines)
+
+    if any(k in q for k in ["성격", "기질", "운이 트", "돈을 모", "돈 모", "불리", "대인관계", "사람 관계", "어떻게 살"]):
+        gyeok, _, _ = _gyeokguk(row)
+        strong = max(["비겁", "식상", "재성", "관성", "인성"], key=lambda g: gods.get(g, 0))
+        lines.append(f"성격·기질: {gyeok}에 {strong}이 강해 {GOD_MULSANG.get({'비겁':'비견','식상':'식신','재성':'정재','관성':'정관','인성':'정인'}[strong],'')}의 기질이 삶에서 반복됩니다. (근거: 격국과 십성 분포)\n")
+        lines.append(_when_lines(row, None, "용신") if False else
+                     f"운이 트이는 시기: 용신 {yong} 기운이 들어오는 해 {', '.join(f'{y}년 {gz}' for y, gz, _ in _timing_years(row, elem=yong)[:3])}입니다. (근거: 용신 세운)\n")
+        lines.append(f"진행 방향: {_ELEM_DIR[yong]} 방향, {_JOB_BY_ELEM[yong]} 쪽으로 가세요. (근거: 용신 {yong})\n")
+        if "식신생재" in patterns:
+            lines.append("돈 모으는 법: 내 기술·표현·서비스를 팔아 버는 식신생재형입니다. 실력을 상품으로 만드세요. (근거: 식신생재 구조)\n")
+        elif spec.get("편재", 0) >= 1:
+            lines.append("돈 모으는 법: 크게 오가는 편재형이라 기회 포착은 좋으나, 번 돈을 지키는 자동 저축 장치가 필요합니다. (근거: 편재)\n")
+        else:
+            lines.append("돈 모으는 법: 차곡차곡 모으는 정재형입니다. 고정 수입과 저축 비율을 지키는 것이 부의 길입니다. (근거: 정재 중심)\n")
+        biz = gods.get("식상", 0) + spec.get("편재", 0)
+        job = gods.get("관성", 0) + gods.get("인성", 0)
+        lines.append(f"사업 vs 직장: {'사업·자영업' if biz > job else '직장·조직'} 쪽이 맞습니다. (근거: 식상·편재 {biz} 대 관성·인성 {job})\n")
+        lines.append(f"맞는 사람: 용신 {yong} 기운을 가진 사람, 곧 {_ELEM_LOOK[yong][1]} 사람이 곁에 있으면 운이 돕습니다. (근거: 용신 물상)\n")
+        lines.append(f"사는 법: 기신 {gisin} 기운이 강한 해에는 무리하지 말고, 용신 해에 크게 움직이세요. (근거: 용신·기신)\n")
+        return "".join(lines)
+
+    if any(k in q for k in ["재물", "돈", "금전", "자산"]):
+        lines.append(_when_lines(row, "재성", "재성(돈)"))
+        if "식신생재" in patterns:
+            lines.append("버는 법: 기술·표현·서비스를 파는 식신생재형입니다. (근거: 식신생재 구조)\n")
+        lines.append(f"돈이 모이는 방향: {_ELEM_DIR[yong]}, 분야는 {_JOB_BY_ELEM[yong]}입니다. (근거: 용신 {yong})\n")
+        return "".join(lines)
+
+    return ""
+
+
 def generate_curated_answer(question, saju_context, row, raw_context):
     if not isinstance(row, dict):
         row = {}
@@ -2743,6 +2956,12 @@ def generate_curated_answer(question, saju_context, row, raw_context):
         return body + CONSULT_STRONG
 
     opening = openings.get(key, "명식 근거부터 보겠습니다. ")
+    concrete = _concrete_answer(question, row)
+    if concrete:
+        body = opening + _verdict_sentence(question, row) + "\n" + concrete
+        body += caution + closings.get(key, "자신의 기질을 이해하고 받아들일 때, 비로소 운명의 주인이 될 수 있습니다. ")
+        body += CONSULT_STRONG if sensitive else CONSULT_LINE
+        return body
     body = opening + _verdict_sentence(question, row) + fact
 
     timing_group = {"돈": "재성", "연애": "관성" if row.get("gender") == "여" else "재성",
@@ -2811,6 +3030,7 @@ def chat_like_human(question, saju_context, mode="chat", row=None):
 4. '조심할 것'을 구체적으로 2~3가지 말하고, 마지막은 희망과 실천 가능한 행동지침 1~2가지로 닫으세요.
 5. 건강·투자·결혼을 단정하지 마세요. "~하기 쉬우니 챙기세요"처럼 조심할 점으로 표현하세요.
 6. 전자책 발췌는 참고만 하고, 인용문처럼 따옴표로 옮기지 마세요.
+7. 현실 조언을 항목별로 구체적으로 답하세요. 부동산이면 시기(년·월)·방향·건물 재질·층수(수리학)·경매/일반매수·명의·매도 시기·대출까지, 이직·합격·승진이면 시기(년·월)와 자발/타율 여부, 연애·결혼이면 시기·대상의 이미지·성격·직업·경제력·결혼 지속과 헤어짐 이유·관계 유지법·자가/전세, 출산이면 시기·자녀 수와 성별 경향·자녀 직업군, 성격·직업이면 운이 트이는 시기·돈 모으고 불리는 법·사업/직장 판정까지 답하세요. 각 항목 끝에 (근거: ...)를 붙이세요. 날짜와 수치는 경향으로 표현하고 단정하지 마세요.
 """
     if mode == "report":
         prompt = f"""
