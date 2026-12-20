@@ -740,6 +740,10 @@ st.markdown(
     border-radius: 10px !important;
   }
   div[data-testid="stDateInput"] * { background-color: transparent !important; }
+  div[data-testid="stDateInput"] > div * {
+    color: #ffffff !important;
+    opacity: 1 !important;
+  }
   div[data-testid="stDateInput"] input {
     color: #f5ecd7 !important;
     -webkit-text-fill-color: #ffffff !important;
