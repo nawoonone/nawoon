@@ -1608,6 +1608,25 @@ def reflow_ebook_text(text):
     return "".join(f"<p style='margin:0 0 14px;'>{p}</p>" for p in paragraphs)
 
 
+def format_answer_html(text):
+    """답변을 2~3문장씩 문단으로 나눠 읽기 쉽게 만든다."""
+    import html as _html
+    if not text:
+        return ""
+    clean = re.sub(r"\*\*(.+?)\*\*", r"\1", str(text))
+    clean = re.sub(r"\s+", " ", clean).strip()
+    sentences = re.split(r"(?<=[.!?。])\s+", clean)
+    paras, buf = [], []
+    for s in sentences:
+        if s.strip():
+            buf.append(s.strip())
+        if len(buf) >= 2:
+            paras.append(" ".join(buf)); buf = []
+    if buf:
+        paras.append(" ".join(buf))
+    return "".join(f"<p style='margin:0 0 12px;'>{_html.escape(p)}</p>" for p in paras)
+
+
 def _split_chunks(text, chunk_size=750, overlap=140):
     if not text:
         return []
@@ -2466,17 +2485,61 @@ def page_home():
         "</div>",
         unsafe_allow_html=True,
     )
+    # 명식 저장한 사람에게는 매일 바뀌는 질문을 보여주고, 답은 이 페이지에서 바로 보여준다
+    _daily_qs = {
+        "💰 돈·재물운": [
+            "제 사주에서 돈·재물운은 언제부터 풀리나요? 지금 조심할 것과 챙길 것을 알려주세요.",
+            "오늘 제 재물 흐름에서 놓치지 말아야 할 기회는 무엇인가요?",
+            "돈이 새는 습관이 제 사주에 보이나요? 막는 방법을 알려주세요.",
+            "이번 달 큰 지출을 해도 되는 시기인가요?",
+            "제 사주에 맞는 돈 버는 방식은 무엇인가요?",
+            "지금 하는 일이 돈으로 이어지려면 무엇이 필요한가요?",
+            "재물운을 여는 오늘의 작은 실천 하나를 알려주세요.",
+        ],
+        "💗 연애·인연": [
+            "제 사주에서 연애·인연운은 어떤 흐름인가요? 지금 관계에서 조심할 점을 알려주세요.",
+            "오늘 인연운에서 제가 먼저 해야 할 행동은 무엇인가요?",
+            "그 사람과의 관계, 기다려야 할까요 움직여야 할까요?",
+            "제 사주에 맞는 인연의 모습은 어떤 사람인가요?",
+            "반복되는 연애 패턴이 제 사주에 보이나요?",
+            "결혼 시기를 볼 때 제 사주에서 중요한 신호는 무엇인가요?",
+            "오늘 관계에서 오해를 풀 수 있는 한마디를 알려주세요.",
+        ],
+        "💼 일·이직": [
+            "제 사주에서 일·이직운은 어떤가요? 움직여도 되는 시기와 조심할 점을 알려주세요.",
+            "오늘 일에서 성과를 내는 제 사주만의 방식은 무엇인가요?",
+            "지금 직장에서 버텨야 할까요, 옮겨야 할까요?",
+            "제 사주에 맞는 일의 방향과 피해야 할 환경은 무엇인가요?",
+            "승진·인정받기 위해 지금 챙겨야 할 것은 무엇인가요?",
+            "사업·부업을 시작해도 되는 흐름인가요?",
+            "오늘 업무에서 실수를 줄이는 행동지침을 알려주세요.",
+        ],
+    }
+    _q_idx = _today.toordinal() % 7
     qq1, qq2, qq3 = st.columns(3)
-    # 버튼을 누르면 질문이 자동으로 들어가 바로 답이 나오게 한다 (다시 타이핑할 필요 없음)
-    if qq1.button("💰 돈·재물운", use_container_width=True, key="q_money"):
-        st.session_state["_chat_q"] = "제 사주에서 돈·재물운은 언제부터 풀리나요? 지금 조심할 것과 챙길 것을 알려주세요."
-        go("chat" if _row.get("day_stem") else "birth")
-    if qq2.button("💗 연애·인연", use_container_width=True, key="q_love"):
-        st.session_state["_chat_q"] = "제 사주에서 연애·인연운은 어떤 흐름인가요? 지금 관계에서 조심할 점을 알려주세요."
-        go("chat" if _row.get("day_stem") else "birth")
-    if qq3.button("💼 일·이직", use_container_width=True, key="q_job"):
-        st.session_state["_chat_q"] = "제 사주에서 일·이직운은 어떤가요? 움직여도 되는 시기와 조심할 점을 알려주세요."
-        go("chat" if _row.get("day_stem") else "birth")
+    for _col, (_label, _qs) in zip((qq1, qq2, qq3), _daily_qs.items()):
+        if _col.button(_label, use_container_width=True, key=f"home_q_{_label}"):
+            if _row.get("day_stem"):
+                st.session_state["home_q"] = _qs[_q_idx]
+            else:
+                go("birth")
+    st.caption(f"오늘의 질문 · {_daily_qs['💰 돈·재물운'][_q_idx]}")
+    if st.session_state.get("home_q") and _row.get("day_stem"):
+        _hq = st.session_state["home_q"]
+        if st.session_state.get("home_q_done") != _hq:
+            with st.spinner("답변을 준비하고 있습니다..."):
+                _ctx = f"사주팔자: {st.session_state.profile_pillars}, 일간: {_row.get('day_stem', '')}, 월지: {_row.get('month_branch', '')}"
+                _ans, _ = chat_like_human(_hq, _ctx, mode="chat", row=_row)
+            st.session_state["home_q_done"] = _hq
+            st.session_state["home_a"] = _ans
+        st.markdown(
+            "<div class='saju-card'><div class='saju-title'><span>✨ 오늘의 답</span></div>"
+            f"<div style='color:#f7dc9c;font-size:13px;margin-bottom:10px;'>Q. {_hq}</div>"
+            f"<div style='color:#f3efe6;font-size:15px;line-height:1.9;word-break:keep-all;'>{format_answer_html(st.session_state.get('home_a', ''))}</div></div>",
+            unsafe_allow_html=True,
+        )
+        if st.checkbox("✔ 이 답을 확인했어요", key=f"home_a_check_{_today}"):
+            st.success("확인 완료! 내일은 다른 질문이 기다리고 있어요.")
 
     # --- 전환 퍼널: 머물 이유 · 전자책 이유 · 상담 이유 ---
     st.markdown(
@@ -2744,7 +2807,7 @@ def page_chat():
         st.markdown(
             "<div class='saju-card'><div class='saju-title'><span>✨ 방금 질문의 답</span></div>"
             f"<div style='color:#f7dc9c;font-size:13px;margin-bottom:8px;'>Q. {_lq}</div>"
-            f"<div style='color:#f3efe6;font-size:15px;line-height:1.85;'>{_la}</div></div>",
+            f"<div style='color:#f3efe6;font-size:15px;line-height:1.9;word-break:keep-all;'>{format_answer_html(_la)}</div></div>",
             unsafe_allow_html=True,
         )
 
