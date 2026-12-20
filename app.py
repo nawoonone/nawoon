@@ -787,6 +787,16 @@ st.markdown(
     -webkit-text-fill-color: var(--text-main) !important;
   }
   div[data-testid="stSelectbox"] svg { fill: var(--gold-bright) !important; }
+  div[data-testid="stSelectbox"] > div {
+    background-color: #101a30 !important;
+    border: 1px solid var(--border-gold) !important;
+    border-radius: 10px !important;
+  }
+  div[data-testid="stSelectbox"] > div * {
+    background-color: transparent !important;
+    color: #ffffff !important;
+    opacity: 1 !important;
+  }
   div[data-baseweb="popover"] ul, div[data-baseweb="menu"], ul[data-baseweb="menu"] {
     background-color: #101a30 !important;
     color: var(--text-main) !important;
