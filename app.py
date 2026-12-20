@@ -1827,22 +1827,30 @@ def reflow_ebook_text(text):
 
 
 def format_answer_html(text):
-    """답변을 2~3문장씩 문단으로 나눠 읽기 쉽게 만든다."""
+    """답변을 문단으로 나눠 행간·문단 간격을 넉넉히 둬 읽기 쉽게 만든다."""
     import html as _html
     if not text:
         return ""
     clean = re.sub(r"\*\*(.+?)\*\*", r"\1", str(text))
-    clean = re.sub(r"\s+", " ", clean).strip()
-    sentences = re.split(r"(?<=[.!?。])\s+", clean)
-    paras, buf = [], []
-    for s in sentences:
-        if s.strip():
-            buf.append(s.strip())
-        if len(buf) >= 2:
-            paras.append(" ".join(buf)); buf = []
-    if buf:
-        paras.append(" ".join(buf))
-    return "".join(f"<p style='margin:0 0 12px;'>{_html.escape(p)}</p>" for p in paras)
+    # 이미 줄바꿈으로 나뉜 문단은 그대로 살린다
+    blocks = [re.sub(r"\s+", " ", b).strip() for b in re.split(r"\n\s*\n", clean) if b.strip()]
+    paras = []
+    for block in blocks:
+        sentences = [x.strip() for x in re.split(r"(?<=[.!?。])\s+", block) if x.strip()]
+        buf = []
+        for sent in sentences:
+            # '조심할 것은' 같은 전환 문장은 새 문단으로 끊는다
+            if buf and sent.startswith(("조심할 것", "다만", "그래서", "현금흐름", "오늘은", "상대의")):
+                paras.append(" ".join(buf)); buf = []
+            buf.append(sent)
+            if len(buf) >= 2:
+                paras.append(" ".join(buf)); buf = []
+        if buf:
+            paras.append(" ".join(buf))
+    return "".join(
+        f"<p style='margin:0 0 14px;line-height:1.95;word-break:keep-all;'>{_html.escape(p)}</p>"
+        for p in paras
+    )
 
 
 def _split_chunks(text, chunk_size=750, overlap=140):
@@ -2178,6 +2186,14 @@ def chat_like_human(question, saju_context, mode="chat", row=None):
 """
 
     ai_text = _call_gemini_api(api_key, prompt)
+    if not ai_text:
+        # 긴 프롬프트에서 실패하면 핵심 근거만 담은 짧은 프롬프트로 한 번 더 시도
+        short_prompt = (
+            "당신은 29년 경력 명리 상담가입니다. 아래 명식 근거를 짚어 결론 먼저, 조심할 것, "
+            "행동지침 순서로 한국어로 풀이하세요. 건강·투자·결혼은 단정하지 마세요.\n"
+            f"[명식 근거]\n{facts}\n[질문] {question if mode != 'report' else '사주 종합 분석'}"
+        )
+        ai_text = _call_gemini_api(api_key, short_prompt)
     if ai_text:
         cleaned = re.sub(r"\{[^{}]*\}", "", ai_text).strip()
         return cleaned, False
@@ -3067,9 +3083,30 @@ def page_chat():
             unsafe_allow_html=True,
         )
 
-    for msg in st.session_state.chat:
+    # 상담 답변 행간·문단 간격 (가독성)
+    st.markdown(
+        "<style>"
+        "[data-testid='stChatMessage'] p{line-height:1.95 !important;margin:0 0 14px !important;"
+        "font-size:15.5px !important;word-break:keep-all;}"
+        "[data-testid='stChatMessage']{padding-top:14px !important;padding-bottom:6px !important;}"
+        "</style>",
+        unsafe_allow_html=True,
+    )
+    _chat_msgs = list(st.session_state.chat)
+    # '방금 질문의 답' 카드와 같은 마지막 문답은 아래 기록에서 중복 표시하지 않는다
+    if st.session_state.get("last_qa") and len(_chat_msgs) >= 2:
+        _lq2, _la2 = st.session_state["last_qa"]
+        if _chat_msgs[-1].get("text") == _la2 and _chat_msgs[-2].get("text") == _lq2:
+            _chat_msgs = _chat_msgs[:-2]
+    for msg in _chat_msgs:
         with st.chat_message(msg["role"]):
-            st.markdown(msg["text"])
+            if msg["role"] == "assistant":
+                st.markdown(
+                    f"<div style='color:#f3efe6;font-size:15.5px;line-height:1.95;'>{format_answer_html(msg['text'])}</div>",
+                    unsafe_allow_html=True,
+                )
+            else:
+                st.markdown(msg["text"])
 
     fcols = st.columns(2)
     for i, q_preset in enumerate(["결혼 시기", "재물·투자", "이직·승진", "올해 건강"]):
