@@ -702,7 +702,7 @@ st.markdown(
     left: 0;
     right: 0;
     bottom: 0;
-    height: calc(170px + env(safe-area-inset-bottom, 0px));
+    height: calc(80px + env(safe-area-inset-bottom, 0px));
     background: #070d1c;
     z-index: 0;
     pointer-events: none;
