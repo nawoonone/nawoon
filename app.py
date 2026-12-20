@@ -708,6 +708,24 @@ st.markdown(
     pointer-events: none;
   }
   div[data-testid="stChatInput"], .nawoon-bottom-nav { z-index: 9999 !important; }
+  div[data-testid="stForm"] {
+    background: var(--bg-card-solid) !important;
+    border: 1px solid var(--border-gold) !important;
+    border-radius: 14px !important;
+    padding: 18px 16px !important;
+  }
+  div[data-testid="stDateInput"] input, div[data-testid="stNumberInput"] input,
+  div[data-testid="stTextInput"] input, div[data-testid="stTextArea"] textarea,
+  div[data-testid="stSelectbox"] div[data-baseweb="select"] > div {
+    background-color: #101a30 !important;
+    color: var(--text-main) !important;
+    border: 1px solid var(--border-gold) !important;
+    border-radius: 10px !important;
+  }
+  div[data-testid="stNumberInput"] button {
+    background-color: #101a30 !important;
+    color: var(--gold-bright) !important;
+  }
   div[data-testid="stChatInput"] {
     background-color: transparent !important;
     bottom: calc(78px + env(safe-area-inset-bottom, 0px)) !important;
@@ -3901,6 +3919,8 @@ def page_daily():
 
 def page_birth():
     nav_bar()
+    if st.button("← 홈으로 돌아가기", key="birth_back_home"):
+        go("home")
     st.markdown(
         "<div class='saju-card'><div class='saju-title'><span>☯ 사주 명식 등록</span><span style='font-size:12px;color:#b5bfd3;'>만세력 정밀 산출</span></div>"
         "<div style='font-size:12.5px; color:#b5bfd3;'>생년월일시를 입력하시면 사주팔자 원국과 대운 타임라인·오늘의 운세를 즉시 분석하며 안전하게 보관됩니다.</div></div>",
