@@ -742,8 +742,10 @@ st.markdown(
   div[data-testid="stDateInput"] * { background-color: transparent !important; }
   div[data-testid="stDateInput"] input {
     color: #f5ecd7 !important;
-    -webkit-text-fill-color: #f5ecd7 !important;
-    font-weight: 600 !important;
+    -webkit-text-fill-color: #ffffff !important;
+    color: #ffffff !important;
+    opacity: 1 !important;
+    font-weight: 700 !important;
   }
   div[data-testid="stChatInput"] {
     background-color: transparent !important;
