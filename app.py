@@ -1935,6 +1935,9 @@ def build_myeongshik_facts(row):
                              f"천간 {get_sipsung_label(day_stem, s['ganzhi'][0])}·지지 {get_sipsung_label(day_stem, s['ganzhi'][1])}{yong_mark}")
     except Exception:
         pass
+    lines.append("물상: " + _mulsang_scene(row))
+    _day_classic, _day_modern = STEM_MULSANG.get(day_stem, ("", ""))
+    lines.append(f"일간 물상: 고전 {_day_classic}, 현대 {_day_modern}")
     cautions = _caution_list(row)
     if cautions:
         lines.append("조심할 것: " + " / ".join(cautions))
@@ -1974,12 +1977,13 @@ def analyze_saju(row):
     good_sal = [s for s in sal if "귀인" in s]
     if good_sal:
         text += f"{', '.join(good_sal)}이 있어 어려울 때 돕는 사람이 붙는 명식입니다. "
+    text += _mulsang_scene(row) + " "
     text += (f"용신은 {layers['최종']} 기운이며 희신은 {layers['희신']}, 기신은 {layers['기신']}입니다. "
              f"{layers['최종']} 기운이 들어오는 대운·세운에 일이 풀리고, 그 기운을 일상에서 채우는 것이 개운의 핵심입니다.")
     return text
 
 
-def _topic_fact(question, row):
+def _topic_fact_v2(question, row):
     base = _topic_fact_base(question, row)
     if not isinstance(row, dict) or not row.get("day_stem"):
         return base
@@ -2294,6 +2298,135 @@ def _topic_fact_base(question, row):
     return ""
 
 
+# --- 물상(物象) 층: 고전 물상 + 현대 물상 ---
+STEM_MULSANG = {
+    "甲": ("큰 소나무", "건물 골조·기둥·사장·큰 조직의 중심"),
+    "乙": ("풀과 꽃, 덩굴", "옷감·섬유·섬세한 상품·디자인"),
+    "丙": ("한낮의 태양", "조명·방송·미디어·드러나는 브랜드"),
+    "丁": ("촛불과 등불", "실내조명·난로·섬세한 기술·상담의 온기"),
+    "戊": ("큰 산과 대지", "부동산·토지·창고·플랫폼"),
+    "己": ("논밭과 정원", "실내공간·텃밭·요식업·생활 기반"),
+    "庚": ("큰 쇠와 도끼", "기계·자동차·금융·결단"),
+    "辛": ("보석과 귀금속", "브랜드품·정밀기기·예리한 전문성"),
+    "壬": ("큰 강과 바다", "물류·유통·무역·큰 흐름"),
+    "癸": ("비와 이슬, 샘물", "음료·데이터 흐름·섬세한 지혜"),
+}
+BRANCH_MULSANG = {
+    "子": ("한밤의 물", "저장고·밤의 휴식·비밀 공간"),
+    "丑": ("겨울 논밭", "창고·부동산·묵은 자산"),
+    "寅": ("봄 산의 큰나무", "시작·확장·교육 공간"),
+    "卯": ("봄 풀꽃", "옷·섬유·패션·섬세한 인연"),
+    "辰": ("습한 큰 땅과 저수지", "큰 건물·댐·축적된 자산"),
+    "巳": ("불과 전선", "조명·전기·IT·열기"),
+    "午": ("한낮의 태양", "열정·속도·드러나는 무대"),
+    "未": ("여름 정원", "음식·텃밭·따뜻한 생활공간"),
+    "申": ("쇠와 큰길", "기계·도로·이동·금융"),
+    "酉": ("보석과 금속제품", "브랜드·귀금속·정밀한 결과물"),
+    "戌": ("가을 산과 창고", "건물·부동산·지키는 자산"),
+    "亥": ("큰물과 바다", "유통·여행·넓은 인연"),
+}
+ELEM_MULSANG = {
+    "목": ("나무·숲·책", "교육·출판·패션·가구·식물"),
+    "화": ("불·태양·빛", "IT·미디어·조명·뷰티·방송"),
+    "토": ("흙·산·대지", "부동산·건설·요식·플랫폼·중개"),
+    "금": ("쇠·보석·칼", "금융·기계·자동차·의료기기·브랜드"),
+    "수": ("물·강·바다", "무역·유통·여행·상담·데이터"),
+}
+GOD_MULSANG = {
+    "비견": "어깨를 나란히 하는 동료", "겁재": "나눠 갖는 동업자와 경쟁자",
+    "식신": "먹거리와 꾸준한 표현", "상관": "재능과 말, 틀을 깨는 표현",
+    "편재": "크게 오가는 돈과 투자", "정재": "월급과 저축처럼 차곡차곡 모이는 돈",
+    "편관": "압박과 강한 상사, 위기", "정관": "직함과 규칙, 인정받는 자리",
+    "편인": "비주류 학문과 눈치, 혼자 파고드는 공부", "정인": "문서·자격·책과 어머니의 보살핌",
+}
+_SEASON = {"寅": "봄", "卯": "봄", "辰": "봄", "巳": "여름", "午": "여름", "未": "여름",
+           "申": "가을", "酉": "가을", "戌": "가을", "亥": "겨울", "子": "겨울", "丑": "겨울"}
+
+
+def _mulsang_scene(row):
+    if not isinstance(row, dict) or not row.get("day_stem"):
+        return ""
+    day_stem = row["day_stem"]
+    month_branch = row.get("month_branch", "")
+    counts = _elem_counts(row)
+    strong = max(["목", "화", "토", "금", "수"], key=lambda e: counts.get(e, 0))
+    weak = [e for e in ["목", "화", "토", "금", "수"] if counts.get(e, 0) == 0]
+    stem_classic, stem_modern = STEM_MULSANG.get(day_stem, ("", ""))
+    branch_classic, _ = BRANCH_MULSANG.get(month_branch, ("", ""))
+    season = _SEASON.get(month_branch, "")
+    text = (f"물상으로 보면 {stem_classic}({stem_modern})인 일간이 "
+            f"{season}의 {branch_classic} 위에 놓인 형상입니다. ")
+    text += (f"원국은 {ELEM_MULSANG[strong][0]}의 물상({ELEM_MULSANG[strong][1]})이 두드러지고")
+    if weak:
+        w = weak[0]
+        text += f", {ELEM_MULSANG[w][0]}의 물상({ELEM_MULSANG[w][1]})이 비어 있어 그 영역을 채울 때 삶이 균형을 찾습니다."
+    else:
+        text += " 오행 물상이 골고루 갖춰져 있습니다."
+    return text
+
+
+def _mulsang_topic(question, row):
+    if not isinstance(row, dict) or not row.get("day_stem"):
+        return ""
+    q = (question or "").lower()
+    layers = _yongsin_layers(row)
+    yong = layers["최종"]
+    yong_classic, yong_modern = ELEM_MULSANG[yong]
+    gods = _god_counts(row)
+    rels = _relations(row)
+    has_chung = any(r[3] == "충" for r in rels)
+    has_hap = any(r[3] in ("천간합", "육합", "삼합", "반합") for r in rels)
+
+    if any(k in q for k in ["부동산", "집", "땅", "매매", "아파트", "전세", "월세", "이사", "주거"]):
+        text = (f"물상으로 집은 토의 물상, 곧 대지와 건물입니다. 이 명식은 용신이 {yong} 기운이라 "
+                f"{yong_classic}의 물상({yong_modern})이 닿는 집과 땅이 맞습니다. ")
+        if gods.get("인성", 0) >= 1:
+            text += "인성이라는 문서의 물상이 있어 계약서와 등기를 꼼꼼히 챙길 때 집 운이 열립니다. "
+        else:
+            text += "인성이라는 문서의 물상이 약해, 계약과 등기 확인을 남에게 맡기지 말고 직접 챙기셔야 합니다. "
+        if has_chung:
+            text += "원국에 충이 있어 이사·매매처럼 자리가 바뀌는 일이 생기기 쉬우니, 서두른 계약보다 한 번 더 확인한 계약이 좋습니다. "
+        if has_hap:
+            text += "합이 있어 한 번 맺은 집 인연은 오래 묶이는 편입니다. "
+        return text
+    if any(k in q for k in ["옷", "패션", "쇼핑", "신발", "가방", "스타일"]):
+        color = {"목": "청록·연두", "화": "붉은 계열·자주", "토": "베이지·황토", "금": "흰색·실버", "수": "검정·네이비"}[yong]
+        text = (f"물상으로 옷은 목의 섬유와 금의 브랜드가 만나는 물건입니다. 이 명식은 용신이 {yong} 기운이라 "
+                f"{color} 계열 옷이 얼굴과 운을 살립니다. ")
+        if "도화" in _sinsal(row):
+            text += "도화가 있어 옷차림으로 매력이 드러나는 명식이라, 꾸미는 투자가 인연과 일로 돌아옵니다. "
+        if gods.get("재성", 0) >= 2:
+            text += "재성이 강해 좋은 물건을 알아보는 눈이 있으니, 싼 것 여러 개보다 오래 입는 한 벌이 돈이 됩니다. "
+        return text
+    if any(k in q for k in ["공부", "시험", "책", "학업", "자격증", "수능", "고시", "유학"]):
+        text = (f"물상으로 공부는 목의 책상과 책, 수의 지혜가 흐르는 물상입니다. 용신이 {yong} 기운이라 "
+                f"{yong_classic}의 물상({yong_modern})과 닿는 공부 환경이 맞습니다. ")
+        if any("문창" in s for s in _sinsal(row)):
+            text += "문창귀인이 있어 글과 시험에서 빛나는 명식입니다. "
+        if gods.get("인성", 0) >= 2:
+            text += "인성이라는 문서의 물상이 강해 자격·시험·책 공부가 무기가 됩니다. "
+        elif gods.get("식상", 0) >= 2:
+            text += "식상이 강해 외우기보다 말하고 써서 출력할 때 공부가 몸에 붙습니다. "
+        return text
+    if any(k in q for k in ["재물", "돈", "투자", "자산", "재테크", "금전", "사업", "창업"]):
+        text = (f"물상으로 돈은 금의 보석과 수의 흐름입니다. 이 명식은 용신이 {yong} 기운이라 "
+                f"{yong_modern} 쪽에서 돈의 물상이 열립니다. ")
+        return text
+    if any(k in q for k in ["결혼", "연애", "배우자", "인연", "궁합", "애정"]):
+        spouse = "관성" if row.get("gender") == "여" else "재성"
+        return f"물상으로 배우자는 {spouse}의 물상, 곧 {GOD_MULSANG.get('정관' if spouse=='관성' else '정재','')}의 모습으로 다가옵니다. "
+    if any(k in q for k in ["직업", "이직", "승진", "일", "취업", "회사"]):
+        return (f"물상으로 일은 용신 {yong} 기운의 물상인 {yong_modern} 분야에서 형상이 잡힙니다. "
+                f"고전으로 보면 {yong_classic}을 다루는 일이 맞습니다. ")
+    if any(k in q for k in ["건강", "몸", "병원", "아프"]):
+        return f"물상으로 몸은 {yong_classic}의 물상이 부족할 때 신호를 보냅니다. {yong_modern}과 닿는 생활 습관이 개운입니다. "
+    return _mulsang_scene(row) + " "
+
+
+def _topic_fact(question, row):
+    return _topic_fact_v2(question, row) + _mulsang_topic(question, row)
+
+
 def generate_curated_answer(question, saju_context, row, raw_context):
     if not isinstance(row, dict):
         row = {}
@@ -2318,6 +2451,15 @@ def generate_curated_answer(question, saju_context, row, raw_context):
     elif any(k in q for k in ["건강", "몸", "병원", "질병", "수술", "아프"]):
         opening = "몸을 걱정하는 마음은 삶을 소중히 여기는 첫걸음입니다. "
         closing = "수면·수분·규칙적 식사, 이 세 가지만 지켜도 큰 차이가 납니다."
+    elif any(k in q for k in ["부동산", "집", "땅", "매매", "아파트", "전세", "월세", "이사"]):
+        opening = "집은 삶이 머무는 자리라 결정이 무겁습니다. 명식과 물상으로 보겠습니다. "
+        closing = "계약 전 등기와 문서 확인을 직접 하시고, 서두른 결정은 피하세요."
+    elif any(k in q for k in ["옷", "패션", "쇼핑", "신발", "가방", "스타일"]):
+        opening = "옷은 몸에 닿는 물상이라 운에도 닿습니다. 명식으로 보겠습니다. "
+        closing = "용신 색을 한 가지라도 걸치면 그날의 기운이 달라집니다."
+    elif any(k in q for k in ["공부", "시험", "책", "학업", "자격증", "수능", "고시"]):
+        opening = "공부는 머리에 쌓이는 물상입니다. 명식의 공부 구조를 보겠습니다. "
+        closing = "결과보다 매일의 루틴이 성적을 만듭니다. 오늘 한 페이지부터 시작하세요."
     else:
         opening = f"'{question}'에 대해 고민이 많으시군요. 명식 근거부터 보겠습니다. "
         closing = "자신의 기질을 이해하고 받아들일 때, 비로소 운명의 주인이 될 수 있습니다."
@@ -2504,6 +2646,8 @@ def generate_offline_ganmyeongji(row, raw_context):
     return (
         f"<div class='ganmyeongji-section-title'>명국(命局)의 대요</div><div class='ganmyeongji-text'>{myeongguk}</div>"
         f"<div class='ganmyeongji-section-title'>격국과 용신(用神)</div><div class='ganmyeongji-text'>{gyeok_text}</div>"
+        f"<div class='ganmyeongji-section-title'>물상(物象)으로 본 명식</div><div class='ganmyeongji-text'>{_mulsang_scene(row)} "
+        f"{_mulsang_topic('부동산 집 매매', row)}{_mulsang_topic('옷 패션', row)}{_mulsang_topic('공부 시험', row)}</div>"
         f"<div class='ganmyeongji-section-title'>타고난 성정(性情)</div><div class='ganmyeongji-text'>{seongjeong}</div>"
         f"<div class='ganmyeongji-section-title'>직업과 재물(財物)</div><div class='ganmyeongji-text'>{job_wealth}</div>"
         f"<div class='ganmyeongji-section-title'>조심할 것과 개운(開運)</div><div class='ganmyeongji-text'>{caution_text}</div>"
@@ -4178,6 +4322,7 @@ def build_pdf_report_text(order):
     lines.append("")
     lines.append("2. 원국 분석")
     lines.append(analysis)
+    lines.append(_mulsang_scene(row))
     lines.append("")
     lines.append("3. 조심할 것")
     for _c in _caution_list(row):
