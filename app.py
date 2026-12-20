@@ -2374,6 +2374,29 @@ def page_home():
         "관계가 어긋날 때는 상대가 나빠서가 아니라, 서로의 흐름이 다른 날일 수 있습니다.",
         "돈 걱정이 클수록 큰 결정은 하루 미루세요. 흐름이 가라앉으면 판단이 맑아집니다.",
         "쉬는 것도 운을 모으는 일입니다. 비어 있어야 새 기운이 들어옵니다.",
+        "오늘의 작은 실천 하나가, 석 달 뒤에는 방향이 되어 있습니다.",
+        "마음이 급할수록 결정은 천천히. 운은 급한 사람보다 준비된 사람에게 붙습니다.",
+        "잘 안 풀리는 날에도 밥은 챙겨 드세요. 몸이 버텨야 운도 버팁니다.",
+        "누군가의 한마디에 하루를 맡기지 마세요. 오늘의 주인공은 당신입니다.",
+        "기다림이 길다고 해서 오지 않는 것은 아닙니다. 계절은 반드시 바뀝니다.",
+        "오늘 못한 사과, 오늘 못한 감사. 짧은 문자 하나면 충분합니다.",
+        "돈은 흐름이고, 흐름은 정리에서 시작됩니다. 지갑부터 가볍게 하세요.",
+        "사랑은 확인하려 들수록 멀어지고, 믿어줄수록 가까워집니다.",
+        "몸이 보내는 신호를 무시하지 마세요. 쉬라는 뜻일 때가 많습니다.",
+        "어제의 실수는 오늘의 교재입니다. 같은 페이지를 반복하지 않으면 됩니다.",
+        "귀인은 멀리 있지 않습니다. 오늘 만나는 사람 중 한 명이 그럴 수 있습니다.",
+        "결정을 미루는 것도 결정입니다. 다만 기한은 스스로 정하세요.",
+        "웃을 일이 없어도 웃어보세요. 표정이 흐름을 먼저 바꿉니다.",
+        "오늘 하루, 당신 편은 당신입니다. 그 사실 하나로 충분한 날도 있습니다.",
+    ]
+    _micro = [
+        "물 한 잔 마시고 창밖을 1분 보세요.",
+        "미뤄둔 연락 한 통을 오늘 끝내세요.",
+        "지갑과 가방을 3분만 정리하세요.",
+        "오늘 할 일 3가지만 적고 하나를 지우세요.",
+        "고마운 사람 한 명에게 짧게 인사하세요.",
+        "결정 하나를 내일로 미루고 이유를 적어두세요.",
+        "10분 걷고 나서 다시 생각하세요.",
     ]
     _actions = {
         "비견": ("내 기준을 먼저 정하세요", "남의 속도에 맞추지 말고, 오늘 할 일 1순위를 스스로 정해 끝내세요.", "충동적인 경쟁·비교는 피하세요."),
@@ -2388,9 +2411,10 @@ def page_home():
         _theme = _fort.get("theme", "")
         _ten = {"주체·경쟁": "비견", "성장·표현": "식상", "결실·재물": "재성", "책임·결단": "관성", "안정·휴식": "인성"}.get(_theme, "인성")
         _act = _actions[_ten]
-        _guide = f"오늘은 <b>{_theme}</b>의 날, {_fort.get('score', '')}점입니다.<br/><b>✔ 할 것:</b> {_act[0]} — {_act[1]}<br/><b>✘ 피할 것:</b> {_act[2]}"
+        _guide = f"오늘은 <b>{_theme}</b>의 날, {_fort.get('score', '')}점입니다.<br/><b>✔ 할 것:</b> {_act[0]} — {_act[1]}<br/><b>✘ 피할 것:</b> {_act[2]}<br/><b>🌱 오늘의 작은 실천:</b> {_micro[_today.toordinal() % len(_micro)]}"
     else:
-        _guide = "사주를 등록하면 <b>내 일간 기준</b>으로 오늘 할 것과 피할 것을 매일 알려드립니다. 등록은 1분이면 됩니다."
+        _common = list(_actions.values())[_today.toordinal() % len(_actions)]
+        _guide = f"오늘 모두에게 맞는 지침입니다.<br/><b>✔ 할 것:</b> {_common[0]} — {_common[1]}<br/><b>✘ 피할 것:</b> {_common[2]}<br/><b>🌱 오늘의 작은 실천:</b> {_micro[_today.toordinal() % len(_micro)]}<br/>사주를 등록하면 이 지침이 <b>내 일간 기준</b>으로 매일 바뀝니다. 등록은 1분이면 됩니다."
     st.markdown(
         "<div class='saju-card'>"
         "<div class='saju-title'><span>🧭 오늘의 행동지침</span><span class='nawoon-badge'>매일 아침 확인</span></div>"
@@ -2407,6 +2431,20 @@ def page_home():
     elif _done:
         st.caption(f"{_done}/{len(_checks)} 완료 — 나머지도 천천히 챙겨보세요.")
 
+    # 저녁 회고: 하루 두 번째 방문 이유 (아침 지침 → 저녁 확인)
+    if _now_kst().hour >= 18:
+        st.markdown("**🌙 오늘 저녁 회고** — 행동지침, 실천하셨나요?")
+        _ev1, _ev2 = st.columns(2)
+        if _ev1.button("✔ 실천했어요", use_container_width=True, key="evening_yes"):
+            st.session_state[f"evening_{_today}"] = "yes"
+        if _ev2.button("아직 못 했어요", use_container_width=True, key="evening_no"):
+            st.session_state[f"evening_{_today}"] = "no"
+        _ev = st.session_state.get(f"evening_{_today}")
+        if _ev == "yes":
+            st.success("잘하셨습니다. 작은 실천이 쌓이면 흐름이 바뀝니다. 내일 아침 새 지침으로 만나요.")
+        elif _ev == "no":
+            st.info("괜찮습니다. 지금 작은 실천 하나만 해보세요. 그것으로 오늘은 충분합니다.")
+
     st.markdown(
         "<div class='saju-card'>"
         "<div class='saju-title'><span>❓ 요즘 가장 궁금한 것, 바로 물어보세요</span></div>"
@@ -2415,12 +2453,16 @@ def page_home():
         unsafe_allow_html=True,
     )
     qq1, qq2, qq3 = st.columns(3)
+    # 버튼을 누르면 질문이 자동으로 들어가 바로 답이 나오게 한다 (다시 타이핑할 필요 없음)
     if qq1.button("💰 돈·재물운", use_container_width=True, key="q_money"):
-        go("chat")
+        st.session_state["_chat_q"] = "제 사주에서 돈·재물운은 언제부터 풀리나요? 지금 조심할 것과 챙길 것을 알려주세요."
+        go("chat" if _row.get("day_stem") else "birth")
     if qq2.button("💗 연애·인연", use_container_width=True, key="q_love"):
-        go("chat")
+        st.session_state["_chat_q"] = "제 사주에서 연애·인연운은 어떤 흐름인가요? 지금 관계에서 조심할 점을 알려주세요."
+        go("chat" if _row.get("day_stem") else "birth")
     if qq3.button("💼 일·이직", use_container_width=True, key="q_job"):
-        go("chat")
+        st.session_state["_chat_q"] = "제 사주에서 일·이직운은 어떤가요? 움직여도 되는 시기와 조심할 점을 알려주세요."
+        go("chat" if _row.get("day_stem") else "birth")
 
     # --- 전환 퍼널: 머물 이유 · 전자책 이유 · 상담 이유 ---
     st.markdown(
