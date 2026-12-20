@@ -1576,6 +1576,35 @@ def clean_pdf_text(text):
     return text.strip()
 
 
+def reflow_ebook_text(text):
+    """PDF 추출 텍스트의 깨진 행간을 문단으로 다시 흘려 읽기 좋게 만든다."""
+    if not text:
+        return ""
+    import html as _html
+    paragraphs = []
+    for block in re.split(r"\n\s*\n", text):
+        lines = [ln.strip() for ln in block.splitlines() if ln.strip()]
+        if not lines:
+            continue
+        merged = ""
+        for ln in lines:
+            if not merged:
+                merged = ln
+            elif merged.endswith(("(", "·", ",", "、")) or ln.startswith((")", "]", "·", ",")):
+                merged += ln
+            elif len(ln) <= 2 or len(merged.split()[-1]) <= 1:
+                merged += ln
+            else:
+                merged += " " + ln
+        merged = re.sub(r"\s+([,.!?%)\]])", r"\1", merged)
+        merged = re.sub(r"\(\s+", "(", merged)
+        merged = re.sub(r"\(\s*([^)]*?)\s+([^)]*?)\)", r"(\1\2)", merged)
+        merged = re.sub(r"\s{2,}", " ", merged).strip()
+        if merged:
+            paragraphs.append(_html.escape(merged))
+    return "".join(f"<p style='margin:0 0 14px;'>{p}</p>" for p in paragraphs)
+
+
 def _split_chunks(text, chunk_size=750, overlap=140):
     if not text:
         return []
@@ -2314,6 +2343,28 @@ def page_home():
     if q2.button("📖 나운명리 전자책 열람", use_container_width=True):
         go("ebook")
 
+    # --- 오늘의 이야기: 재미·유익·감동으로 머물 이유 ---
+    _stories = [
+        ("우산 하나, 인연 하나", "비 오는 밤, 우산이 하나뿐인 두 사람이 같은 방향으로 걸었습니다. 사주에서 인연은 거창한 사건이 아니라, 같은 방향을 걷는 작은 선택에서 시작됩니다. 오늘 당신 곁에서 같은 방향으로 걷는 사람은 누구인가요?"),
+        ("메모 속 한 줄", "오래된 수첩에서 '그날 포기하지 않길 잘했다'는 한 줄을 발견한 사람이 있습니다. 대운은 어느 날 갑자기 바뀌지 않습니다. 포기하지 않은 날들이 쌓여 방향이 됩니다."),
+        ("두 정거장 더", "내릴 곳을 지나쳐 두 정거장 더 간 날, 우연히 옛 친구를 만났습니다. 때로 운은 계획대로 되지 않을 때 열립니다. 오늘의 어긋남을 너무 빨리 나쁘다고 정하지 마세요."),
+        ("내일은 제가 먼저", "늘 받기만 하던 사람이 처음으로 먼저 안부를 물었습니다. 관계의 운은 주는 쪽이 바뀔 때 함께 바뀝니다. 오늘 한 사람에게 먼저 연락해 보세요."),
+        ("작은 불씨", "겨울밤 작은 불씨 하나가 방 전체를 데웁니다. 사주의 화(火)가 약한 사람에게 따뜻한 말 한마디는 개운법입니다. 오늘 누군가의 불씨가 되어 주세요."),
+        ("강물은 돌아간다", "강은 바위를 만나면 부수지 않고 돌아갑니다. 막힌 운 앞에서 필요한 건 힘이 아니라 방향일 때가 많습니다. 돌아가는 길이 늦는 길은 아닙니다."),
+        ("별은 낮에도 있다", "낮에도 별은 떠 있지만 보이지 않을 뿐입니다. 지금 보이지 않는다고 당신의 빛이 없는 건 아닙니다. 어두워질 때까지, 조금만 더 가 보세요."),
+    ]
+    _today = _now_kst().date()
+    _story = _stories[_today.toordinal() % len(_stories)]
+    _tomorrow = _stories[(_today.toordinal() + 1) % len(_stories)]
+    st.markdown(
+        "<div class='saju-card'>"
+        f"<div class='saju-title'><span>🌙 오늘의 이야기 · {_story[0]}</span><span class='nawoon-badge'>1분</span></div>"
+        f"<div style='color:#dbe4f5; font-size:14.5px; line-height:1.85;'>{_story[1]}</div>"
+        f"<div style='color:#8fa3c4; font-size:12.5px; margin-top:10px;'>내일 이야기 예고 · 「{_tomorrow[0]}」 — 내일 아침, 여기서 이어집니다.</div>"
+        "</div>",
+        unsafe_allow_html=True,
+    )
+
     # --- 전환 퍼널: 머물 이유 · 전자책 이유 · 상담 이유 ---
     st.markdown(
         "<div class='saju-card'>"
@@ -2961,7 +3012,7 @@ def page_ebook():
             page_text = reader.pages[safe_page_num - 1].extract_text() or "해당 페이지에서 추출된 텍스트가 없습니다."
             st.markdown(
                 f"<div class='saju-card'><div class='saju-title'><span>{pdf_labels.get(selected_pdf, selected_pdf)}</span><span style='font-size:12px;color:#f7dc9c;'>{safe_page_num} / {total_pages} 쪽 · {status_badge}</span></div>"
-                f"<div style='font-size:13.5px; line-height:1.8; color:#f3efe6; white-space:pre-wrap;'>{page_text}</div></div>",
+                f"<div style='font-size:15px; line-height:1.9; color:#f3efe6; word-break:keep-all;'>{reflow_ebook_text(page_text)}</div></div>",
                 unsafe_allow_html=True,
             )
 
