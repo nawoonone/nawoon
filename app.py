@@ -687,6 +687,27 @@ st.markdown(
     background-color: #070d1c !important;
     box-shadow: none !important;
   }
+  :root {
+    --background-color: #070d1c !important;
+    --secondary-background-color: #070d1c !important;
+  }
+  [data-testid="stBottom"], [data-testid="stBottom"] > div,
+  [class*="stBottom"], body *:has(> [data-testid="stBottomBlockContainer"]) {
+    background: #070d1c !important;
+    background-color: #070d1c !important;
+  }
+  body::after {
+    content: "";
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: calc(170px + env(safe-area-inset-bottom, 0px));
+    background: #070d1c;
+    z-index: 0;
+    pointer-events: none;
+  }
+  div[data-testid="stChatInput"], .nawoon-bottom-nav { z-index: 9999 !important; }
   div[data-testid="stChatInput"] {
     background-color: transparent !important;
     bottom: calc(78px + env(safe-area-inset-bottom, 0px)) !important;
