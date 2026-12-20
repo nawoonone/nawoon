@@ -2031,15 +2031,12 @@ def clean_pdf_text(text):
 
 
 def reflow_ebook_text(text):
-    """PDF 추출 텍스트의 깨진 행간을 문단으로 다시 흘려 읽기 좋게 만든다."""
+    """PDF 추출 텍스트를 진짜 책처럼 문단·제목·목록으로 다시 흘려 읽기 좋게 만든다."""
     if not text:
         return ""
     import html as _html
-    paragraphs = []
-    for block in re.split(r"\n\s*\n", text):
-        lines = [ln.strip() for ln in block.splitlines() if ln.strip()]
-        if not lines:
-            continue
+
+    def merge_lines(lines):
         merged = ""
         for ln in lines:
             if not merged:
@@ -2053,10 +2050,67 @@ def reflow_ebook_text(text):
         merged = re.sub(r"\s+([,.!?%)\]])", r"\1", merged)
         merged = re.sub(r"\(\s+", "(", merged)
         merged = re.sub(r"\(\s*([^)]*?)\s+([^)]*?)\)", r"(\1\2)", merged)
-        merged = re.sub(r"\s{2,}", " ", merged).strip()
-        if merged:
-            paragraphs.append(_html.escape(merged))
-    return "".join(f"<p style='margin:0 0 14px;'>{p}</p>" for p in paragraphs)
+        return re.sub(r"\s{2,}", " ", merged).strip()
+
+    def is_heading(ln):
+        if len(ln) > 42:
+            return False
+        if re.match(r"^(CHAPTER|제\s*\d+\s*[장절편]|【.+】|\d+\s*[.)]\s*\S|■|◆|▶)", ln):
+            return True
+        return len(ln) <= 24 and not ln.endswith((".", ",", "다", "요", "음", "임")) and ln.count(" ") <= 4
+
+    html_parts = []
+    state = {"first": True}
+
+    def flush(buf_lines):
+        if not buf_lines:
+            return
+        merged = merge_lines(buf_lines)
+        if not merged:
+            return
+        sentences = [s.strip() for s in re.split(r"(?<=[.!?。])\s+", merged) if s.strip()]
+        chunks, cur = [], []
+        for s in sentences:
+            cur.append(s)
+            if len(cur) >= 3 or sum(len(x) for x in cur) > 220:
+                chunks.append(" ".join(cur))
+                cur = []
+        if cur:
+            chunks.append(" ".join(cur))
+        for chunk in chunks:
+            indent = "0" if state["first"] else "0.9em"
+            html_parts.append(
+                f"<p style='margin:0 0 18px;text-indent:{indent};text-align:justify;"
+                f"line-height:2.05;letter-spacing:0.01em;'>{_html.escape(chunk)}</p>"
+            )
+            state["first"] = False
+
+    for block in re.split(r"\n\s*\n", text):
+        lines = [ln.strip() for ln in block.splitlines() if ln.strip()]
+        if not lines:
+            continue
+        buf = []
+        for ln in lines:
+            if is_heading(ln) and len(lines) > 1:
+                flush(buf)
+                buf = []
+                html_parts.append(
+                    f"<div style='font-family:var(--font-serif);font-size:18px;font-weight:800;"
+                    f"color:#f7dc9c;margin:26px 0 14px;line-height:1.5;'>{_html.escape(ln)}</div>"
+                )
+                state["first"] = True
+            elif re.match(r"^([·\-•①②③④⑤⑥⑦⑧⑨⑩]|\d+\s*[.)])\s", ln):
+                flush(buf)
+                buf = []
+                html_parts.append(
+                    f"<p style='margin:0 0 10px 14px;text-align:justify;line-height:1.95;'>"
+                    f"{_html.escape(merge_lines([ln]))}</p>"
+                )
+                state["first"] = True
+            else:
+                buf.append(ln)
+        flush(buf)
+    return "".join(html_parts)
 
 
 def format_answer_html(text):
@@ -4050,10 +4104,28 @@ def page_ebook():
             safe_page_num = min(max(1, int(page_num)), max_viewable_page)
             page_text = reader.pages[safe_page_num - 1].extract_text() or "해당 페이지에서 추출된 텍스트가 없습니다."
             st.markdown(
-                f"<div class='saju-card'><div class='saju-title'><span>{pdf_labels.get(selected_pdf, selected_pdf)}</span><span style='font-size:12px;color:#f7dc9c;'>{safe_page_num} / {total_pages} 쪽 · {status_badge}</span></div>"
-                f"<div style='font-size:15px; line-height:1.9; color:#f3efe6; word-break:keep-all;'>{reflow_ebook_text(page_text)}</div></div>",
+                "<div style='max-width:680px;margin:0 auto;background:linear-gradient(180deg,#1b2133,#151a29);"
+                "border:1px solid rgba(230,193,122,.35);border-radius:14px;padding:30px 28px 22px;"
+                "box-shadow:0 14px 40px rgba(0,0,0,.45);'>"
+                f"<div style='font-family:var(--font-serif);font-size:20px;font-weight:800;color:#f7dc9c;"
+                f"line-height:1.45;text-align:center;'>{pdf_labels.get(selected_pdf, selected_pdf)}</div>"
+                f"<div style='font-size:12.5px;color:#b5bfd3;text-align:center;margin:8px 0 4px;'>"
+                f"{safe_page_num} / {total_pages} 쪽 · {status_badge}</div>"
+                "<div style='border-top:1px solid rgba(230,193,122,.3);margin:14px 0 22px;'></div>"
+                f"<div style='font-size:16.5px;color:#f6f1e3;word-break:keep-all;'>{reflow_ebook_text(page_text)}</div>"
+                f"<div style='text-align:center;color:#8b94a7;font-size:12px;margin-top:10px;'>— {safe_page_num} —</div>"
+                "</div>",
                 unsafe_allow_html=True,
             )
+            _nav = st.columns(2)
+            if _nav[0].button("← 이전 쪽", key=f"eb_prev_{selected_pdf}", use_container_width=True,
+                              disabled=safe_page_num <= 1):
+                st.session_state[f"ebook_page_{selected_pdf}"] = safe_page_num - 1
+                st.rerun()
+            if _nav[1].button("다음 쪽 →", key=f"eb_next_{selected_pdf}", use_container_width=True,
+                              disabled=safe_page_num >= max_viewable_page):
+                st.session_state[f"ebook_page_{selected_pdf}"] = safe_page_num + 1
+                st.rerun()
 
             if not purchased and total_pages > 3:
                 st.warning(f"🔒 미구매 상태에서는 최대 3페이지까지만 표시됩니다. 전체 {total_pages}쪽 열람을 원하시면 {PURCHASE_CONTACT_EMAIL} 로 구매 의사를 보내주세요.")
