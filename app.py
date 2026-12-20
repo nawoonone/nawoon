@@ -2314,6 +2314,68 @@ def page_home():
     if q2.button("📖 나운명리 전자책 열람", use_container_width=True):
         go("ebook")
 
+    # --- 전환 퍼널: 머물 이유 · 전자책 이유 · 상담 이유 ---
+    st.markdown(
+        "<div class='saju-card'>"
+        "<div class='saju-title'><span>🔮 왜 자꾸 다시 보게 될까요?</span></div>"
+        "<div style='color:#dbe4f5; font-size:14px; line-height:1.75;'>"
+        "운세는 한 번 보고 끝나는 정보가 아닙니다. <b>오늘의 흐름</b>이 바뀌고, <b>대운의 방향</b>이 조금씩 드러나고, "
+        "어제 놓친 신호가 오늘 다시 보입니다.<br/>"
+        "① 아침에 오늘 운세 확인 → ② 내 명식에서 이유 찾기 → ③ 궁금한 한 가지를 AI에게 묻기 → "
+        "④ 그래도 걸리는 문제는 선생님과 직접 상담하기.<br/>"
+        "이 네 단계가 매일 이어지도록 만들었습니다. 한 번 등록한 사주는 보관되니, 내일도 바로 이어서 볼 수 있습니다."
+        "</div></div>",
+        unsafe_allow_html=True,
+    )
+    f1, f2 = st.columns(2)
+    if f1.button("☀ 오늘 흐름부터 확인하기", type="primary", use_container_width=True, key="funnel_daily"):
+        go("daily" if st.session_state.profile_pillars else "birth")
+    if f2.button("💬 궁금한 것 하나 묻기", use_container_width=True, key="funnel_chat"):
+        go("chat")
+
+    st.markdown(
+        "<div class='saju-card'>"
+        "<div class='saju-title'><span>📖 전자책을 사야 하는 이유</span><span class='nawoon-badge'>1,000원부터</span></div>"
+        "<div style='color:#dbe4f5; font-size:14px; line-height:1.75;'>"
+        "무료 운세는 <b>오늘</b>을 보여줍니다. 전자책은 <b>왜 이런 흐름이 반복되는지</b>를 보여줍니다.<br/>"
+        "• 내 사주의 약한 고리와 채우는 법을 스스로 확인할 수 있습니다<br/>"
+        "• 상담 전에 읽으면 질문이 정확해져 상담 시간이 아깝지 않습니다<br/>"
+        "• 커피 한 잔보다 싼 1,000원·5,000원, 한 번 사면 계속 다시 읽습니다<br/>"
+        "미리보기 3쪽을 먼저 읽어보세요. 궁금증이 남으면 그게 살 이유입니다."
+        "</div></div>",
+        unsafe_allow_html=True,
+    )
+    if st.button("📖 전자책 미리보기 · 구매하기", type="primary", use_container_width=True, key="funnel_ebook"):
+        go("ebook")
+
+    st.markdown(
+        "<div class='saju-card'>"
+        "<div class='saju-title'><span>📞 상담을 받아야 하는 이유</span><span class='nawoon-badge'>29년 경력</span></div>"
+        "<div style='color:#dbe4f5; font-size:14px; line-height:1.75;'>"
+        "AI와 전자책은 <b>일반적인 해석</b>까지입니다. 이직·연애·돈·가족처럼 <b>내 사정</b>이 얽힌 결정은 "
+        "명식만으로 답이 안 나옵니다.<br/>"
+        "• 29년 임상 경험의 선생님이 내 상황까지 듣고 판단합니다<br/>"
+        "• 10분 12,000원부터, 입금 순으로 예약이 확정됩니다<br/>"
+        "• 총운 PDF 20,000원은 내 사주 전체를 문서로 남겨 다시 볼 수 있습니다<br/>"
+        "혼자 며칠 고민할 일을, 한 번의 상담으로 정리하세요."
+        "</div></div>",
+        unsafe_allow_html=True,
+    )
+    r1, r2 = st.columns(2)
+    if r1.button("📞 선생님 상담 예약하기", type="primary", use_container_width=True, key="funnel_reserve"):
+        go("reserve")
+    if r2.button("📄 총운 PDF 20,000원 주문", use_container_width=True, key="funnel_pdf"):
+        go("pdf")
+
+    with st.expander("❓ 자주 묻는 질문"):
+        st.markdown(
+            "**무료로 어디까지 볼 수 있나요?** 오늘 운세, 명식, AI 상담 하루 3회까지 무료입니다.\n\n"
+            "**전자책과 상담, 뭐가 다른가요?** 전자책은 스스로 공부하는 책, 상담은 내 사정에 맞춘 판단입니다. "
+            "책을 먼저 읽고 상담하면 질문이 정확해집니다.\n\n"
+            "**상담은 어떻게 확정되나요?** 예약 접수 후 입금 순으로 확정되고, 확정 문자·메일이 발송됩니다.\n\n"
+            "**결과가 보장되나요?** 사주는 흐름을 읽는 도구입니다. 결정은 본인이 하되, 판단 재료는 충분히 드립니다."
+        )
+
     if st.session_state.get("is_admin"):
         with st.expander("🛠️ 연구소 관리자 메뉴"):
             if st.button("관리자 설정 페이지 열기", use_container_width=True):
@@ -2952,12 +3014,11 @@ def create_reservation(name, phone, email, consult_type, reserve_date, reserve_t
     except Exception:
         pass
     try:
-        _admin_email = DEFAULT_ADMIN_EMAILS[0] if DEFAULT_ADMIN_EMAILS else ""
         _ok_m, _detail_m = send_email_smtp(
-            _admin_email,
-            f"[나운명리 새 상담예약 #{rid}] {name}님",
-            f"새 상담 예약이 접수되었습니다.\n예약번호: {rid}\n이름: {name}\n연락처: {phone}\n이메일: {email}\n상담 종류: {consult_type}\n희망 일시: {reserve_date} {str(reserve_time)[:5]}\n메모: {memo}\n입금 확인 후 관리자 메뉴에서 '입금확인·확정'을 눌러 주세요.")
-        _log_notification(rid, "메일(선생님)", _admin_email,
+            DEFAULT_ADMIN_EMAILS[0], f"[나운명리 새 상담예약 #{rid}]",
+            f"{name} · {phone}\n{consult_type} · 희망 {reserve_date} {str(reserve_time)[:5]}\n"
+            f"예약번호 {rid} · 주문번호 {order_id}\n입금 확인 후 관리자 메뉴에서 확정해 주세요.")
+        _log_notification(rid, "메일(선생님)", DEFAULT_ADMIN_EMAILS[0],
                           "발송완료" if _ok_m else "발송대기", _detail_m)
     except Exception:
         pass
@@ -3051,7 +3112,8 @@ def send_email_smtp(to_email, subject, body, attachment_bytes=None, attachment_n
 
 def send_sms_solapi(to_phone, text):
     """Solapi 환경변수가 있을 때만 실제 발송. 없으면 (False, 사유)."""
-    api_key = os.environ.get("SOLAPI_API_KEY", ""); secret = os.environ.get("SOLAPI_API_SECRET", "") or os.environ.get("SOLAPI_SECRET", "")
+    api_key = os.environ.get("SOLAPI_API_KEY", "")
+    secret = os.environ.get("SOLAPI_API_SECRET", "") or os.environ.get("SOLAPI_SECRET", "")
     sender = re.sub(r"\D", "", os.environ.get("SOLAPI_SENDER", ""))
     to = re.sub(r"\D", "", to_phone or "")
     if not (api_key and secret and sender and to):
