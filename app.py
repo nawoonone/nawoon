@@ -128,7 +128,7 @@ st.markdown(
 
   .block-container {
     max-width: 520px !important;
-    padding: 0.9rem 1rem 7.6rem 1rem !important;
+    padding: 0.9rem 1rem 11rem 1rem !important;
   }
 
   .nawoon-topbar {
@@ -753,7 +753,7 @@ st.markdown(
   }
   div[data-testid="stChatInput"] {
     background-color: transparent !important;
-    bottom: calc(78px + env(safe-area-inset-bottom, 0px)) !important;
+    bottom: calc(68px + env(safe-area-inset-bottom, 0px)) !important;
     width: calc(100% - 2rem) !important;
     max-width: 488px !important;
     margin-left: auto !important;
@@ -770,10 +770,66 @@ st.markdown(
   }
   div[data-testid="stChatInput"] textarea::placeholder { color: var(--text-muted) !important; }
 
-  .stRadio label, .stDateInput label, .stNumberInput label, .stSelectbox label, .stTextInput label, .stTextArea label, .stCheckbox label {
+  .stRadio label, .stDateInput label, .stTimeInput label, .stNumberInput label, .stSelectbox label, .stTextInput label, .stTextArea label, .stCheckbox label {
     color: var(--gold-primary) !important;
     font-weight: 600 !important;
   }
+  /* 2026-12-20 전 화면 점검 수정: 선택칸·시간 입력칸·안내 상자 다크 통일 */
+  div[data-testid="stSelectbox"] div[data-baseweb="select"],
+  div[data-testid="stSelectbox"] div[data-baseweb="select"] > div,
+  div[data-testid="stSelectbox"] div[data-baseweb="select"] > div > div {
+    background-color: #101a30 !important;
+    color: var(--text-main) !important;
+  }
+  div[data-testid="stSelectbox"] input {
+    background-color: transparent !important;
+    color: var(--text-main) !important;
+    -webkit-text-fill-color: var(--text-main) !important;
+  }
+  div[data-testid="stSelectbox"] svg { fill: var(--gold-bright) !important; }
+  div[data-baseweb="popover"] ul, div[data-baseweb="menu"], ul[data-baseweb="menu"] {
+    background-color: #101a30 !important;
+    color: var(--text-main) !important;
+  }
+  div[data-baseweb="popover"] li, ul[data-baseweb="menu"] li {
+    background-color: #101a30 !important;
+    color: var(--text-main) !important;
+  }
+  div[data-testid="stTimeInput"] > div {
+    background-color: #101a30 !important;
+    border: 1px solid var(--border-gold) !important;
+    border-radius: 10px !important;
+  }
+  div[data-testid="stTimeInput"] * { background-color: transparent !important; }
+  div[data-testid="stTimeInput"] > div * {
+    color: #ffffff !important;
+    opacity: 1 !important;
+  }
+  div[data-testid="stTimeInput"] input {
+    color: #ffffff !important;
+    -webkit-text-fill-color: #ffffff !important;
+    opacity: 1 !important;
+    font-weight: 700 !important;
+  }
+  div[data-testid="stTimeInput"] svg { fill: var(--gold-bright) !important; }
+  div[data-testid="stAlert"], div[data-testid="stAlert"] > div {
+    background-color: rgba(230, 193, 122, 0.10) !important;
+    border: 1px solid var(--border-gold) !important;
+    border-radius: 12px !important;
+    color: var(--text-main) !important;
+  }
+  div[data-testid="stAlert"] p, div[data-testid="stAlert"] span,
+  div[data-testid="stAlert"] div[data-testid="stMarkdownContainer"] * {
+    color: var(--text-main) !important;
+  }
+  div[data-testid="stTextInput"] input::placeholder,
+  div[data-testid="stTextArea"] textarea::placeholder,
+  div[data-testid="stNumberInput"] input::placeholder {
+    color: #b8c2d9 !important;
+    -webkit-text-fill-color: #b8c2d9 !important;
+    opacity: 1 !important;
+  }
+  .plan-title { white-space: nowrap !important; }
 
   .nawoon-bottom-nav {
     position: fixed;
@@ -4886,8 +4942,9 @@ def page_reserve():
     mail_subject = urllib.parse.quote("[나운명리 상담예약]")
     mail_body = urllib.parse.quote("이름:\n연락처:\n희망 일시:\n상담 종류:\n메모:")
     c1, c2 = st.columns(2)
-    c1.markdown(f'<a href="sms:{RESERVATION_PHONE.replace("-", "")}?body={sms_body}"><button style="width:100%;padding:10px;">💬 문자 예약 {RESERVATION_PHONE}</button></a>', unsafe_allow_html=True)
-    c2.markdown(f'<a href="mailto:{PURCHASE_CONTACT_EMAIL}?subject={mail_subject}&body={mail_body}"><button style="width:100%;padding:10px;">✉️ 메일 예약</button></a>', unsafe_allow_html=True)
+    _btn_style = "width:100%;padding:10px;background:#101a30;color:#f5ecd7;border:1px solid rgba(230,193,122,.55);border-radius:10px;font-weight:700;cursor:pointer;"
+    c1.markdown(f'<a href="sms:{RESERVATION_PHONE.replace("-", "")}?body={sms_body}"><button style="{_btn_style}">💬 문자 예약 {RESERVATION_PHONE}</button></a>', unsafe_allow_html=True)
+    c2.markdown(f'<a href="mailto:{PURCHASE_CONTACT_EMAIL}?subject={mail_subject}&body={mail_body}"><button style="{_btn_style}">✉️ 메일 예약</button></a>', unsafe_allow_html=True)
 
     st.divider()
     with st.form("reservation_form"):
