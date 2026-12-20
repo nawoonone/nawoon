@@ -887,6 +887,11 @@ def init_db():
         reservation_id INTEGER, channel TEXT, target TEXT,
         status TEXT, detail TEXT, created_at TEXT DEFAULT ''
     )""")
+    c.execute("""CREATE TABLE IF NOT EXISTS answer_feedback (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        rating TEXT, question TEXT, pillars TEXT DEFAULT '',
+        created_at TEXT DEFAULT ''
+    )""")
 
     c.execute("PRAGMA table_info(users)")
     cols = {info[1] for info in c.fetchall()}
@@ -916,6 +921,26 @@ def init_db():
     conn.commit()
     conn.close()
     sync_subscribers_json_to_db()
+
+
+def log_answer_feedback(rating, question, pillars=""):
+    """상담 답 만족도를 기록한다. 이름·연락처는 저장하지 않고 질문은 200자까지만 남긴다."""
+    try:
+        conn = _get_conn()
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS answer_feedback ("
+            "id INTEGER PRIMARY KEY AUTOINCREMENT, rating TEXT, question TEXT, "
+            "pillars TEXT DEFAULT '', created_at TEXT DEFAULT '')"
+        )
+        conn.execute(
+            "INSERT INTO answer_feedback (rating, question, pillars, created_at) VALUES (?, ?, ?, ?)",
+            (rating, (question or "")[:200], pillars or "", _now_kst().strftime("%Y-%m-%d %H:%M")),
+        )
+        conn.commit()
+        conn.close()
+        return True
+    except Exception:
+        return False
 
 
 def get_admin_emails():
@@ -3681,10 +3706,22 @@ def page_chat():
         )
 
     if st.session_state.get("last_qa"):
-        _scols = st.columns(2)
-        if _scols[0].button("😊 답이 도움이 됐어요", key="sat_yes", use_container_width=True):
+        _lq3, _la3 = st.session_state["last_qa"]
+        _fb_key = hashlib.sha256((_lq3 + "|" + _la3).encode("utf-8")).hexdigest()[:16]
+        _fb_done = st.session_state.get("feedback_done_key") == _fb_key
+        _scols = st.columns(3)
+        if _scols[0].button("😊 도움이 됐어요", key="sat_yes", use_container_width=True, disabled=_fb_done):
+            log_answer_feedback("도움됨", _lq3, pillars)
+            st.session_state["feedback_done_key"] = _fb_key
             st.success("다행입니다. 다른 궁금증도 편하게 물어보세요.")
-        if _scols[1].button("🔍 더 깊이 알고 싶어요", key="sat_deep", use_container_width=True):
+        if _scols[1].button("😕 답이 아쉬워요", key="sat_no", use_container_width=True, disabled=_fb_done):
+            log_answer_feedback("아쉬움", _lq3, pillars)
+            st.session_state["feedback_done_key"] = _fb_key
+            st.session_state["show_consult_guide"] = True
+            st.info("아쉬우셨군요. 이런 질문은 명식 전체와 상황을 함께 봐야 정확합니다.")
+        if _scols[2].button("🔍 더 깊이 알고 싶어요", key="sat_deep", use_container_width=True, disabled=_fb_done):
+            log_answer_feedback("더깊이", _lq3, pillars)
+            st.session_state["feedback_done_key"] = _fb_key
             st.session_state["show_consult_guide"] = True
         if st.session_state.get("show_consult_guide"):
             st.markdown(
@@ -4118,14 +4155,13 @@ def page_ebook():
                 unsafe_allow_html=True,
             )
             _nav = st.columns(2)
-            if _nav[0].button("← 이전 쪽", key=f"eb_prev_{selected_pdf}", use_container_width=True,
-                              disabled=safe_page_num <= 1):
-                st.session_state[f"ebook_page_{selected_pdf}"] = safe_page_num - 1
-                st.rerun()
-            if _nav[1].button("다음 쪽 →", key=f"eb_next_{selected_pdf}", use_container_width=True,
-                              disabled=safe_page_num >= max_viewable_page):
-                st.session_state[f"ebook_page_{selected_pdf}"] = safe_page_num + 1
-                st.rerun()
+            _page_key = f"ebook_page_{selected_pdf}"
+            _nav[0].button("← 이전 쪽", key=f"eb_prev_{selected_pdf}", use_container_width=True,
+                           disabled=safe_page_num <= 1,
+                           on_click=lambda k=_page_key, v=safe_page_num - 1: st.session_state.__setitem__(k, v))
+            _nav[1].button("다음 쪽 →", key=f"eb_next_{selected_pdf}", use_container_width=True,
+                           disabled=safe_page_num >= max_viewable_page,
+                           on_click=lambda k=_page_key, v=safe_page_num + 1: st.session_state.__setitem__(k, v))
 
             if not purchased and total_pages > 3:
                 st.warning(f"🔒 미구매 상태에서는 최대 3페이지까지만 표시됩니다. 전체 {total_pages}쪽 열람을 원하시면 {PURCHASE_CONTACT_EMAIL} 로 구매 의사를 보내주세요.")
@@ -4795,6 +4831,24 @@ def page_admin():
         st.write(f"오늘 방문 {_v_today} · 전체 방문 {_v_total} · 회원 {_users} · 예약 {_res}건 · 총운 PDF 주문 {_pdf}건")
         for _d, _n in _v_7:
             st.caption(f"{_d}: {_n} 방문")
+        _conn.execute(
+            "CREATE TABLE IF NOT EXISTS answer_feedback ("
+            "id INTEGER PRIMARY KEY AUTOINCREMENT, rating TEXT, question TEXT, "
+            "pillars TEXT DEFAULT '', created_at TEXT DEFAULT '')"
+        )
+        _fb = dict(_conn.execute(
+            "SELECT rating, COUNT(*) FROM answer_feedback GROUP BY rating"
+        ).fetchall())
+        st.write(
+            f"상담 답 만족도 · 도움됨 {_fb.get('도움됨', 0)} · "
+            f"아쉬움 {_fb.get('아쉬움', 0)} · 더 깊이 {_fb.get('더깊이', 0)}"
+        )
+        _fb_recent = _conn.execute(
+            "SELECT created_at, rating, question, pillars FROM answer_feedback "
+            "WHERE rating IN ('아쉬움', '더깊이') ORDER BY id DESC LIMIT 10"
+        ).fetchall()
+        for _fr in _fb_recent:
+            st.caption(f"{_fr[0]} · {_fr[1]} · {_fr[3]} · Q. {_fr[2]}")
     except Exception as _e:
         st.caption(f"통계 조회 실패: {_e}")
 
