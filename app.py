@@ -2009,6 +2009,10 @@ def build_myeongshik_facts(row):
     lines.append("물상: " + _mulsang_scene(row))
     _day_classic, _day_modern = STEM_MULSANG.get(day_stem, ("", ""))
     lines.append(f"일간 물상: 고전 {_day_classic}, 현대 {_day_modern}")
+    lines.append("풍수: " + _fengshui_lines(row).replace("\n", " "))
+    _astro = _astrology_lines(row)
+    if _astro:
+        lines.append("점성학: " + _astro.replace("\n", " "))
     cautions = _caution_list(row)
     if cautions:
         lines.append("조심할 것: " + " / ".join(cautions))
@@ -2658,6 +2662,8 @@ def _classify(question):
         ("부동산", ["부동산", "집", "땅", "매매", "아파트", "전세", "월세", "이사"]),
         ("옷", ["옷", "패션", "쇼핑", "신발", "가방", "스타일"]),
         ("공부", ["공부", "시험", "책", "학업", "자격증", "수능", "고시"]),
+        ("풍수", ["풍수", "집터", "인테리어", "배치", "현관", "침실", "책상"]),
+        ("점성", ["점성", "별자리", "태양궁", "상승궁", "행성"]),
         ("마음", ["힘들", "우울", "감정", "기복", "불안", "스트레스", "고민", "포기", "희망"]),
     ]
     for key, words in table:
@@ -2790,7 +2796,7 @@ def _when_lines(row, group, label):
             f"(근거: {label} 기운이 들어오는 세운·월운·일진)\n")
 
 
-def _concrete_answer(question, row):
+def _concrete_answer_v5(question, row):
     q = (question or "").lower()
     day_stem = row.get("day_stem", "")
     gods = _god_counts(row)
@@ -2916,6 +2922,112 @@ def _concrete_answer(question, row):
     return ""
 
 
+# --- 풀이 엔진 v6: 풍수 + 점성학 ---
+_ZODIAC = [
+    ("양자리", "불", "화성", (3, 21), (4, 19)), ("황소자리", "흙", "금성", (4, 20), (5, 20)),
+    ("쌍둥이자리", "공기", "수성", (5, 21), (6, 21)), ("게자리", "물", "달", (6, 22), (7, 22)),
+    ("사자자리", "불", "태양", (7, 23), (8, 22)), ("처녀자리", "흙", "수성", (8, 23), (9, 22)),
+    ("천칭자리", "공기", "금성", (9, 23), (10, 22)), ("전갈자리", "물", "명왕성", (10, 23), (11, 21)),
+    ("사수자리", "불", "목성", (11, 22), (12, 21)), ("염소자리", "흙", "토성", (12, 22), (1, 19)),
+    ("물병자리", "공기", "천왕성", (1, 20), (2, 18)), ("물고기자리", "물", "해왕성", (2, 19), (3, 20)),
+]
+_ELEM_TO_ZODIAC_ELEM = {"목": "공기", "화": "불", "토": "흙", "금": "흙", "수": "물"}
+_FENGSHUI_ITEM = {
+    "목": "식물·나무 가구·청록색 소품", "화": "밝은 조명·붉은 계열 포인트",
+    "토": "도자기·베이지 톤·안정적인 가구 배치", "금": "금속 소품·흰색·정리된 수납",
+    "수": "물그릇·어항·검정·네이비 포인트",
+}
+
+
+def _sun_sign(row):
+    try:
+        m, d = int(row.get("birth_month") or 0), int(row.get("birth_day") or 0)
+    except Exception:
+        return None
+    if not m or not d:
+        return None
+    for name, elem, ruler, (m1, d1), (m2, d2) in _ZODIAC:
+        if m1 <= m2:
+            if (m == m1 and d >= d1) or (m == m2 and d <= d2) or (m1 < m < m2):
+                return name, elem, ruler
+        else:
+            if (m == m1 and d >= d1) or (m == m2 and d <= d2) or m > m1 or m < m2:
+                return name, elem, ruler
+    return None
+
+
+def _rising_sign(row):
+    sun = _sun_sign(row)
+    if not sun:
+        return ""
+    try:
+        hour = int(row.get("birth_hour", 12) or 12)
+    except Exception:
+        hour = 12
+    sun_idx = [z[0] for z in _ZODIAC].index(sun[0])
+    asc_idx = (sun_idx + round((hour - 6) / 2)) % 12
+    return _ZODIAC[asc_idx][0]
+
+
+def _transit_signs():
+    now = _now_kst()
+    y, m = now.year, now.month
+    jupiter = {(2024, 6): "쌍둥이자리", (2025, 6): "게자리", (2026, 7): "사자자리",
+               (2027, 7): "처녀자리", (2028, 8): "천칭자리", (2029, 8): "전갈자리", (2030, 9): "사수자리"}
+    jup = "쌍둥이자리"
+    for (yy, mm), sign in sorted(jupiter.items()):
+        if (y, m) >= (yy, mm):
+            jup = sign
+    saturn = "물고기자리" if (y, m) < (2026, 2) else "양자리" if (y, m) < (2028, 4) else "황소자리"
+    return jup, saturn
+
+
+def _astrology_lines(row):
+    sun = _sun_sign(row)
+    if not sun:
+        return ""
+    name, elem, ruler = sun
+    rising = _rising_sign(row)
+    jup, sat = _transit_signs()
+    day_elem = ELEMENT.get(row.get("day_stem", ""), "")
+    match = "사주 일간 오행과 점성 원소가 같은 방향이라 기질이 한쪽으로 분명합니다" \
+        if _ELEM_TO_ZODIAC_ELEM.get(day_elem) == elem else \
+        "사주 일간 오행과 점성 원소가 서로 달라, 겉모습과 속마음의 결이 다르게 드러납니다"
+    return (f"점성학: 태양은 {name}({elem} 원소, 지배 행성 {ruler}), 상승궁은 {rising} 근처입니다. {match}. "
+            f"(근거: 출생일 태양궁·출생시각 상승궁)\n"
+            f"현재 하늘: 목성은 {jup}, 토성은 {sat}에 있어 확장과 책임의 주제가 그 영역에서 움직입니다. "
+            f"(근거: 현재 행성 위치)\n")
+
+
+def _fengshui_lines(row):
+    layers = _yongsin_layers(row)
+    yong, gisin = layers["최종"], layers["gisin"] if "gisin" in layers else layers["기신"]
+    return (f"풍수 방향: 현관과 책상은 {_ELEM_DIR[yong]}을 향하게, 침대 머리는 {_ELEM_DIR[yong]} 쪽 벽에 두세요. "
+            f"(근거: 용신 {yong} 방위)\n"
+            f"풍수 배치: 집 안에 {_FENGSHUI_ITEM[yong]}을 두면 용신 기운이 돕니다. "
+            f"주방의 불과 화장실의 물은 서로 마주 보지 않게 하고, 현관은 밝고 비워 두세요. (근거: 오행 상생 배치)\n"
+            f"피할 것: {_ELEM_DIR[gisin]} 방향의 큰 공사·이사 결정은 기신 해에 서두르지 마세요. (근거: 기신 {gisin} 방위)\n")
+
+
+def _concrete_answer(question, row):
+    base = _concrete_answer_v5(question, row)
+    q = (question or "").lower()
+    extra = ""
+    if any(k in q for k in ["풍수", "집터", "묘", "인테리어", "배치", "현관", "침실", "책상"]):
+        extra += _fengshui_lines(row)
+    if any(k in q for k in ["점성", "별자리", "태양궁", "상승궁", "행성"]):
+        extra += _astrology_lines(row)
+    if any(k in q for k in ["부동산", "집", "이사", "아파트", "전세", "월세"]) and "풍수" not in q:
+        extra += _fengshui_lines(row)
+    if any(k in q for k in ["연애", "결혼", "성격", "기질", "대인관계"]) and "점성" not in q:
+        extra += _astrology_lines(row)
+    if base:
+        return base + extra
+    if extra:
+        return extra
+    return base
+
+
 def generate_curated_answer(question, saju_context, row, raw_context):
     if not isinstance(row, dict):
         row = {}
@@ -3031,6 +3143,7 @@ def chat_like_human(question, saju_context, mode="chat", row=None):
 5. 건강·투자·결혼을 단정하지 마세요. "~하기 쉬우니 챙기세요"처럼 조심할 점으로 표현하세요.
 6. 전자책 발췌는 참고만 하고, 인용문처럼 따옴표로 옮기지 마세요.
 7. 현실 조언을 항목별로 구체적으로 답하세요. 부동산이면 시기(년·월)·방향·건물 재질·층수(수리학)·경매/일반매수·명의·매도 시기·대출까지, 이직·합격·승진이면 시기(년·월)와 자발/타율 여부, 연애·결혼이면 시기·대상의 이미지·성격·직업·경제력·결혼 지속과 헤어짐 이유·관계 유지법·자가/전세, 출산이면 시기·자녀 수와 성별 경향·자녀 직업군, 성격·직업이면 운이 트이는 시기·돈 모으고 불리는 법·사업/직장 판정까지 답하세요. 각 항목 끝에 (근거: ...)를 붙이세요. 날짜와 수치는 경향으로 표현하고 단정하지 마세요.
+8. 풍수와 점성학도 함께 보세요. 집·이사·배치 질문에는 용신 방위와 오행 상생 배치를, 성격·연애 질문에는 태양궁·상승궁과 현재 목성·토성 위치를 사주와 교차해 설명하세요.
 """
     if mode == "report":
         prompt = f"""
@@ -3149,6 +3262,7 @@ def generate_offline_ganmyeongji(row, raw_context):
         f"<div class='ganmyeongji-section-title'>격국과 용신(用神)</div><div class='ganmyeongji-text'>{gyeok_text}</div>"
         f"<div class='ganmyeongji-section-title'>물상(物象)으로 본 명식</div><div class='ganmyeongji-text'>{_mulsang_scene(row)} "
         f"{_mulsang_topic('부동산 집 매매', row)}{_mulsang_topic('옷 패션', row)}{_mulsang_topic('공부 시험', row)}</div>"
+        f"<div class='ganmyeongji-section-title'>풍수(風水)와 점성학</div><div class='ganmyeongji-text'>{_fengshui_lines(row)}{_astrology_lines(row)}</div>"
         f"<div class='ganmyeongji-section-title'>타고난 성정(性情)</div><div class='ganmyeongji-text'>{seongjeong}</div>"
         f"<div class='ganmyeongji-section-title'>직업과 재물(財物)</div><div class='ganmyeongji-text'>{job_wealth}</div>"
         f"<div class='ganmyeongji-section-title'>조심할 것과 개운(開運)</div><div class='ganmyeongji-text'>{caution_text}</div>"
