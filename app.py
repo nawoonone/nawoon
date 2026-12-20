@@ -726,6 +726,13 @@ st.markdown(
     background-color: #101a30 !important;
     color: var(--gold-bright) !important;
   }
+  div[data-testid="stDateInput"] div[data-baseweb="input"],
+  div[data-testid="stDateInput"] div[data-baseweb="base-input"],
+  div[data-testid="stTextInput"] div[data-baseweb="input"],
+  div[data-testid="stNumberInput"] div[data-baseweb="input"] {
+    background-color: #101a30 !important;
+  }
+  div[data-testid="stDateInput"] svg { fill: var(--gold-bright) !important; }
   div[data-testid="stChatInput"] {
     background-color: transparent !important;
     bottom: calc(78px + env(safe-area-inset-bottom, 0px)) !important;
