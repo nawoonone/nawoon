@@ -2516,30 +2516,42 @@ def page_home():
         ],
     }
     _q_idx = _today.toordinal() % 7
+    # 명식이 없는 첫 방문자에게도 답을 먼저 보여준다 (페이지 이동으로 답을 못 보는 문제 방지)
+    _general_a = {
+        "💰 돈·재물운": "돈 걱정이 크다는 건, 그만큼 삶을 책임지고 있다는 뜻입니다. 오늘은 큰 결정보다 새는 돈 하나를 막는 날로 삼아보세요. 받을 것, 미뤄둔 정산, 자동결제 목록을 확인하는 작은 정리가 흐름을 바꿉니다. 다만 이 답은 모두에게 맞는 일반 답입니다. 내 명식을 등록하면 돈이 풀리는 시기와 조심할 때를 내 일간 기준으로 정확히 볼 수 있습니다.",
+        "💗 연애·인연": "인연 앞에서 조급해지는 마음은 자연스러운 일입니다. 오늘은 상대의 답을 재촉하기보다, 내 마음을 짧고 따뜻하게 전하는 한마디가 관계를 움직입니다. 기다림과 움직임 중 어느 쪽이 맞는지는 사람마다 다릅니다. 내 명식을 등록하면 내 인연의 흐름과 지금 관계에서 조심할 점을 정확히 볼 수 있습니다.",
+        "💼 일·이직": "일을 두고 흔들리는 건, 더 나은 방향을 찾고 있다는 신호입니다. 오늘은 감정으로 결정하지 말고, 지금 자리에서 얻을 것과 옮겼을 때 얻을 것을 종이에 나눠 적어보세요. 움직여도 되는 시기는 명식마다 다릅니다. 내 명식을 등록하면 이직·사업의 시기와 조심할 점을 내 흐름 기준으로 볼 수 있습니다.",
+    }
     qq1, qq2, qq3 = st.columns(3)
     for _col, (_label, _qs) in zip((qq1, qq2, qq3), _daily_qs.items()):
         if _col.button(_label, use_container_width=True, key=f"home_q_{_label}"):
-            if _row.get("day_stem"):
-                st.session_state["home_q"] = _qs[_q_idx]
-            else:
-                go("birth")
-    st.caption(f"오늘의 질문 · {_daily_qs['💰 돈·재물운'][_q_idx]}")
-    if st.session_state.get("home_q") and _row.get("day_stem"):
+            st.session_state["home_q"] = _qs[_q_idx]
+            st.session_state["home_q_label"] = _label
+        _col.caption(_qs[_q_idx])
+    if st.session_state.get("home_q"):
         _hq = st.session_state["home_q"]
-        if st.session_state.get("home_q_done") != _hq:
-            with st.spinner("답변을 준비하고 있습니다..."):
-                _ctx = f"사주팔자: {st.session_state.profile_pillars}, 일간: {_row.get('day_stem', '')}, 월지: {_row.get('month_branch', '')}"
-                _ans, _ = chat_like_human(_hq, _ctx, mode="chat", row=_row)
-            st.session_state["home_q_done"] = _hq
-            st.session_state["home_a"] = _ans
+        _hl = st.session_state.get("home_q_label", "💰 돈·재물운")
+        if _row.get("day_stem"):
+            if st.session_state.get("home_q_done") != _hq:
+                with st.spinner("답변을 준비하고 있습니다..."):
+                    _ctx = f"사주팔자: {st.session_state.profile_pillars}, 일간: {_row.get('day_stem', '')}, 월지: {_row.get('month_branch', '')}"
+                    _ans, _ = chat_like_human(_hq, _ctx, mode="chat", row=_row)
+                st.session_state["home_q_done"] = _hq
+                st.session_state["home_a"] = _ans
+            _shown_a = st.session_state.get("home_a", "")
+        else:
+            _shown_a = _general_a.get(_hl, "")
         st.markdown(
             "<div class='saju-card'><div class='saju-title'><span>✨ 오늘의 답</span></div>"
             f"<div style='color:#f7dc9c;font-size:13px;margin-bottom:10px;'>Q. {_hq}</div>"
-            f"<div style='color:#f3efe6;font-size:15px;line-height:1.9;word-break:keep-all;'>{format_answer_html(st.session_state.get('home_a', ''))}</div></div>",
+            f"<div style='color:#f3efe6;font-size:15px;line-height:1.9;word-break:keep-all;'>{format_answer_html(_shown_a)}</div></div>",
             unsafe_allow_html=True,
         )
-        if st.checkbox("✔ 이 답을 확인했어요", key=f"home_a_check_{_today}"):
+        if st.checkbox("✔ 이 답을 확인했어요", key=f"home_a_check_{_today}_{sum(ord(c) for c in _hq) % 99999}"):
             st.success("확인 완료! 내일은 다른 질문이 기다리고 있어요.")
+        if not _row.get("day_stem"):
+            if st.button("🔮 내 명식으로 정확히 보기 (1분 등록)", type="primary", use_container_width=True, key="home_q_register"):
+                go("birth")
 
     # --- 전환 퍼널: 머물 이유 · 전자책 이유 · 상담 이유 ---
     st.markdown(
