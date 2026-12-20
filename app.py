@@ -679,7 +679,28 @@ st.markdown(
     padding: 12px 14px !important;
   }
   div[data-testid="stChatMessage"] * { color: var(--text-main) !important; }
-  div[data-testid="stChatInput"] { background-color: #091124 !important; bottom: calc(78px + env(safe-area-inset-bottom, 0px)) !important; }
+  div[data-testid="stBottom"], div[data-testid="stBottomBlockContainer"] {
+    background: var(--bg-deep) !important;
+    background-color: var(--bg-deep) !important;
+  }
+  div[data-testid="stChatInput"] {
+    background-color: transparent !important;
+    bottom: calc(78px + env(safe-area-inset-bottom, 0px)) !important;
+    width: calc(100% - 2rem) !important;
+    max-width: 488px !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+  }
+  div[data-testid="stChatInput"] > div {
+    background-color: #101a30 !important;
+    border: 1px solid var(--border-gold) !important;
+    border-radius: 14px !important;
+  }
+  div[data-testid="stChatInput"] textarea {
+    background-color: transparent !important;
+    color: var(--text-main) !important;
+  }
+  div[data-testid="stChatInput"] textarea::placeholder { color: var(--text-muted) !important; }
 
   .stRadio label, .stDateInput label, .stNumberInput label, .stSelectbox label, .stTextInput label, .stTextArea label, .stCheckbox label {
     color: var(--gold-primary) !important;
@@ -2066,23 +2087,30 @@ def reflow_ebook_text(text):
         for ln in lines:
             if not merged:
                 merged = ln
-            elif merged.endswith(("(", "·", ",", "、")) or ln.startswith((")", "]", "·", ",")):
+            elif merged.endswith(("(", "·", "、")) or ln.startswith((")", "]", "·", ",")):
+                merged += ln
+            elif merged.count("(") > merged.count(")"):
                 merged += ln
             elif len(ln) <= 2 or len(merged.split()[-1]) <= 1:
+                merged += ln
+            elif len(ln.split()[0]) == 1 and not merged.endswith((".", ",", "다", "요")):
                 merged += ln
             else:
                 merged += " " + ln
         merged = re.sub(r"\s+([,.!?%)\]])", r"\1", merged)
         merged = re.sub(r"\(\s+", "(", merged)
         merged = re.sub(r"\(\s*([^)]*?)\s+([^)]*?)\)", r"(\1\2)", merged)
-        return re.sub(r"\s{2,}", " ", merged).strip()
+        merged = re.sub(r"\s{2,}", " ", merged).strip()
+        for _term in ["자평진전", "궁통보감", "적천수", "연해자평", "삼명통회", "명리정종",
+                      "병약론", "조후론", "격국론", "상신론", "손상", "성패"]:
+            merged = re.sub(r"\s".join(list(_term)), _term, merged)
+        merged = re.sub(r"\s*·\s*", "·", merged)
+        return merged
 
     def is_heading(ln):
         if len(ln) > 42:
             return False
-        if re.match(r"^(CHAPTER|제\s*\d+\s*[장절편]|【.+】|\d+\s*[.)]\s*\S|■|◆|▶)", ln):
-            return True
-        return len(ln) <= 24 and not ln.endswith((".", ",", "다", "요", "음", "임")) and ln.count(" ") <= 4
+        return bool(re.match(r"^(CHAPTER|제\s*\d+\s*[장절편]|【.+】|■|◆|▶)", ln))
 
     html_parts = []
     state = {"first": True}
