@@ -801,6 +801,17 @@ st.markdown(
     background-color: #101a30 !important;
     color: var(--text-main) !important;
   }
+  [role="listbox"], ul[role="listbox"], div[data-baseweb="menu"] {
+    background-color: #101a30 !important;
+    border: 1px solid var(--border-gold) !important;
+    border-radius: 10px !important;
+  }
+  [role="listbox"] *, [role="option"], div[data-baseweb="menu"] * {
+    background-color: transparent !important;
+    color: #ffffff !important;
+    opacity: 1 !important;
+  }
+  [role="option"]:hover { background-color: rgba(230, 193, 122, 0.18) !important; }
   div[data-baseweb="popover"] {
     background-color: #101a30 !important;
     border: 1px solid var(--border-gold) !important;
