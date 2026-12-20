@@ -1676,11 +1676,13 @@ def _caution_list(row):
         out.append("관성 과다: 책임과 압박을 혼자 떠안기 쉽습니다. 거절할 일은 거절해야 몸이 버팁니다.")
     if gods.get("재성", 0) == 0:
         out.append("재성 부재: 돈 흐름의 기복이 크기 쉬우니 현금흐름 관리와 비상금을 먼저 챙기세요.")
-    for name, p1, p2, kind in rels:
-        if kind == "충":
-            where = "배우자궁" if "일주" in (p1, p2) else ("직업·부모 자리" if "월주" in (p1, p2) else "자리")
-            out.append(f"{name}: {where}에 변화·이동의 기운이 있어, 큰 결정은 서두르지 말고 한 번 더 확인하세요.")
-            break
+    chungs = [r for r in rels if r[3] == "충"]
+    if chungs:
+        # 충이 여럿이면 배우자궁(일주) 충을 먼저 짚는다
+        chungs.sort(key=lambda r: 0 if "일주" in (r[1], r[2]) else (1 if "월주" in (r[1], r[2]) else 2))
+        name, p1, p2, _ = chungs[0]
+        where = "배우자궁" if "일주" in (p1, p2) else ("직업·부모 자리" if "월주" in (p1, p2) else "자리")
+        out.append(f"{name}: {where}에 변화·이동의 기운이 있어, 큰 결정은 서두르지 말고 한 번 더 확인하세요.")
     if any(r[3] == "형" for r in rels):
         out.append("형살: 시비·구설이 붙기 쉬우니 계약과 약속은 문서로 확인하세요.")
     return out[:4]
