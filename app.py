@@ -926,8 +926,9 @@ st.markdown(
   }
   .nawoon-nav-link span {
     font-family: var(--font-serif);
-    font-size: 11.5px;
+    font-size: 11px;
     font-weight: 600;
+    white-space: nowrap;
   }
   .nawoon-nav-link.active {
     color: var(--gold-bright) !important;
@@ -3647,6 +3648,7 @@ def nav_bar():
         ("daily", "오늘", '<circle cx="12" cy="12" r="4.5"/><line x1="12" y1="2.5" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="21.5"/><line x1="2.5" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="21.5" y2="12"/><line x1="5.2" y1="5.2" x2="7" y2="7"/><line x1="17" y1="17" x2="18.8" y2="18.8"/><line x1="18.8" y1="5.2" x2="17" y2="7"/><line x1="7" y1="17" x2="5.2" y2="18.8"/>'),
         ("premium", "플랜", '<circle cx="12" cy="12" r="9"/><polygon points="15.5 8.5 13.8 13.8 8.5 15.5 10.2 10.2 15.5 8.5"/>'),
         ("ebook", "전자책", '<path d="M2 4h6a4 4 0 0 1 4 4v12a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v12a3 3 0 0 1 3-3h7z"/>'),
+        ("admin", "관리자", '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/><circle cx="12" cy="16" r="1.6"/>'),
     ]
 
     links_html = "".join(
