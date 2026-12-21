@@ -72,6 +72,10 @@ SESSION_SAJU_FILE = "nawoon_saju_session.json"
 PDF_FILES = ["전자책.pdf", "전자책-1.pdf"]
 
 DEFAULT_ADMIN_EMAILS = ["kss01022654242@gmail.com", "admin@nawoon.com"]
+# 관리자 2단계 비밀번호(6자리) — 평문 없이 PBKDF2 해시만 저장
+ADMIN_PIN_SALT_B64 = "j49e7sBKPpVsuQR17ub0Ag=="
+ADMIN_PIN_HASH_B64 = "bKjjxWFjFJ4tNng55Zu0rrMOpMvW/UElfan0yX7MVzw="
+ADMIN_PIN_ITERATIONS = 200000
 PURCHASE_CONTACT_EMAIL = "kss01022654242@gmail.com"
 
 FREE_CHAT_LIMIT = 3
@@ -897,7 +901,7 @@ st.markdown(
     backdrop-filter: blur(16px);
     border-top: 1px solid var(--border-gold-strong);
     display: grid;
-    grid-template-columns: repeat(6, 1fr);
+    grid-template-columns: repeat(7, 1fr);
     z-index: 9999;
     padding: 6px 4px calc(8px + env(safe-area-inset-bottom, 0px));
     box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.75);
@@ -1621,6 +1625,19 @@ def go(page):
 def check_admin(email):
     norm = (email or "").strip().lower()
     st.session_state.is_admin = bool(norm and norm in get_admin_emails())
+
+
+def verify_admin_pin(pin):
+    pin = (pin or "").strip()
+    if len(pin) != 6 or not pin.isdigit():
+        return False
+    try:
+        salt = base64.b64decode(ADMIN_PIN_SALT_B64)
+        expected = base64.b64decode(ADMIN_PIN_HASH_B64)
+        actual = hashlib.pbkdf2_hmac("sha256", pin.encode(), salt, ADMIN_PIN_ITERATIONS)
+        return hmac.compare_digest(actual, expected)
+    except Exception:
+        return False
 
 
 # ==========================================
@@ -5464,14 +5481,6 @@ def page_pdf_order():
 
 
 def page_admin():
-    st.markdown("#### 📩 구독 요청 승인")
-    for _r in list_subscription_requests():
-        st.write(f"#{_r['id']} {_r['created_at']} · {_r['email']} · {_r['plan']} · {_r['name']} · {_r['phone']} · {_r['memo']} · 상태: {_r['status']}")
-        if _r['status'] == '대기' and _r['plan'] in ('PLUS', 'PRO'):
-            if st.button(f"승인 #{_r['id']}", key=f"approve_req_{_r['id']}"):
-                approve_subscription_request(_r['id'], _r['email'], _r['plan'])
-                st.success("승인 완료"); st.rerun()
-
     nav_bar()
     st.markdown("### 🛠️ 관리자 설정")
     st.caption("이 페이지는 관리자 전용입니다. 관리자 메일 설정, 고객 구독/전자책 락 해제 및 비밀번호 관리, API 키 및 지식베이스를 관리할 수 있습니다.")
@@ -5488,8 +5497,37 @@ def page_admin():
     if st.session_state.get("is_admin"):
         st.success(f"✅ 관리자 권한이 확인되었습니다. ({st.session_state.email})")
     else:
-        st.warning(f"⚠️ 등록된 관리자 이메일을 입력해주세요. (등록됨: {', '.join(get_admin_emails())})")
+        st.session_state["admin_pin_ok"] = False
+        st.warning("⚠️ 등록된 관리자 이메일을 입력해주세요.")
         return
+
+    # --- 2단계 인증: 6자리 비밀번호 ---
+    if not st.session_state.get("admin_pin_ok"):
+        st.markdown("#### 🔐 2단계 인증")
+        st.caption("관리자 비밀번호 6자리를 입력해야 통계·예약 관리가 보입니다.")
+        with st.form("admin_pin_form"):
+            pin_in = st.text_input("관리자 비밀번호 6자리", type="password", max_chars=6, placeholder="6자리 숫자")
+            pin_btn = st.form_submit_button("확인", use_container_width=True)
+        if pin_btn:
+            if verify_admin_pin(pin_in):
+                st.session_state["admin_pin_ok"] = True
+                st.session_state["admin_pin_fails"] = 0
+                st.rerun()
+            else:
+                st.session_state["admin_pin_fails"] = int(st.session_state.get("admin_pin_fails", 0)) + 1
+                st.error("비밀번호가 맞지 않습니다. 6자리 숫자를 다시 확인해 주세요.")
+        return
+    if st.button("🔒 관리자 잠그기", key="admin_lock_btn"):
+        st.session_state["admin_pin_ok"] = False
+        st.rerun()
+
+    st.markdown("#### 📩 구독 요청 승인")
+    for _r in list_subscription_requests():
+        st.write(f"#{_r['id']} {_r['created_at']} · {_r['email']} · {_r['plan']} · {_r['name']} · {_r['phone']} · {_r['memo']} · 상태: {_r['status']}")
+        if _r['status'] == '대기' and _r['plan'] in ('PLUS', 'PRO'):
+            if st.button(f"승인 #{_r['id']}", key=f"approve_req_{_r['id']}"):
+                approve_subscription_request(_r['id'], _r['email'], _r['plan'])
+                st.success("승인 완료"); st.rerun()
 
     # --- 방문자·이용 통계 ---
     st.divider()
