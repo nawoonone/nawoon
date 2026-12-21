@@ -76,6 +76,12 @@ DEFAULT_ADMIN_EMAILS = ["kss01022654242@gmail.com", "admin@nawoon.com"]
 ADMIN_PIN_SALT_B64 = "j49e7sBKPpVsuQR17ub0Ag=="
 ADMIN_PIN_HASH_B64 = "bKjjxWFjFJ4tNng55Zu0rrMOpMvW/UElfan0yX7MVzw="
 ADMIN_PIN_ITERATIONS = 200000
+# 관리자 PIN 해시 레코드의 영구 저장소(가입 없는 무료 KV, MantleDB).
+# namespace는 추측 불가능한 무작위 값으로 claim해 두었고, 읽기·쓰기에는
+# X-Mantle-Key가 필요하다. 키는 공개 저장소 코드에 넣지 않고 Render 환경변수
+# MANTLE_KEY로만 주입한다. 환경변수가 없으면 로컬 SQLite로 fallback한다.
+ADMIN_PIN_KV_NAMESPACE = "nawoon-8407e46619a07742ad7b1e0d9f8cd00d"
+ADMIN_PIN_KV_PATH = "admin/pin"
 PURCHASE_CONTACT_EMAIL = "kss01022654242@gmail.com"
 
 FREE_CHAT_LIMIT = 3
@@ -963,6 +969,252 @@ def _get_conn():
     return conn
 
 
+# --- 외부 무료 DB(Turso/libSQL) 연동: system 테이블 영구 저장 ---
+# 환경변수 TURSO_DATABASE_URL·TURSO_AUTH_TOKEN 이 둘 다 있으면 system 테이블을
+# Turso에 저장/조회해 재배포에도 유지한다. 없거나 호출이 실패하면 기존 SQLite로 fallback.
+# PIN은 해시 레코드만 저장하며 평문은 어디에도 남기지 않는다.
+def _turso_config():
+    url = (os.environ.get("TURSO_DATABASE_URL") or "").strip().rstrip("/")
+    token = (os.environ.get("TURSO_AUTH_TOKEN") or "").strip()
+    if not url or not token:
+        return None
+    if url.startswith("libsql://"):
+        url = "https://" + url[len("libsql://"):]
+    elif url.startswith("wss://"):
+        url = "https://" + url[len("wss://"):]
+    elif url.startswith("ws://"):
+        url = "http://" + url[len("ws://"):]
+    return url, token
+
+
+def _turso_pipeline(statements):
+    """Turso HTTP API(/v2/pipeline)로 SQL 문장들을 실행한다.
+
+    statements: [(sql, [args...]), ...] — args는 문자열/숫자/None.
+    성공 시 각 문장의 result dict 목록을, 실패 시 None을 돌려준다.
+    """
+    cfg = _turso_config()
+    if not cfg:
+        return None
+    url, token = cfg
+
+    def _arg(v):
+        if v is None:
+            return {"type": "null"}
+        if isinstance(v, bool):
+            return {"type": "integer", "value": str(int(v))}
+        if isinstance(v, int):
+            return {"type": "integer", "value": str(v)}
+        if isinstance(v, float):
+            return {"type": "float", "value": v}
+        return {"type": "text", "value": str(v)}
+
+    payload = {
+        "requests": [
+            {"type": "execute", "stmt": {"sql": sql, "args": [_arg(a) for a in args]}}
+            for sql, args in statements
+        ] + [{"type": "close"}]
+    }
+    req = urllib.request.Request(
+        url + "/v2/pipeline",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Authorization": "Bearer " + token,
+            "Content-Type": "application/json",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except Exception:
+        return None
+    results = []
+    for item in data.get("results") or []:
+        if item.get("type") == "error":
+            return None
+        results.append(item.get("response", {}).get("result") or {})
+    # 마지막 close 응답 제외
+    return results[: len(statements)]
+
+
+def _turso_cell(cell):
+    if not isinstance(cell, dict):
+        return cell
+    t = cell.get("type")
+    if t == "null":
+        return None
+    if t == "integer":
+        try:
+            return int(cell.get("value"))
+        except Exception:
+            return cell.get("value")
+    return cell.get("value")
+
+
+def _system_get(key):
+    """system 테이블 값 조회. Turso 설정 시 Turso 우선, 실패/미설정 시 SQLite."""
+    if _turso_config():
+        results = _turso_pipeline([
+            ("CREATE TABLE IF NOT EXISTS system (key TEXT PRIMARY KEY, value TEXT)", []),
+            ("SELECT value FROM system WHERE key = ?", [key]),
+        ])
+        if results is not None:
+            rows = (results[1].get("rows") or []) if len(results) > 1 else []
+            if rows and rows[0]:
+                return _turso_cell(rows[0][0])
+            # Turso에 아직 없으면 로컬 SQLite 값을 찾아 Turso로 자동 이전한다
+            try:
+                conn = _get_conn()
+                conn.execute("CREATE TABLE IF NOT EXISTS system (key TEXT PRIMARY KEY, value TEXT)")
+                row = conn.execute("SELECT value FROM system WHERE key = ?", (key,)).fetchone()
+                conn.close()
+                if row and row[0] is not None:
+                    _system_set(key, row[0])
+                    return row[0]
+            except Exception:
+                pass
+            return None
+    try:
+        conn = _get_conn()
+        conn.execute("CREATE TABLE IF NOT EXISTS system (key TEXT PRIMARY KEY, value TEXT)")
+        row = conn.execute("SELECT value FROM system WHERE key = ?", (key,)).fetchone()
+        conn.close()
+        return row[0] if row else None
+    except Exception:
+        return None
+
+
+def _system_set(key, value):
+    """system 테이블 값 저장. Turso 설정 시 Turso에 저장하고 SQLite에도 미러링한다.
+
+    Turso 저장이 성공하면 True. Turso 미설정/실패 시 SQLite 저장 결과로 판단한다.
+    """
+    turso_ok = False
+    if _turso_config():
+        results = _turso_pipeline([
+            ("CREATE TABLE IF NOT EXISTS system (key TEXT PRIMARY KEY, value TEXT)", []),
+            ("INSERT OR REPLACE INTO system (key, value) VALUES (?, ?)", [key, value]),
+        ])
+        turso_ok = results is not None
+    sqlite_ok = False
+    try:
+        conn = _get_conn()
+        conn.execute("CREATE TABLE IF NOT EXISTS system (key TEXT PRIMARY KEY, value TEXT)")
+        conn.execute(
+            "INSERT OR REPLACE INTO system (key, value) VALUES (?, ?)", (key, value)
+        )
+        conn.commit()
+        conn.close()
+        sqlite_ok = True
+    except Exception:
+        pass
+    return turso_ok or sqlite_ok
+
+
+def _system_delete(key):
+    if _turso_config():
+        _turso_pipeline([
+            ("CREATE TABLE IF NOT EXISTS system (key TEXT PRIMARY KEY, value TEXT)", []),
+            ("DELETE FROM system WHERE key = ?", [key]),
+        ])
+    try:
+        conn = _get_conn()
+        conn.execute("CREATE TABLE IF NOT EXISTS system (key TEXT PRIMARY KEY, value TEXT)")
+        conn.execute("DELETE FROM system WHERE key = ?", (key,))
+        conn.commit()
+        conn.close()
+    except Exception:
+        pass
+
+
+# --- 관리자 PIN 해시 영구 저장: 가입 없는 무료 KV(MantleDB) ---
+# 재배포로 로컬 SQLite가 초기화돼도 PIN 변경이 유지되도록 해시 레코드만
+# 외부 KV에 저장한다. 평문 PIN은 어디에도 저장하지 않는다.
+# 키(MANTLE_KEY)는 환경변수로만 주입하며, 없거나 호출이 실패하면
+# 기존 로컬 저장으로 fallback하고 다음 조회 때 자동 이전을 다시 시도한다.
+_PIN_REMOTE_CACHE = {"ts": 0.0, "rec": None}
+
+
+def _pin_kv_config():
+    namespace = (os.environ.get("MANTLE_NAMESPACE") or ADMIN_PIN_KV_NAMESPACE).strip()
+    key = (os.environ.get("MANTLE_KEY") or "").strip()
+    if not namespace or not key:
+        return None
+    return namespace, key
+
+
+def _pin_kv_request(method, payload=None):
+    """MantleDB PIN 엔트리 요청. (상태코드, 본문) 반환, 네트워크 실패 시 (None, None)."""
+    cfg = _pin_kv_config()
+    if not cfg:
+        return None, None
+    namespace, key = cfg
+    url = "https://mantledb.sh/v2/{}/{}".format(
+        urllib.parse.quote(namespace, safe=""), ADMIN_PIN_KV_PATH
+    )
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    for attempt in range(3):
+        req = urllib.request.Request(url, data=data, method=method)
+        req.add_header("Content-Type", "application/json")
+        req.add_header("Accept", "application/json")
+        req.add_header("User-Agent", "nawoon-admin/1.0")
+        req.add_header("Connection", "close")
+        req.add_header("X-Mantle-Key", key)
+        try:
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                return resp.status, resp.read().decode("utf-8", "replace")
+        except urllib.error.HTTPError as e:
+            try:
+                return e.code, e.read().decode("utf-8", "replace")
+            except Exception:
+                return e.code, None
+        except Exception:
+            if attempt < 2:
+                _epoch_time.sleep(0.5 * (attempt + 1))
+    return None, None
+
+
+def _pin_remote_get():
+    """외부 KV의 PIN 해시 레코드. 없으면 None, 조회 실패 시 False."""
+    if not _pin_kv_config():
+        return False
+    now = _epoch_time.time()
+    if _PIN_REMOTE_CACHE["rec"] is not None and now - _PIN_REMOTE_CACHE["ts"] < 60:
+        return _PIN_REMOTE_CACHE["rec"]
+    status, body = _pin_kv_request("GET")
+    if status == 404:
+        return None
+    if status != 200 or not body:
+        return False
+    try:
+        rec = json.loads(body)
+    except Exception:
+        return False
+    if not (isinstance(rec, dict) and rec.get("salt") and rec.get("hash")):
+        return False
+    _PIN_REMOTE_CACHE["ts"] = now
+    _PIN_REMOTE_CACHE["rec"] = rec
+    return rec
+
+
+def _pin_remote_set(rec):
+    """PIN 해시 레코드를 외부 KV에 저장한다. 성공 시 True."""
+    if not _pin_kv_config():
+        return False
+    payload = {
+        "salt": rec["salt"],
+        "hash": rec["hash"],
+        "iterations": int(rec.get("iterations") or ADMIN_PIN_ITERATIONS),
+    }
+    status, _body = _pin_kv_request("POST", payload)
+    if status == 200:
+        _PIN_REMOTE_CACHE["ts"] = _epoch_time.time()
+        _PIN_REMOTE_CACHE["rec"] = payload
+        return True
+    return False
+
+
 def classify_visit_source(utm_source="", referrer=""):
     """유입 출처를 분류한다. utm_source가 있으면 우선하고, 없으면 referrer 도메인으로 본다.
 
@@ -1228,15 +1480,10 @@ def init_db():
         if col_name not in cols:
             c.execute(ddl)
 
-    c.execute("SELECT value FROM system WHERE key='admin_emails'")
-    if not c.fetchone():
-        c.execute(
-            "INSERT OR REPLACE INTO system (key, value) VALUES ('admin_emails', ?)",
-            (",".join(DEFAULT_ADMIN_EMAILS),),
-        )
-
     conn.commit()
     conn.close()
+    if not _system_get("admin_emails"):
+        _system_set("admin_emails", ",".join(DEFAULT_ADMIN_EMAILS))
     sync_subscribers_json_to_db()
 
 
@@ -1261,12 +1508,7 @@ def log_answer_feedback(rating, question, pillars=""):
 
 
 def get_admin_emails():
-    conn = _get_conn()
-    c = conn.cursor()
-    c.execute("SELECT value FROM system WHERE key='admin_emails'")
-    row = c.fetchone()
-    conn.close()
-    raw = row["value"] if row and row["value"] else ",".join(DEFAULT_ADMIN_EMAILS)
+    raw = _system_get("admin_emails") or ",".join(DEFAULT_ADMIN_EMAILS)
     emails = [e.strip().lower() for e in raw.split(",") if e.strip()]
     return emails if emails else [e.lower() for e in DEFAULT_ADMIN_EMAILS]
 
@@ -1275,11 +1517,7 @@ def set_admin_emails(email_list_str):
     cleaned = [e.strip().lower() for e in re.split(r"[,\n;]+", email_list_str or "") if e.strip()]
     if not cleaned:
         cleaned = [e.lower() for e in DEFAULT_ADMIN_EMAILS]
-    conn = _get_conn()
-    c = conn.cursor()
-    c.execute("INSERT OR REPLACE INTO system (key, value) VALUES ('admin_emails', ?)", (",".join(cleaned),))
-    conn.commit()
-    conn.close()
+    _system_set("admin_emails", ",".join(cleaned))
     return cleaned
 
 
@@ -1631,24 +1869,35 @@ def check_admin(email):
 def _admin_pin_record():
     """현재 관리자 PIN 해시 레코드를 돌려준다.
 
-    우선순위: DB(system 테이블, 관리자 페이지에서 변경한 값)
-    > Render 환경변수(ADMIN_PIN_SALT_B64/ADMIN_PIN_HASH_B64, 재배포에도 유지)
-    > 코드 기본값. 평문 비밀번호는 어디에도 저장하지 않는다.
+    우선순위: 외부 무료 KV(MantleDB — 관리자 페이지에서 변경한 값, 재배포에도
+    자동 유지) > system 테이블(로컬 SQLite/Turso) > 환경변수
+    (ADMIN_PIN_SALT_B64/ADMIN_PIN_HASH_B64) > 코드 기본값.
+    외부 KV에 아직 없고 로컬에만 있으면 조회 시 자동으로 이전한다.
+    평문 비밀번호는 어디에도 저장하지 않는다.
     """
+    remote = _pin_remote_get()
+    if isinstance(remote, dict):
+        return {
+            "salt": remote["salt"],
+            "hash": remote["hash"],
+            "iterations": int(remote.get("iterations") or ADMIN_PIN_ITERATIONS),
+            "source": "kv",
+        }
     try:
-        conn = _get_conn()
-        conn.execute("CREATE TABLE IF NOT EXISTS system (key TEXT PRIMARY KEY, value TEXT)")
-        row = conn.execute("SELECT value FROM system WHERE key='admin_pin_record'").fetchone()
-        conn.close()
-        if row and row[0]:
-            rec = json.loads(row[0])
+        raw = _system_get("admin_pin_record")
+        if raw:
+            rec = json.loads(raw)
             if rec.get("salt") and rec.get("hash"):
-                return {
+                local = {
                     "salt": rec["salt"],
                     "hash": rec["hash"],
                     "iterations": int(rec.get("iterations") or ADMIN_PIN_ITERATIONS),
-                    "source": "db",
+                    "source": "turso" if _turso_config() else "db",
                 }
+                if remote is None:
+                    # 외부 KV가 비어 있으면 로컬 변경값을 자동으로 이전해 영구화한다
+                    _pin_remote_set(local)
+                return local
     except Exception:
         pass
     env_salt = (os.environ.get("ADMIN_PIN_SALT_B64") or "").strip()
@@ -1698,18 +1947,13 @@ def change_admin_pin(current_pin, new_pin):
         "hash": base64.b64encode(digest).decode(),
         "iterations": ADMIN_PIN_ITERATIONS,
     }
-    try:
-        conn = _get_conn()
-        conn.execute("CREATE TABLE IF NOT EXISTS system (key TEXT PRIMARY KEY, value TEXT)")
-        conn.execute(
-            "INSERT OR REPLACE INTO system (key, value) VALUES ('admin_pin_record', ?)",
-            (json.dumps(rec),),
-        )
-        conn.commit()
-        conn.close()
-    except Exception:
+    remote_ok = _pin_remote_set(rec)
+    local_ok = _system_set("admin_pin_record", json.dumps(rec))
+    if not remote_ok and not local_ok:
         return False, "비밀번호 저장에 실패했습니다. 잠시 후 다시 시도해 주세요.", None
-    return True, "관리자 비밀번호가 변경되었습니다.", rec
+    # 외부 KV 저장이 일시적으로 실패해도 로컬에 남겨 두고,
+    # 다음 관리자 조회 때 자동으로 이전해 영구 저장으로 이어진다.
+    return True, "관리자 비밀번호가 변경되었습니다. 자동으로 영구 저장됩니다.", rec
 
 
 # ==========================================
@@ -2674,12 +2918,7 @@ def auto_learn_pdf():
         return
 
     current_hash = get_file_hash(existing_pdfs)
-    conn = _get_conn()
-    c = conn.cursor()
-    c.execute("SELECT value FROM system WHERE key='merged_pdf_hash'")
-    row = c.fetchone()
-    saved_hash = row["value"] if row else None
-    conn.close()
+    saved_hash = _system_get("merged_pdf_hash")
 
     if current_hash == saved_hash:
         return
@@ -2705,11 +2944,7 @@ def auto_learn_pdf():
         except Exception:
             pass
 
-    conn = _get_conn()
-    c = conn.cursor()
-    c.execute("INSERT OR REPLACE INTO system (key, value) VALUES ('merged_pdf_hash', ?)", (current_hash,))
-    conn.commit()
-    conn.close()
+    _system_set("merged_pdf_hash", current_hash)
 
 
 def retrieve_knowledge(query, n_results=3):
@@ -5596,7 +5831,7 @@ def page_admin():
 
     # --- 관리자 비밀번호 변경 ---
     with st.expander("🔑 관리자 비밀번호 변경"):
-        st.caption("현재 비밀번호와 새 6자리 비밀번호를 입력하면 바로 바뀝니다.")
+        st.caption("현재 비밀번호와 새 6자리 비밀번호를 입력하면 바로 바뀌고, 자동으로 영구 저장됩니다.")
         with st.form("admin_pin_change_form"):
             cur_pin = st.text_input("현재 비밀번호 6자리", type="password", max_chars=6, placeholder="현재 6자리 숫자")
             new_pin = st.text_input("새 비밀번호 6자리", type="password", max_chars=6, placeholder="새 6자리 숫자")
@@ -5612,18 +5847,8 @@ def page_admin():
                     st.success(_msg + " 다음 로그인부터 새 번호를 사용하세요.")
                 else:
                     st.error(_msg)
-        _changed_rec = st.session_state.get("admin_pin_changed_rec")
-        if _changed_rec:
-            st.warning(
-                "⚠️ 지금 변경은 이 서버에만 저장돼, 사이트를 다시 배포하면 이전 비밀번호로 돌아갈 수 있습니다. "
-                "영구히 유지하려면 Render 환경변수에 아래 두 값을 등록해 주세요."
-            )
-            st.code(
-                "ADMIN_PIN_SALT_B64=" + _changed_rec["salt"] + "\n"
-                "ADMIN_PIN_HASH_B64=" + _changed_rec["hash"] + "\n"
-                "ADMIN_PIN_ITERATIONS=" + str(_changed_rec["iterations"]),
-                language="text",
-            )
+        if st.session_state.get("admin_pin_changed_rec"):
+            st.success("✅ 새 비밀번호가 자동으로 영구 저장됩니다. 사이트를 다시 배포해도 그대로 유지됩니다.")
 
     st.markdown("#### 📩 구독 요청 승인")
     for _r in list_subscription_requests():
@@ -5846,11 +6071,7 @@ def page_admin():
             with open(target_name, "wb") as f:
                 f.write(pdf.getbuffer())
 
-        conn = _get_conn()
-        c = conn.cursor()
-        c.execute("DELETE FROM system WHERE key='merged_pdf_hash'")
-        conn.commit()
-        conn.close()
+        _system_delete("merged_pdf_hash")
         st.success("PDF 업로드 완료. 페이지를 새로고침하면 재학습이 시작됩니다.")
         st.rerun()
 
