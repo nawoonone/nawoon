@@ -12,6 +12,8 @@ import hmac
 import base64
 import urllib.request
 import urllib.parse
+import time as _epoch_time
+import uuid
 from email.message import EmailMessage
 from collections import Counter
 from datetime import date, datetime, time, timedelta, timezone
@@ -77,6 +79,24 @@ PLUS_CHAT_LIMIT = 30
 PRO_CHAT_LIMIT = 9999
 
 VALID_TABS = {"home", "chat", "result", "daily", "birth", "timeline", "premium", "ebook", "admin", "reserve", "pdf"}
+
+# 방문자 분석: 페이지 이름과 유입 출처 분류 (개인정보·IP 원문은 저장하지 않는다)
+PAGE_LABELS = {
+    "home": "홈", "chat": "AI상담", "result": "명식", "birth": "명식 등록",
+    "timeline": "대운 흐름", "daily": "오늘운세", "premium": "플랜",
+    "ebook": "전자책", "reserve": "상담예약", "pdf": "총운PDF", "admin": "관리자",
+}
+SOURCE_ALIASES = {
+    "instagram": "인스타그램", "insta": "인스타그램", "ig": "인스타그램",
+    "threads": "스레드", "thread": "스레드",
+    "tiktok": "틱톡", "youtube": "유튜브", "yt": "유튜브", "shorts": "유튜브",
+    "facebook": "페이스북", "fb": "페이스북",
+    "kakao": "카카오", "kakaotalk": "카카오", "kakaochannel": "카카오",
+    "google": "구글", "blogspot": "구글 블로그", "googleblog": "구글 블로그",
+    "naver": "네이버", "naverblog": "네이버 블로그", "expert": "네이버 엑스퍼트",
+    "kmong": "크몽", "latpeed": "래피드", "upaper": "유페이퍼",
+    "soomgo": "숨고", "direct": "직접 방문", "qr": "QR코드",
+}
 
 # 상담 예약 (입금 순 확정)
 RESERVATION_PHONE = "010-3929-6465"
@@ -938,6 +958,107 @@ def _get_conn():
     return conn
 
 
+def classify_visit_source(utm_source="", referrer=""):
+    """유입 출처를 분류한다. utm_source가 있으면 우선하고, 없으면 referrer 도메인으로 본다.
+
+    전체 URL·IP·개인정보는 저장하지 않고 출처 이름만 돌려준다.
+    """
+    utm = re.sub(r"[^0-9a-zA-Z가-힣_-]", "", str(utm_source or "").strip().lower())[:30]
+    if utm:
+        return SOURCE_ALIASES.get(utm, utm)
+    ref = str(referrer or "").strip().lower()
+    if not ref:
+        return "직접 방문"
+    try:
+        host = urllib.parse.urlparse(ref).netloc or ref
+    except Exception:
+        host = ref
+    host = host.split(":")[0]
+    if "nawoon.onrender.com" in host:
+        return "사이트 내부"
+    domain_map = [
+        ("instagram", "인스타그램"), ("threads", "스레드"), ("tiktok", "틱톡"),
+        ("youtube", "유튜브"), ("youtu.be", "유튜브"),
+        ("facebook", "페이스북"), ("fb.com", "페이스북"), ("fb.watch", "페이스북"),
+        ("kakao", "카카오"), ("blogspot", "구글 블로그"), ("google", "구글"),
+        ("expert.naver", "네이버 엑스퍼트"), ("blog.naver", "네이버 블로그"),
+        ("naver", "네이버"), ("kmong", "크몽"), ("latpeed", "래피드"),
+        ("upaper", "유페이퍼"), ("soomgo", "숨고"),
+    ]
+    for needle, label in domain_map:
+        if needle in host:
+            return label
+    return "기타 사이트"
+
+
+def _analytics_session_hash():
+    if not st.session_state.get("_analytics_session_hash"):
+        raw = uuid.uuid4().hex
+        st.session_state["_analytics_session_hash"] = hashlib.sha256(raw.encode()).hexdigest()[:32]
+    return st.session_state["_analytics_session_hash"]
+
+
+def _ensure_analytics_tables(conn):
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS page_views (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            visit_date TEXT, tab TEXT DEFAULT '', source TEXT DEFAULT '',
+            session_hash TEXT DEFAULT '', entered_at REAL DEFAULT 0,
+            duration_sec REAL DEFAULT 0, created_at TEXT DEFAULT ''
+        )"""
+    )
+    cols = {info[1] for info in conn.execute("PRAGMA table_info(visits)").fetchall()}
+    if cols and "source" not in cols:
+        conn.execute("ALTER TABLE visits ADD COLUMN source TEXT DEFAULT ''")
+    if cols and "session_hash" not in cols:
+        conn.execute("ALTER TABLE visits ADD COLUMN session_hash TEXT DEFAULT ''")
+
+
+def track_page_view(tab):
+    """페이지 진입을 기록하고, 이전 페이지 체류 시간을 추정해 저장한다.
+
+    같은 페이지에서 다시 그려질 때마다 체류 시간을 갱신하므로, 창을 닫아도
+    마지막 상호작용까지의 시간이 남는다. 관리자 페이지는 통계에서 제외한다.
+    """
+    try:
+        now = _epoch_time.time()
+        current = st.session_state.get("_analytics_tab", "")
+        row_id = st.session_state.get("_analytics_row_id")
+        entered = float(st.session_state.get("_analytics_entered_at") or now)
+        conn = _get_conn()
+        _ensure_analytics_tables(conn)
+        if current == tab and row_id:
+            conn.execute(
+                "UPDATE page_views SET duration_sec=? WHERE id=?",
+                (min(max(now - entered, 0), 3600), row_id),
+            )
+            conn.commit(); conn.close()
+            return
+        if row_id:
+            conn.execute(
+                "UPDATE page_views SET duration_sec=? WHERE id=?",
+                (min(max(now - entered, 0), 3600), row_id),
+            )
+        if tab == "admin" or tab not in VALID_TABS:
+            st.session_state["_analytics_tab"] = tab
+            st.session_state["_analytics_row_id"] = None
+            st.session_state["_analytics_entered_at"] = now
+            conn.commit(); conn.close()
+            return
+        cur = conn.execute(
+            "INSERT INTO page_views (visit_date, tab, source, session_hash, entered_at, duration_sec, created_at)"
+            " VALUES (?, ?, ?, ?, ?, 0, ?)",
+            (_today_str(), tab, st.session_state.get("_visit_source", "직접 방문"),
+             _analytics_session_hash(), now, _now_kst().strftime("%Y-%m-%d %H:%M:%S")),
+        )
+        st.session_state["_analytics_tab"] = tab
+        st.session_state["_analytics_row_id"] = cur.lastrowid
+        st.session_state["_analytics_entered_at"] = now
+        conn.commit(); conn.close()
+    except Exception:
+        pass
+
+
 def hash_password(raw_password):
     pw = (raw_password or "").strip()
     if not pw:
@@ -1032,8 +1153,20 @@ def init_db():
     )
     c.execute("""CREATE TABLE IF NOT EXISTS system (key TEXT PRIMARY KEY, value TEXT)""")
     c.execute("""CREATE TABLE IF NOT EXISTS visits (
-        id INTEGER PRIMARY KEY AUTOINCREMENT, visit_date TEXT, tab TEXT DEFAULT '', created_at TEXT DEFAULT ''
+        id INTEGER PRIMARY KEY AUTOINCREMENT, visit_date TEXT, tab TEXT DEFAULT '', created_at TEXT DEFAULT '',
+        source TEXT DEFAULT '', session_hash TEXT DEFAULT ''
     )""")
+    c.execute("""CREATE TABLE IF NOT EXISTS page_views (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        visit_date TEXT, tab TEXT DEFAULT '', source TEXT DEFAULT '',
+        session_hash TEXT DEFAULT '', entered_at REAL DEFAULT 0,
+        duration_sec REAL DEFAULT 0, created_at TEXT DEFAULT ''
+    )""")
+    _visit_cols = {info[1] for info in c.execute("PRAGMA table_info(visits)").fetchall()}
+    if "source" not in _visit_cols:
+        c.execute("ALTER TABLE visits ADD COLUMN source TEXT DEFAULT ''")
+    if "session_hash" not in _visit_cols:
+        c.execute("ALTER TABLE visits ADD COLUMN session_hash TEXT DEFAULT ''")
     c.execute("""CREATE TABLE IF NOT EXISTS subscription_requests (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         email TEXT, plan TEXT, name TEXT, phone TEXT, memo TEXT,
@@ -1459,9 +1592,24 @@ def init_state():
     if st.session_state.email:
         check_admin(st.session_state.email)
 
+    # 유입 출처: 처음 들어올 때 한 번만 잡는다 (utm_source 우선, 없으면 referrer)
+    if not st.session_state.get("_visit_source"):
+        _utm = st.query_params.get("utm_source", "")
+        _referrer = ""
+        try:
+            _headers = st.context.headers
+            _referrer = _headers.get("Referer", "") or _headers.get("referer", "")
+        except Exception:
+            _referrer = ""
+        st.session_state["_visit_source"] = classify_visit_source(_utm, _referrer)
+        st.session_state["_visit_utm_medium"] = str(st.query_params.get("utm_medium", ""))[:30]
+        st.session_state["_visit_utm_campaign"] = str(st.query_params.get("utm_campaign", ""))[:50]
+
     qp_tab = st.query_params.get("tab", None)
     if qp_tab in VALID_TABS:
         st.session_state.page = qp_tab
+        st.query_params.clear()
+    elif st.query_params.get("utm_source"):
         st.query_params.clear()
 
 
@@ -3431,11 +3579,15 @@ def nav_bar():
         st.session_state["_visit_counted"] = True
         try:
             _conn = _get_conn()
+            _ensure_analytics_tables(_conn)
             _conn.execute(
-                "INSERT INTO visits (visit_date, tab, created_at) VALUES (?, ?, ?)",
-                (_today_str(), st.session_state.get("page", "home"), _now_kst().strftime("%Y-%m-%d %H:%M:%S")),
+                "INSERT INTO visits (visit_date, tab, created_at, source, session_hash) VALUES (?, ?, ?, ?, ?)",
+                (_today_str(), st.session_state.get("page", "home"),
+                 _now_kst().strftime("%Y-%m-%d %H:%M:%S"),
+                 st.session_state.get("_visit_source", "직접 방문"),
+                 _analytics_session_hash()),
             )
-            _conn.commit()
+            _conn.commit(); _conn.close()
         except Exception:
             pass
     cur = st.session_state.page
@@ -5354,6 +5506,43 @@ def page_admin():
         st.write(f"오늘 방문 {_v_today} · 전체 방문 {_v_total} · 회원 {_users} · 예약 {_res}건 · 총운 PDF 주문 {_pdf}건")
         for _d, _n in _v_7:
             st.caption(f"{_d}: {_n} 방문")
+
+        # --- 유입 출처 분석 ---
+        _ensure_analytics_tables(_conn)
+        st.markdown("##### 🔗 어디서 왔나요? (유입 출처)")
+        _src_rows = _conn.execute(
+            "SELECT COALESCE(NULLIF(source, ''), '기록 전 방문') AS src, COUNT(*) AS n,"
+            " SUM(CASE WHEN visit_date=? THEN 1 ELSE 0 END) AS today_n"
+            " FROM visits GROUP BY src ORDER BY n DESC",
+            (_today,),
+        ).fetchall()
+        if _src_rows:
+            for _src, _n, _tn in _src_rows:
+                _pct = (_n / _v_total * 100) if _v_total else 0
+                st.write(f"· **{_src}** — 전체 {_n}회 ({_pct:.0f}%) · 오늘 {_tn or 0}회")
+        else:
+            st.caption("아직 유입 기록이 없습니다.")
+        st.caption("홍보 링크에 ?utm_source=instagram 처럼 붙이면 출처가 정확히 잡힙니다. 이름·연락처·IP 원문은 저장하지 않습니다.")
+
+        # --- 페이지별 체류 분석 ---
+        st.markdown("##### ⏱️ 어디에 오래 머물렀나요? (페이지별 체류)")
+        _page_rows = _conn.execute(
+            "SELECT tab, COUNT(*) AS views,"
+            " AVG(CASE WHEN duration_sec > 0 THEN duration_sec END) AS avg_sec,"
+            " SUM(duration_sec) AS total_sec,"
+            " SUM(CASE WHEN visit_date=? THEN 1 ELSE 0 END) AS today_views"
+            " FROM page_views GROUP BY tab ORDER BY total_sec DESC, views DESC",
+            (_today,),
+        ).fetchall()
+        if _page_rows:
+            for _tab, _views, _avg, _total_sec, _tviews in _page_rows:
+                _label = PAGE_LABELS.get(_tab, _tab or "알 수 없음")
+                _avg_txt = f"{_avg:.0f}초" if _avg else "측정 중"
+                _total_txt = f"{(_total_sec or 0) / 60:.1f}분" if (_total_sec or 0) >= 60 else f"{(_total_sec or 0):.0f}초"
+                st.write(f"· **{_label}** — 방문 {_views}회 (오늘 {_tviews or 0}회) · 평균 체류 {_avg_txt} · 총 체류 {_total_txt}")
+            st.caption("체류 시간은 페이지 진입부터 다음 페이지로 넘어가거나 마지막으로 화면을 조작한 때까지의 추정값입니다.")
+        else:
+            st.caption("아직 페이지 체류 기록이 없습니다. 배포 후 방문부터 쌓입니다.")
         _conn.execute(
             "CREATE TABLE IF NOT EXISTS answer_feedback ("
             "id INTEGER PRIMARY KEY AUTOINCREMENT, rating TEXT, question TEXT, "
@@ -5555,6 +5744,7 @@ def main():
                 (st.success if _ok else st.warning)(_msg)
     except Exception:
         pass
+    track_page_view(st.session_state.page)
     routes.get(st.session_state.page, page_home)()
 
 
