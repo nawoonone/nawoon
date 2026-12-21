@@ -1628,17 +1628,88 @@ def check_admin(email):
     st.session_state.is_admin = bool(norm and norm in get_admin_emails())
 
 
+def _admin_pin_record():
+    """현재 관리자 PIN 해시 레코드를 돌려준다.
+
+    우선순위: DB(system 테이블, 관리자 페이지에서 변경한 값)
+    > Render 환경변수(ADMIN_PIN_SALT_B64/ADMIN_PIN_HASH_B64, 재배포에도 유지)
+    > 코드 기본값. 평문 비밀번호는 어디에도 저장하지 않는다.
+    """
+    try:
+        conn = _get_conn()
+        conn.execute("CREATE TABLE IF NOT EXISTS system (key TEXT PRIMARY KEY, value TEXT)")
+        row = conn.execute("SELECT value FROM system WHERE key='admin_pin_record'").fetchone()
+        conn.close()
+        if row and row[0]:
+            rec = json.loads(row[0])
+            if rec.get("salt") and rec.get("hash"):
+                return {
+                    "salt": rec["salt"],
+                    "hash": rec["hash"],
+                    "iterations": int(rec.get("iterations") or ADMIN_PIN_ITERATIONS),
+                    "source": "db",
+                }
+    except Exception:
+        pass
+    env_salt = (os.environ.get("ADMIN_PIN_SALT_B64") or "").strip()
+    env_hash = (os.environ.get("ADMIN_PIN_HASH_B64") or "").strip()
+    if env_salt and env_hash:
+        try:
+            env_iter = int(os.environ.get("ADMIN_PIN_ITERATIONS") or ADMIN_PIN_ITERATIONS)
+        except Exception:
+            env_iter = ADMIN_PIN_ITERATIONS
+        return {"salt": env_salt, "hash": env_hash, "iterations": env_iter, "source": "env"}
+    return {
+        "salt": ADMIN_PIN_SALT_B64,
+        "hash": ADMIN_PIN_HASH_B64,
+        "iterations": ADMIN_PIN_ITERATIONS,
+        "source": "default",
+    }
+
+
 def verify_admin_pin(pin):
     pin = (pin or "").strip()
     if len(pin) != 6 or not pin.isdigit():
         return False
     try:
-        salt = base64.b64decode(ADMIN_PIN_SALT_B64)
-        expected = base64.b64decode(ADMIN_PIN_HASH_B64)
-        actual = hashlib.pbkdf2_hmac("sha256", pin.encode(), salt, ADMIN_PIN_ITERATIONS)
+        rec = _admin_pin_record()
+        salt = base64.b64decode(rec["salt"])
+        expected = base64.b64decode(rec["hash"])
+        actual = hashlib.pbkdf2_hmac("sha256", pin.encode(), salt, int(rec["iterations"]))
         return hmac.compare_digest(actual, expected)
     except Exception:
         return False
+
+
+def change_admin_pin(current_pin, new_pin):
+    """현재 PIN 확인 후 새 PIN 해시를 DB에 저장한다. (성공 여부, 메시지, 레코드) 반환."""
+    current_pin = (current_pin or "").strip()
+    new_pin = (new_pin or "").strip()
+    if len(new_pin) != 6 or not new_pin.isdigit():
+        return False, "새 비밀번호는 6자리 숫자로 입력해 주세요.", None
+    if not verify_admin_pin(current_pin):
+        return False, "현재 비밀번호가 맞지 않습니다.", None
+    if new_pin == current_pin:
+        return False, "새 비밀번호가 현재 비밀번호와 같습니다. 다른 번호로 정해 주세요.", None
+    salt = os.urandom(16)
+    digest = hashlib.pbkdf2_hmac("sha256", new_pin.encode(), salt, ADMIN_PIN_ITERATIONS)
+    rec = {
+        "salt": base64.b64encode(salt).decode(),
+        "hash": base64.b64encode(digest).decode(),
+        "iterations": ADMIN_PIN_ITERATIONS,
+    }
+    try:
+        conn = _get_conn()
+        conn.execute("CREATE TABLE IF NOT EXISTS system (key TEXT PRIMARY KEY, value TEXT)")
+        conn.execute(
+            "INSERT OR REPLACE INTO system (key, value) VALUES ('admin_pin_record', ?)",
+            (json.dumps(rec),),
+        )
+        conn.commit()
+        conn.close()
+    except Exception:
+        return False, "비밀번호 저장에 실패했습니다. 잠시 후 다시 시도해 주세요.", None
+    return True, "관리자 비밀번호가 변경되었습니다.", rec
 
 
 # ==========================================
@@ -5522,6 +5593,37 @@ def page_admin():
     if st.button("🔒 관리자 잠그기", key="admin_lock_btn"):
         st.session_state["admin_pin_ok"] = False
         st.rerun()
+
+    # --- 관리자 비밀번호 변경 ---
+    with st.expander("🔑 관리자 비밀번호 변경"):
+        st.caption("현재 비밀번호와 새 6자리 비밀번호를 입력하면 바로 바뀝니다.")
+        with st.form("admin_pin_change_form"):
+            cur_pin = st.text_input("현재 비밀번호 6자리", type="password", max_chars=6, placeholder="현재 6자리 숫자")
+            new_pin = st.text_input("새 비밀번호 6자리", type="password", max_chars=6, placeholder="새 6자리 숫자")
+            new_pin2 = st.text_input("새 비밀번호 확인", type="password", max_chars=6, placeholder="새 번호를 한 번 더")
+            change_btn = st.form_submit_button("비밀번호 변경", use_container_width=True)
+        if change_btn:
+            if (new_pin or "").strip() != (new_pin2 or "").strip():
+                st.error("새 비밀번호와 확인 입력이 서로 다릅니다.")
+            else:
+                _ok, _msg, _rec = change_admin_pin(cur_pin, new_pin)
+                if _ok:
+                    st.session_state["admin_pin_changed_rec"] = _rec
+                    st.success(_msg + " 다음 로그인부터 새 번호를 사용하세요.")
+                else:
+                    st.error(_msg)
+        _changed_rec = st.session_state.get("admin_pin_changed_rec")
+        if _changed_rec:
+            st.warning(
+                "⚠️ 지금 변경은 이 서버에만 저장돼, 사이트를 다시 배포하면 이전 비밀번호로 돌아갈 수 있습니다. "
+                "영구히 유지하려면 Render 환경변수에 아래 두 값을 등록해 주세요."
+            )
+            st.code(
+                "ADMIN_PIN_SALT_B64=" + _changed_rec["salt"] + "\n"
+                "ADMIN_PIN_HASH_B64=" + _changed_rec["hash"] + "\n"
+                "ADMIN_PIN_ITERATIONS=" + str(_changed_rec["iterations"]),
+                language="text",
+            )
 
     st.markdown("#### 📩 구독 요청 승인")
     for _r in list_subscription_requests():
