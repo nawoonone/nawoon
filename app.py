@@ -1461,6 +1461,14 @@ def init_db():
         rating TEXT, question TEXT, pillars TEXT DEFAULT '',
         created_at TEXT DEFAULT ''
     )""")
+    # 유입 출처별 전환(구독 신청·전자책·상담 예약·총운 PDF) 추적.
+    # 이름·연락처·이메일은 저장하지 않고 출처·세션 해시·이벤트 종류만 남긴다.
+    c.execute("""CREATE TABLE IF NOT EXISTS conversion_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        event_date TEXT, event_type TEXT, detail TEXT DEFAULT '',
+        source TEXT DEFAULT '', session_hash TEXT DEFAULT '',
+        created_at TEXT DEFAULT ''
+    )""")
 
     c.execute("PRAGMA table_info(users)")
     cols = {info[1] for info in c.fetchall()}
@@ -1499,6 +1507,31 @@ def log_answer_feedback(rating, question, pillars=""):
         conn.execute(
             "INSERT INTO answer_feedback (rating, question, pillars, created_at) VALUES (?, ?, ?, ?)",
             (rating, (question or "")[:200], pillars or "", _now_kst().strftime("%Y-%m-%d %H:%M")),
+        )
+        conn.commit()
+        conn.close()
+        return True
+    except Exception:
+        return False
+
+
+def log_conversion(event_type, detail=""):
+    """전환 이벤트를 유입 출처와 함께 기록한다. 실패해도 본 흐름을 막지 않는다."""
+    try:
+        conn = _get_conn()
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS conversion_events ("
+            "id INTEGER PRIMARY KEY AUTOINCREMENT, event_date TEXT, event_type TEXT, "
+            "detail TEXT DEFAULT '', source TEXT DEFAULT '', session_hash TEXT DEFAULT '', "
+            "created_at TEXT DEFAULT '')"
+        )
+        conn.execute(
+            "INSERT INTO conversion_events (event_date, event_type, detail, source, session_hash, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            (_today_str(), str(event_type)[:40], str(detail or "")[:80],
+             st.session_state.get("_visit_source", "직접 방문"),
+             _analytics_session_hash(),
+             _now_kst().strftime("%Y-%m-%d %H:%M")),
         )
         conn.commit()
         conn.close()
@@ -1656,14 +1689,19 @@ def set_user_subscription(email, plan_tier="PLUS", unlock_ebooks=None, clear_ebo
             st.session_state["session_purchased_ebooks"] = []
         elif unlock_ebooks:
             cur_eb = set(st.session_state.get("session_purchased_ebooks") or [])
+            _new_eb = set(unlock_ebooks) - cur_eb
             cur_eb.update(unlock_ebooks)
             st.session_state["session_purchased_ebooks"] = sorted(cur_eb)
+            for _eb in sorted(_new_eb):
+                log_conversion("전자책 구입", _eb)
         return True
 
     _ensure_user_row(norm_email)
     rec = get_user_record(norm_email)
     eb_set = set() if clear_ebooks else set(rec["purchased_ebooks"])
+    _new_eb = set()
     if unlock_ebooks and not clear_ebooks:
+        _new_eb = set(unlock_ebooks) - eb_set
         eb_set.update(unlock_ebooks)
 
     eb1 = 1 if "전자책.pdf" in eb_set else 0
@@ -1689,6 +1727,8 @@ def set_user_subscription(email, plan_tier="PLUS", unlock_ebooks=None, clear_ebo
         )
     conn.commit()
     conn.close()
+    for _eb in sorted(_new_eb):
+        log_conversion("전자책 구입", _eb)
     return True
 
 
@@ -4206,6 +4246,40 @@ def page_home():
     )
     st.markdown(hero_svg_html, unsafe_allow_html=True)
 
+    # 플래시(Flash)는 요즘 브라우저에서 재생되지 않으므로, 같은 '움직이는 첫 화면'을
+    # HTML5/CSS 애니메이션 티커로 대체한다. 가벼워서 휴대폰에서도 바로 뜬다.
+    st.markdown(
+        """
+        <style>
+        @keyframes nawoonTicker { 0% { transform: translateX(0); } 100% { transform: translateX(-50%); } }
+        @keyframes nawoonGlow { 0%,100% { box-shadow: 0 0 0 rgba(230,193,122,0); } 50% { box-shadow: 0 0 18px rgba(230,193,122,.45); } }
+        .nawoon-ticker-wrap { overflow:hidden; border:1px solid rgba(230,193,122,.45); border-radius:14px;
+          background:linear-gradient(90deg,#0b1530,#14224a,#0b1530); padding:10px 0; margin:4px 0 12px;
+          animation: nawoonGlow 3.2s ease-in-out infinite; }
+        .nawoon-ticker { display:inline-block; white-space:nowrap; animation: nawoonTicker 26s linear infinite;
+          color:#f7dc9c; font-size:14.5px; font-weight:700; }
+        .nawoon-ticker span { margin:0 18px; }
+        </style>
+        <div class="nawoon-ticker-wrap"><div class="nawoon-ticker">
+          <span>☀ 오늘 운세 1분 확인</span><span>🌙 오늘의 이야기</span><span>🧭 오늘의 행동지침</span>
+          <span>❓ 돈·연애·일 바로 묻기</span><span>📖 전자책 미리보기 1,000원부터</span>
+          <span>📞 상담 예약 10분 12,000원부터</span><span>🔮 2027 총운 PDF 20,000원</span>
+          <span>☀ 오늘 운세 1분 확인</span><span>🌙 오늘의 이야기</span><span>🧭 오늘의 행동지침</span>
+          <span>❓ 돈·연애·일 바로 묻기</span><span>📖 전자책 미리보기 1,000원부터</span>
+          <span>📞 상담 예약 10분 12,000원부터</span><span>🔮 2027 총운 PDF 20,000원</span>
+        </div></div>
+        """,
+        unsafe_allow_html=True,
+    )
+    st.markdown("**오늘 여기서 머물 아이템** — 하나씩 눌러보세요")
+    _stay1, _stay2, _stay3 = st.columns(3)
+    if _stay1.button("☀ 1분 오늘 운세", use_container_width=True, key="stay_daily"):
+        go("daily" if st.session_state.profile_pillars else "birth")
+    if _stay2.button("📖 전자책 미리보기", use_container_width=True, key="stay_ebook"):
+        go("ebook")
+    if _stay3.button("📞 상담 예약", use_container_width=True, key="stay_reserve"):
+        go("reserve")
+
     email = st.session_state.get("email", "")
     rec = get_user_record(email)
     unlocked = is_user_unlocked(email)
@@ -4805,6 +4879,7 @@ def create_subscription_request(email, plan, name, phone, memo):
     c.execute("INSERT INTO subscription_requests (email, plan, name, phone, memo, status, created_at) VALUES (?,?,?,?,?,'대기',?)",
               ((email or "").strip().lower(), plan, name, phone, memo, _now_kst().strftime("%Y-%m-%d %H:%M")))
     conn.commit(); conn.close()
+    log_conversion("구독 신청", plan)
 
 def list_subscription_requests():
     conn = _get_conn(); c = conn.cursor()
@@ -5199,6 +5274,7 @@ def create_reservation(name, phone, email, consult_type, reserve_date, reserve_t
     order_id = f"RES-{rid}-{int(_now_kst().timestamp())}"
     c.execute("UPDATE reservations SET order_id=? WHERE id=?", (order_id, rid))
     conn.commit(); conn.close()
+    log_conversion("상담 예약", consult_type)
     _ok, _detail = notify_owner_sms(
         f"[나운명리 새 상담예약 #{rid}]\n"
         f"{name} · {phone}\n"
@@ -5511,6 +5587,7 @@ def create_pdf_order(name, phone, email, birth_date, birth_time, gender, concern
     order_id = f"PDF-{oid}-{int(_now_kst().timestamp())}"
     c.execute("UPDATE pdf_orders SET order_id=? WHERE id=?", (order_id, oid))
     conn.commit(); conn.close()
+    log_conversion("총운 PDF 주문", "20000원")
     _ok, _detail = notify_owner_sms(
         f"[나운명리 총운 PDF 새 주문 #{oid}]\n"
         f"{name} · {phone}\n"
@@ -5910,6 +5987,43 @@ def page_admin():
             st.caption("체류 시간은 페이지 진입부터 다음 페이지로 넘어가거나 마지막으로 화면을 조작한 때까지의 추정값입니다.")
         else:
             st.caption("아직 페이지 체류 기록이 없습니다. 배포 후 방문부터 쌓입니다.")
+        # --- 유입 출처별 퍼널: 인원 · 체류 · 구독/전자책/예약 전환 ---
+        st.markdown("##### 🎯 어디서 온 사람이 구독·전자책으로 이어지나요? (출처별 퍼널)")
+        _conn.execute(
+            "CREATE TABLE IF NOT EXISTS conversion_events ("
+            "id INTEGER PRIMARY KEY AUTOINCREMENT, event_date TEXT, event_type TEXT, "
+            "detail TEXT DEFAULT '', source TEXT DEFAULT '', session_hash TEXT DEFAULT '', "
+            "created_at TEXT DEFAULT '')"
+        )
+        _funnel_rows = _conn.execute(
+            "SELECT COALESCE(NULLIF(v.source, ''), '기록 전 방문') AS src,"
+            " COUNT(*) AS visits,"
+            " COUNT(DISTINCT NULLIF(v.session_hash, '')) AS people,"
+            " (SELECT AVG(CASE WHEN p.duration_sec > 0 THEN p.duration_sec END)"
+            "    FROM page_views p WHERE COALESCE(NULLIF(p.source, ''), '기록 전 방문') = COALESCE(NULLIF(v.source, ''), '기록 전 방문')) AS avg_dwell,"
+            " (SELECT COUNT(*) FROM conversion_events e"
+            "    WHERE COALESCE(NULLIF(e.source, ''), '기록 전 방문') = COALESCE(NULLIF(v.source, ''), '기록 전 방문') AND e.event_type = '구독 신청') AS subs,"
+            " (SELECT COUNT(*) FROM conversion_events e"
+            "    WHERE COALESCE(NULLIF(e.source, ''), '기록 전 방문') = COALESCE(NULLIF(v.source, ''), '기록 전 방문') AND e.event_type = '전자책 구입') AS ebooks,"
+            " (SELECT COUNT(*) FROM conversion_events e"
+            "    WHERE COALESCE(NULLIF(e.source, ''), '기록 전 방문') = COALESCE(NULLIF(v.source, ''), '기록 전 방문') AND e.event_type = '상담 예약') AS reserves,"
+            " (SELECT COUNT(*) FROM conversion_events e"
+            "    WHERE COALESCE(NULLIF(e.source, ''), '기록 전 방문') = COALESCE(NULLIF(v.source, ''), '기록 전 방문') AND e.event_type = '총운 PDF 주문') AS pdfs"
+            " FROM visits v GROUP BY src ORDER BY visits DESC"
+        ).fetchall()
+        if _funnel_rows:
+            for _src, _visits, _people, _avg_dwell, _subs, _ebooks, _reserves, _pdfs in _funnel_rows:
+                _conv = (_subs or 0) + (_ebooks or 0) + (_reserves or 0) + (_pdfs or 0)
+                _rate = (_conv / _people * 100) if _people else 0
+                _dwell_txt = f"{_avg_dwell:.0f}초" if _avg_dwell else "측정 중"
+                st.write(
+                    f"· **{_src}** — 방문 {_visits}회 · 인원 약 {_people or 0}명 · 평균 체류 {_dwell_txt} · "
+                    f"구독 신청 {_subs or 0} · 전자책 {_ebooks or 0} · 상담 예약 {_reserves or 0} · "
+                    f"총운 PDF {_pdfs or 0} · 전환율 {_rate:.1f}%"
+                )
+            st.caption("인원은 세션 기준 추정입니다. 전환은 이 기능 배포 후 신청·주문부터 출처와 함께 쌓입니다. 이름·연락처는 전환 기록에 저장하지 않습니다.")
+        else:
+            st.caption("아직 퍼널 기록이 없습니다.")
         _conn.execute(
             "CREATE TABLE IF NOT EXISTS answer_feedback ("
             "id INTEGER PRIMARY KEY AUTOINCREMENT, rating TEXT, question TEXT, "
