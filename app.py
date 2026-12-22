@@ -88,12 +88,12 @@ FREE_CHAT_LIMIT = 3
 PLUS_CHAT_LIMIT = 30
 PRO_CHAT_LIMIT = 9999
 
-VALID_TABS = {"home", "chat", "result", "daily", "birth", "timeline", "premium", "ebook", "admin", "reserve", "pdf"}
+VALID_TABS = {"home", "chat", "result", "daily", "birth", "timeline", "premium", "member", "ebook", "admin", "reserve", "pdf"}
 
 # 방문자 분석: 페이지 이름과 유입 출처 분류 (개인정보·IP 원문은 저장하지 않는다)
 PAGE_LABELS = {
     "home": "홈", "chat": "AI상담", "result": "명식", "birth": "명식 등록",
-    "timeline": "대운 흐름", "daily": "오늘운세", "premium": "플랜",
+    "timeline": "대운 흐름", "daily": "오늘운세", "premium": "플랜", "member": "회원",
     "ebook": "전자책", "reserve": "상담예약", "pdf": "총운PDF", "admin": "관리자",
 }
 SOURCE_ALIASES = {
@@ -120,6 +120,12 @@ RESERVATION_STATUSES = ["입금대기", "입금확인", "예약확정", "완료"
 PDF_PRODUCT_NAME = "나운명리 총운 PDF"
 PDF_PRICE = 20000
 PDF_ORDER_STATUSES = ["입금대기", "입금확인", "발송완료", "취소"]
+
+# 회원 기준: 이메일·비밀번호 등록과 개인정보 수집·이용 필수 동의를 모두 마친 계정만 회원이다.
+# 단순 이메일 조회, 구독 요청, 예약·주문 기록만으로는 회원으로 세지 않는다.
+MEMBER_CONSENT_VERSION = "2026-12-23"
+MEMBER_CONSULT_DISCOUNT_RATE = 0.10  # 가입 완료 회원 상담예약 10% 할인
+MEMBER_EBOOK_PREVIEW_PAGES = 10      # 미구매 회원 전자책 맛보기 최대 10쪽
 
 st.markdown(
     """<style>
@@ -1483,9 +1489,30 @@ def init_db():
         "password_hash": "ALTER TABLE users ADD COLUMN password_hash TEXT DEFAULT ''",
         "subscription_start": "ALTER TABLE users ADD COLUMN subscription_start TEXT DEFAULT ''",
         "subscription_end": "ALTER TABLE users ADD COLUMN subscription_end TEXT DEFAULT ''",
+        "member_name": "ALTER TABLE users ADD COLUMN member_name TEXT DEFAULT ''",
+        "member_phone": "ALTER TABLE users ADD COLUMN member_phone TEXT DEFAULT ''",
+        "joined_at": "ALTER TABLE users ADD COLUMN joined_at TEXT DEFAULT ''",
+        "privacy_consent_at": "ALTER TABLE users ADD COLUMN privacy_consent_at TEXT DEFAULT ''",
+        "privacy_consent_version": "ALTER TABLE users ADD COLUMN privacy_consent_version TEXT DEFAULT ''",
+        "marketing_consent": "ALTER TABLE users ADD COLUMN marketing_consent INTEGER DEFAULT 0",
+        "marketing_consent_at": "ALTER TABLE users ADD COLUMN marketing_consent_at TEXT DEFAULT ''",
+        "marketing_withdrawn_at": "ALTER TABLE users ADD COLUMN marketing_withdrawn_at TEXT DEFAULT ''",
+        "saved_profile_json": "ALTER TABLE users ADD COLUMN saved_profile_json TEXT DEFAULT ''",
     }
     for col_name, ddl in migrations.items():
         if col_name not in cols:
+            c.execute(ddl)
+
+    c.execute("PRAGMA table_info(reservations)")
+    res_cols = {info[1] for info in c.fetchall()}
+    res_migrations = {
+        "member_email": "ALTER TABLE reservations ADD COLUMN member_email TEXT DEFAULT ''",
+        "is_member": "ALTER TABLE reservations ADD COLUMN is_member INTEGER DEFAULT 0",
+        "discount_amount": "ALTER TABLE reservations ADD COLUMN discount_amount INTEGER DEFAULT 0",
+        "priority": "ALTER TABLE reservations ADD COLUMN priority INTEGER DEFAULT 0",
+    }
+    for col_name, ddl in res_migrations.items():
+        if col_name not in res_cols:
             c.execute(ddl)
 
     conn.commit()
@@ -1605,6 +1632,14 @@ def get_user_record(email):
             "purchased_ebooks": ebooks,
             "password_hash": sess_pw,
             "has_password": bool(sess_pw),
+            "is_member": False,
+            "member_name": "",
+            "member_phone": "",
+            "joined_at": "",
+            "privacy_consent_at": "",
+            "marketing_consent": 0,
+            "marketing_consent_at": "",
+            "marketing_withdrawn_at": "",
         }
 
     row = _ensure_user_row(norm_email)
@@ -1626,6 +1661,14 @@ def get_user_record(email):
         "purchased_ebooks": ebooks,
         "password_hash": pw_hash,
         "has_password": bool(pw_hash),
+        "is_member": bool((row["joined_at"] or "") and (row["privacy_consent_at"] or "") and pw_hash),
+        "member_name": row["member_name"] or "",
+        "member_phone": row["member_phone"] or "",
+        "joined_at": row["joined_at"] or "",
+        "privacy_consent_at": row["privacy_consent_at"] or "",
+        "marketing_consent": int(row["marketing_consent"] or 0),
+        "marketing_consent_at": row["marketing_consent_at"] or "",
+        "marketing_withdrawn_at": row["marketing_withdrawn_at"] or "",
     }
 
 
@@ -1675,6 +1718,191 @@ def mark_user_unlocked(email, unlocked=True):
     else:
         unlocked_set.discard(norm_email)
     st.session_state["unlocked_emails"] = sorted(unlocked_set)
+
+
+def _member_row(email):
+    """계정을 새로 만들지 않고 회원 행만 조회한다(단순 조회가 회원을 만들지 않도록)."""
+    norm_email = (email or "").strip().lower()
+    if not norm_email:
+        return None
+    conn = _get_conn()
+    try:
+        row = conn.execute("SELECT * FROM users WHERE email=?", (norm_email,)).fetchone()
+    except Exception:
+        row = None
+    conn.close()
+    return row
+
+
+def is_member_account(email):
+    """회원 기준: 가입 완료 시각·개인정보 필수 동의·비밀번호가 모두 있는 계정."""
+    row = _member_row(email)
+    if not row:
+        return False
+    keys = row.keys()
+    return bool(
+        ("joined_at" in keys and (row["joined_at"] or ""))
+        and ("privacy_consent_at" in keys and (row["privacy_consent_at"] or ""))
+        and (row["password_hash"] or "")
+    )
+
+
+def is_current_member(email=None):
+    """혜택 적용 기준: 가입 완료 회원이면서 현재 세션에서 비밀번호 인증까지 마친 상태."""
+    norm_email = (email if email is not None else st.session_state.get("email", "") or "").strip().lower()
+    session_email = (st.session_state.get("email", "") or "").strip().lower()
+    return bool(norm_email and norm_email == session_email and is_member_account(norm_email) and is_user_unlocked(norm_email))
+
+
+def member_discounted_price(price, email=None):
+    price = int(price or 0)
+    if is_current_member(email):
+        return int(round(price * (1 - MEMBER_CONSULT_DISCOUNT_RATE)))
+    return price
+
+
+def save_member_profile(email=None):
+    """현재 명식을 가입 완료 회원 계정에 저장한다."""
+    norm_email = (email if email is not None else st.session_state.get("email", "") or "").strip().lower()
+    if not is_current_member(norm_email):
+        return False
+    payload = {
+        "profile_pillars": st.session_state.get("profile_pillars") or "",
+        "profile_row": st.session_state.get("profile_row") or {},
+        "profile_meta": st.session_state.get("profile_meta") or {},
+    }
+    if not payload["profile_pillars"] and not payload["profile_row"].get("day_stem"):
+        return False
+    conn = _get_conn()
+    conn.execute(
+        "UPDATE users SET saved_profile_json=?, last_active=CURRENT_TIMESTAMP WHERE email=?",
+        (json.dumps(payload, ensure_ascii=False), norm_email),
+    )
+    conn.commit(); conn.close()
+    return True
+
+
+def load_member_profile(email=None):
+    """회원 계정에 저장된 명식을 현재 세션으로 불러온다."""
+    norm_email = (email if email is not None else st.session_state.get("email", "") or "").strip().lower()
+    if not is_current_member(norm_email):
+        return False
+    row = _member_row(norm_email)
+    raw = (row["saved_profile_json"] or "") if row and "saved_profile_json" in row.keys() else ""
+    if not raw:
+        return False
+    try:
+        data = json.loads(raw)
+    except Exception:
+        return False
+    if not isinstance(data, dict):
+        return False
+    pillars = data.get("profile_pillars") or ""
+    profile_row = data.get("profile_row") if isinstance(data.get("profile_row"), dict) else {}
+    profile_meta = data.get("profile_meta") if isinstance(data.get("profile_meta"), dict) else {}
+    if not pillars and not profile_row.get("day_stem"):
+        return False
+    st.session_state.profile_pillars = pillars
+    st.session_state.profile_row = profile_row
+    st.session_state.profile_meta = profile_meta
+    return True
+
+
+def register_member(email, raw_password, name, phone, privacy_consent, marketing_consent):
+    """회원가입 완료 처리. 필수 동의가 없으면 계정을 회원으로 만들지 않는다."""
+    norm_email = (email or "").strip().lower()
+    pw = (raw_password or "").strip()
+    if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", norm_email):
+        return False, "올바른 이메일 주소를 입력해 주세요."
+    if len(pw) < 6:
+        return False, "비밀번호는 6자 이상으로 입력해 주세요."
+    if not privacy_consent:
+        return False, "개인정보 수집·이용 필수 동의에 체크해야 회원가입을 완료할 수 있습니다. 동의하지 않아도 비회원으로 이용할 수 있습니다."
+    existing = _member_row(norm_email)
+    if existing and is_member_account(norm_email):
+        return False, "이미 가입 완료된 회원입니다. 아래 회원 로그인으로 들어와 주세요."
+    if existing and (existing["password_hash"] or "") and hash_password(pw) != existing["password_hash"]:
+        return False, "이미 비밀번호가 등록된 계정입니다. 기존 비밀번호로 로그인하거나 같은 비밀번호로 가입을 완료해 주세요."
+    _ensure_user_row(norm_email)
+    now = _now_kst().strftime("%Y-%m-%d %H:%M:%S")
+    conn = _get_conn()
+    conn.execute(
+        """UPDATE users
+           SET password_hash=?, member_name=?, member_phone=?, joined_at=?,
+               privacy_consent_at=?, privacy_consent_version=?,
+               marketing_consent=?, marketing_consent_at=?, marketing_withdrawn_at='',
+               last_active=CURRENT_TIMESTAMP
+           WHERE email=?""",
+        (
+            hash_password(pw), (name or "").strip()[:50], (phone or "").strip()[:30], now,
+            now, MEMBER_CONSENT_VERSION,
+            1 if marketing_consent else 0, now if marketing_consent else "", norm_email,
+        ),
+    )
+    conn.commit(); conn.close()
+    st.session_state.email = norm_email
+    check_admin(norm_email)
+    mark_user_unlocked(norm_email, True)
+    # 가입 전에 만든 명식이 있으면 회원 계정에 이어서 저장한다.
+    save_member_profile(norm_email)
+    load_member_profile(norm_email)
+    log_conversion("회원가입 완료", "마케팅 동의" if marketing_consent else "마케팅 미동의")
+    return True, "회원가입이 완료됐습니다. 명식 저장·개인화 오늘운세·상담 10% 할인/우선·전자책 10쪽 맛보기 혜택이 적용됩니다."
+
+
+def login_member(email, raw_password):
+    norm_email = (email or "").strip().lower()
+    if not is_member_account(norm_email):
+        return False, "가입 완료된 회원이 아닙니다. 먼저 회원가입을 완료해 주세요."
+    ok, msg = verify_user_password(norm_email, raw_password)
+    if not ok:
+        return False, msg
+    st.session_state.email = norm_email
+    check_admin(norm_email)
+    mark_user_unlocked(norm_email, True)
+    loaded = load_member_profile(norm_email)
+    return True, "회원 로그인 완료" + (" · 저장된 명식을 불러왔습니다." if loaded else " · 명식을 등록하면 계정에 저장됩니다.")
+
+
+def update_marketing_consent(consent):
+    """마케팅 수신 동의/철회. 동의한 회원만 마케팅 활용 대상이 된다."""
+    norm_email = (st.session_state.get("email", "") or "").strip().lower()
+    if not is_current_member(norm_email):
+        return False, "회원 로그인 후에만 마케팅 동의를 바꿀 수 있습니다."
+    now = _now_kst().strftime("%Y-%m-%d %H:%M:%S")
+    conn = _get_conn()
+    if consent:
+        conn.execute(
+            "UPDATE users SET marketing_consent=1, marketing_consent_at=?, marketing_withdrawn_at='' WHERE email=?",
+            (now, norm_email),
+        )
+        msg = "마케팅 수신에 동의했습니다. 상담·전자책·이벤트 안내를 이메일/문자로 받을 수 있습니다."
+    else:
+        conn.execute(
+            "UPDATE users SET marketing_consent=0, marketing_withdrawn_at=? WHERE email=?",
+            (now, norm_email),
+        )
+        msg = "마케팅 수신 동의를 철회했습니다. 이후 마케팅 안내 대상에서 제외됩니다."
+    conn.commit(); conn.close()
+    return True, msg
+
+
+def list_marketing_members():
+    """마케팅 활용 가능 회원만 반환한다: 가입 완료 + 필수 동의 + 마케팅 동의 유지."""
+    conn = _get_conn()
+    try:
+        rows = conn.execute(
+            """SELECT email, member_name, member_phone, joined_at, marketing_consent_at
+               FROM users
+               WHERE COALESCE(joined_at,'')<>'' AND COALESCE(privacy_consent_at,'')<>''
+                 AND COALESCE(password_hash,'')<>'' AND COALESCE(marketing_consent,0)=1
+               ORDER BY marketing_consent_at DESC, email"""
+        ).fetchall()
+        result = [dict(r) for r in rows]
+    except Exception:
+        result = []
+    conn.close()
+    return result
 
 
 def set_user_subscription(email, plan_tier="PLUS", unlock_ebooks=None, clear_ebooks=False):
@@ -3992,13 +4220,13 @@ def nav_bar():
         ("chat", "상담", '<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>'),
         ("result", "명식", '<rect x="4" y="3" width="16" height="18" rx="2"/><line x1="8" y1="8" x2="16" y2="8"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="8" y1="16" x2="12" y2="16"/>'),
         ("daily", "오늘", '<circle cx="12" cy="12" r="4.5"/><line x1="12" y1="2.5" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="21.5"/><line x1="2.5" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="21.5" y2="12"/><line x1="5.2" y1="5.2" x2="7" y2="7"/><line x1="17" y1="17" x2="18.8" y2="18.8"/><line x1="18.8" y1="5.2" x2="17" y2="7"/><line x1="7" y1="17" x2="5.2" y2="18.8"/>'),
-        ("premium", "플랜", '<circle cx="12" cy="12" r="9"/><polygon points="15.5 8.5 13.8 13.8 8.5 15.5 10.2 10.2 15.5 8.5"/>'),
+        ("premium", "회원", '<circle cx="12" cy="12" r="9"/><polygon points="15.5 8.5 13.8 13.8 8.5 15.5 10.2 10.2 15.5 8.5"/>'),
         ("ebook", "전자책", '<path d="M2 4h6a4 4 0 0 1 4 4v12a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v12a3 3 0 0 1 3-3h7z"/>'),
         ("admin", "관리자", '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/><circle cx="12" cy="16" r="1.6"/>'),
     ]
 
     links_html = "".join(
-        f'<a class="nawoon-nav-link {"active" if (cur == key or (key == "home" and cur == "birth") or (key == "result" and cur == "timeline")) else ""}" href="?tab={key}" target="_self"><svg viewBox="0 0 24 24">{svg_path}</svg><span>{label}</span></a>'
+        f'<a class="nawoon-nav-link {"active" if (cur == key or (key == "home" and cur == "birth") or (key == "result" and cur == "timeline") or (key == "premium" and cur == "member")) else ""}" href="?tab={key}" target="_self"><svg viewBox="0 0 24 24">{svg_path}</svg><span>{label}</span></a>'
         for key, label, svg_path in nav_items
     )
     st.markdown(f'<nav class="nawoon-bottom-nav">{links_html}</nav>', unsafe_allow_html=True)
@@ -4312,6 +4540,37 @@ def page_home():
     if _stay3.button("📞 상담 예약", use_container_width=True, key="stay_reserve"):
         go("reserve")
 
+    # 회원 기준·혜택 안내: 가입 완료 계정만 회원 혜택을 받는다.
+    if is_current_member():
+        _mrec = get_user_record(st.session_state.get("email", ""))
+        st.markdown(
+            "<div class='saju-card'><div class='saju-title'><span>⭐ 회원 혜택 적용 중</span>"
+            "<span class='nawoon-badge'>가입 완료 회원</span></div>"
+            "<div style='color:#dbe4f5;font-size:14px;line-height:1.75;'>"
+            f"{_mrec.get('member_name') or '회원'}님 · 명식 계정 저장 · 내 명식 기준 오늘운세 개인화 · "
+            "상담예약 <b>10% 할인·우선 확인</b> · 전자책 <b>최대 10쪽 맛보기</b><br>"
+            f"마케팅 안내: <b>{'동의함' if _mrec.get('marketing_consent') else '동의 안 함'}</b> "
+            "(동의한 회원만 마케팅에 활용하며, 회원 페이지에서 언제든 철회할 수 있습니다.)"
+            "</div></div>", unsafe_allow_html=True)
+        if st.button("⭐ 내 회원 혜택·동의 관리", use_container_width=True, key="home_member_manage"):
+            go("member")
+    else:
+        st.markdown(
+            "<div class='saju-card'><div class='saju-title'><span>⭐ 회원가입하면 받는 혜택</span>"
+            "<span class='nawoon-badge'>무료 가입</span></div>"
+            "<div style='color:#dbe4f5;font-size:14px;line-height:1.75;'>"
+            "<b>회원 기준:</b> 이메일·비밀번호 등록과 개인정보 수집·이용 필수 동의를 마친 가입 완료 계정만 회원입니다. "
+            "단순 방문·예약·주문만으로는 회원이 되지 않습니다.<br>"
+            "① 명식을 계정에 저장해 다시 로그인해도 이어보기 ② 내 명식 기준 오늘운세 개인화 "
+            "③ 상담예약 10% 할인·우선 확인 ④ 전자책 최대 10쪽 맛보기<br>"
+            "마케팅 안내는 별도 선택 동의한 회원에게만 보내며, 동의하지 않아도 가입과 혜택 이용에 불이익이 없습니다."
+            "</div></div>", unsafe_allow_html=True)
+        _mb1, _mb2 = st.columns(2)
+        if _mb1.button("⭐ 무료 회원가입", type="primary", use_container_width=True, key="home_member_join"):
+            go("member")
+        if _mb2.button("회원 로그인", use_container_width=True, key="home_member_login"):
+            go("member")
+
     email = st.session_state.get("email", "")
     rec = get_user_record(email)
     unlocked = is_user_unlocked(email)
@@ -4594,6 +4853,9 @@ def page_home():
             "**전자책과 상담, 뭐가 다른가요?** 전자책은 스스로 공부하는 책, 상담은 내 사정에 맞춘 판단입니다. "
             "책을 먼저 읽고 상담하면 질문이 정확해집니다.\n\n"
             "**상담은 어떻게 확정되나요?** 예약 접수 후 입금 순으로 확정되고, 확정 문자·메일이 발송됩니다.\n\n"
+            "**회원은 어떤 기준인가요?** 이메일·비밀번호 등록과 개인정보 수집·이용 필수 동의를 마친 가입 완료 계정만 회원입니다. "
+            "회원 혜택은 명식 저장, 오늘운세 개인화, 상담예약 10% 할인·우선 확인, 전자책 최대 10쪽 맛보기입니다.\n\n"
+            "**마케팅 안내는 누구에게 가나요?** 마케팅 수신에 별도로 동의한 회원에게만 활용합니다. 동의는 선택이며 회원 페이지에서 언제든 철회할 수 있습니다.\n\n"
             "**결과가 보장되나요?** 사주는 흐름을 읽는 도구입니다. 결정은 본인이 하되, 판단 재료는 충분히 드립니다."
         )
 
@@ -4605,6 +4867,8 @@ def page_home():
 
 def page_daily():
     nav_bar()
+    if is_current_member() and not st.session_state.profile_pillars:
+        load_member_profile()
     row = st.session_state.profile_row
     if not st.session_state.profile_pillars or not isinstance(row, dict) or not row.get("day_stem"):
         st.warning("사주를 먼저 등록해주세요.")
@@ -4612,6 +4876,21 @@ def page_daily():
             go("birth")
         return
     fort = get_daily_fortune(row["day_stem"], row=row)
+    if is_current_member():
+        _mrec = get_user_record(st.session_state.get("email", ""))
+        st.markdown(
+            "<div class='saju-card'><div class='saju-title'><span>⭐ 회원 개인화 오늘운세</span>"
+            "<span class='nawoon-badge'>내 명식 기준</span></div>"
+            "<div style='color:#dbe4f5;font-size:14.5px;line-height:1.8;'>"
+            f"{_mrec.get('member_name') or '회원'}님의 저장 명식 <b>{st.session_state.profile_pillars}</b>와 "
+            f"일간 <b>{STEM_HANGUL.get(row.get('day_stem',''), row.get('day_stem',''))}</b> 기준으로 계산했습니다. "
+            f"오늘은 <b>{fort.get('theme','')}</b> 흐름, 종합 <b>{fort.get('score','')}점</b>입니다. "
+            "아래 바이오리듬·생활 지침도 이 명식을 기준으로 개인화됩니다."
+            "</div></div>", unsafe_allow_html=True)
+    else:
+        st.info("비회원도 오늘운세를 볼 수 있습니다. 무료 회원가입을 완료하면 명식이 계정에 저장되고, 다시 로그인해도 내 명식 기준 개인화 오늘운세를 이어볼 수 있습니다.")
+        if st.button("⭐ 무료 회원가입하고 명식 저장하기", type="primary", use_container_width=True, key="daily_member_join"):
+            go("member")
     render_daily_hero(fort)
 
 
@@ -4648,6 +4927,10 @@ def page_birth():
         hour = h1.number_input("출생 시 (0~23시)", 0, 23, default_hour)
         minute = h2.number_input("출생 분 (0~59분)", 0, 59, default_minute)
         st.caption("한국 출생 기준, 시주는 태양시 보정(-30분)을 적용해 만세력과 같게 계산합니다.")
+        if is_current_member():
+            st.caption("⭐ 가입 완료 회원: 저장한 명식은 회원 계정에 보관되어 다시 로그인해도 불러올 수 있습니다.")
+        else:
+            st.caption("비회원 명식은 현재 이용 흐름에 보관됩니다. 계정에 저장해 이어보려면 무료 회원가입을 완료해 주세요.")
         submitted = st.form_submit_button("사주 저장하고 오늘 운세 보기", type="primary", use_container_width=True)
 
     if submitted:
@@ -4667,6 +4950,8 @@ def page_birth():
         }
         st.session_state.chat = []
         _save_saju_persistence()
+        if is_current_member():
+            save_member_profile()
         go("daily")
 
 
@@ -4929,6 +5214,131 @@ def approve_subscription_request(req_id, email, plan):
     conn.commit(); conn.close()
 
 
+def page_member():
+    nav_bar()
+    st.markdown("### ⭐ 나운명리 회원")
+    st.markdown(
+        "<div class='saju-card'><div class='saju-title'><span>회원 기준과 혜택</span>"
+        "<span class='nawoon-badge'>무료 가입</span></div>"
+        "<div style='color:#dbe4f5;font-size:14px;line-height:1.8;'>"
+        "<b>회원 기준:</b> 이메일·비밀번호 등록과 개인정보 수집·이용 <b>필수 동의</b>를 모두 마친 "
+        "<b>가입 완료 계정</b>만 회원입니다. 단순 방문, 이메일 조회, 상담 예약, 전자책·총운 PDF 주문만으로는 회원이 되지 않습니다.<br><br>"
+        "<b>회원 혜택</b><br>"
+        "① <b>명식 저장</b> — 계정에 저장해 다시 로그인해도 이어보기<br>"
+        "② <b>오늘운세 개인화</b> — 저장 명식·일간 기준 바이오리듬과 생활 지침<br>"
+        "③ <b>상담예약 할인·우선</b> — 상담료 10% 할인과 회원 우선 확인 표시<br>"
+        "④ <b>전자책 맛보기</b> — 미구매 전자책 최대 10쪽 열람<br><br>"
+        "PLUS·PRO 구독은 회원가입과 별개인 유료 플랜입니다."
+        "</div></div>", unsafe_allow_html=True)
+
+    if is_current_member():
+        rec = get_user_record(st.session_state.get("email", ""))
+        st.success(f"⭐ 가입 완료 회원으로 로그인 중입니다. ({st.session_state.get('email','')})")
+        st.write(
+            f"가입 완료: {rec.get('joined_at') or '-'} · 개인정보 필수 동의: {rec.get('privacy_consent_at') or '-'} · "
+            f"마케팅 수신: {'동의함' if rec.get('marketing_consent') else '동의 안 함'}"
+        )
+        c1, c2 = st.columns(2)
+        if c1.button("내 명식 계정에 저장", type="primary", use_container_width=True, key="member_save_profile"):
+            if save_member_profile():
+                st.success("현재 명식을 회원 계정에 저장했습니다.")
+            else:
+                st.warning("먼저 사주 명식을 등록해 주세요.")
+        if c2.button("저장 명식 불러오기", use_container_width=True, key="member_load_profile"):
+            if load_member_profile():
+                st.success("저장된 명식을 불러왔습니다.")
+                go("daily")
+            else:
+                st.warning("계정에 저장된 명식이 아직 없습니다.")
+        b1, b2, b3 = st.columns(3)
+        if b1.button("☀ 개인화 오늘운세", use_container_width=True, key="member_daily"):
+            go("daily" if st.session_state.profile_pillars else "birth")
+        if b2.button("📞 회원 상담예약", use_container_width=True, key="member_reserve"):
+            go("reserve")
+        if b3.button("📖 전자책 10쪽 맛보기", use_container_width=True, key="member_ebook"):
+            go("ebook")
+
+        st.divider()
+        st.markdown("#### 📣 마케팅 수신 동의 관리")
+        st.caption("마케팅 안내는 아래에 동의한 회원에게만 활용합니다. 동의하지 않거나 철회해도 회원 혜택에는 불이익이 없습니다.")
+        marketing_now = st.checkbox(
+            "(선택) 상담·전자책·이벤트 등 마케팅 안내를 이메일/문자로 받는 데 동의합니다.",
+            value=bool(rec.get("marketing_consent")), key="member_marketing_toggle")
+        if st.button("마케팅 동의 상태 저장", type="primary", use_container_width=True, key="member_marketing_save"):
+            ok, msg = update_marketing_consent(marketing_now)
+            (st.success if ok else st.error)(msg)
+            if ok:
+                st.rerun()
+        with st.expander("개인정보 수집·이용 안내와 회원 정보 사용 확인"):
+            st.markdown(
+                "**필수 수집·이용:** 이메일, 비밀번호(해시 저장), 이름, 연락처, 생년월일시로 산출한 명식 정보\n\n"
+                "**이용 목적:** 회원 식별과 로그인, 명식 저장·불러오기, 오늘운세 개인화, 상담예약 할인·우선 확인, 전자책 맛보기 제공\n\n"
+                "**보유 기간:** 회원 탈퇴 또는 삭제 요청 시까지. 관계 법령상 보존이 필요한 기록은 해당 기간 동안 보관할 수 있습니다.\n\n"
+                "**선택 마케팅 동의:** 상담·전자책·이벤트 안내를 이메일/문자로 보내기 위한 별도 동의입니다. "
+                "동의한 회원만 마케팅 대상에 포함되며, 위에서 언제든 철회할 수 있습니다.\n\n"
+                f"**동의 문안 버전:** {MEMBER_CONSENT_VERSION} · 삭제·탈퇴 요청: {PURCHASE_CONTACT_EMAIL}"
+            )
+        if st.button("회원 로그아웃", use_container_width=True, key="member_logout"):
+            mark_user_unlocked(st.session_state.get("email", ""), False)
+            st.session_state.email = ""
+            st.session_state.is_admin = False
+            st.session_state.profile_pillars = ""
+            st.session_state.profile_row = {}
+            st.session_state.profile_meta = {}
+            st.rerun()
+        return
+
+    st.markdown("#### ⭐ 무료 회원가입")
+    with st.form("member_register_form"):
+        reg_email = st.text_input("이메일 *", value=st.session_state.get("email", ""), placeholder="예: customer@example.com", key="reg_email")
+        reg_name = st.text_input("이름", placeholder="혜택 안내와 예약 확인에 사용합니다", key="reg_name")
+        reg_phone = st.text_input("연락처 (휴대폰)", placeholder="010-0000-0000", key="reg_phone")
+        reg_pw = st.text_input("비밀번호 * (6자 이상)", type="password", key="reg_pw")
+        reg_pw2 = st.text_input("비밀번호 확인 *", type="password", key="reg_pw2")
+        privacy_ok = st.checkbox(
+            "(필수) 개인정보 수집·이용에 동의합니다. 이메일·이름·연락처·명식 정보를 회원 식별, 명식 저장, 오늘운세 개인화, 상담예약·전자책 혜택 제공에 사용합니다.",
+            value=False, key="reg_privacy")
+        marketing_ok = st.checkbox(
+            "(선택) 상담·전자책·이벤트 등 마케팅 안내를 이메일/문자로 받는 데 동의합니다. 동의한 회원만 마케팅에 활용합니다.",
+            value=False, key="reg_marketing")
+        st.caption("필수 동의를 하지 않으면 회원가입은 완료되지 않지만, 비회원으로 사이트를 이용할 수 있습니다. 마케팅 동의는 선택이며 가입 후 언제든 철회할 수 있습니다.")
+        reg_submit = st.form_submit_button("동의하고 무료 회원가입 완료", type="primary", use_container_width=True)
+    with st.expander("개인정보 수집·이용 상세 안내"):
+        st.markdown(
+            "**필수 항목:** 이메일, 비밀번호(해시 저장), 이름, 연락처, 생년월일시로 산출한 명식 정보\n\n"
+            "**목적:** 회원 식별·로그인, 명식 저장·불러오기, 오늘운세 개인화, 상담예약 할인·우선 확인, 전자책 맛보기\n\n"
+            "**보유 기간:** 회원 탈퇴 또는 삭제 요청 시까지. 관계 법령상 보존이 필요한 기록은 해당 기간 동안 보관할 수 있습니다.\n\n"
+            "**선택 항목:** 마케팅 수신 동의. 동의한 회원에게만 상담·전자책·이벤트 안내를 이메일/문자로 보냅니다. "
+            "동의하지 않아도 가입과 회원 혜택에 불이익이 없으며, 가입 후 회원 페이지에서 언제든 철회할 수 있습니다.\n\n"
+            f"**동의 문안 버전:** {MEMBER_CONSENT_VERSION}"
+        )
+    if reg_submit:
+        if (reg_pw or "") != (reg_pw2 or ""):
+            st.error("비밀번호와 비밀번호 확인이 서로 다릅니다.")
+        else:
+            ok, msg = register_member(reg_email, reg_pw, reg_name, reg_phone, privacy_ok, marketing_ok)
+            if ok:
+                st.success(msg)
+                st.rerun()
+            else:
+                st.error(msg)
+
+    st.divider()
+    st.markdown("#### 🔐 회원 로그인")
+    with st.form("member_login_form"):
+        login_email = st.text_input("가입 이메일", value=st.session_state.get("email", ""), key="member_login_email")
+        login_pw = st.text_input("비밀번호", type="password", key="member_login_pw")
+        login_submit = st.form_submit_button("회원 로그인하고 혜택 적용", type="primary", use_container_width=True)
+    if login_submit:
+        ok, msg = login_member(login_email, login_pw)
+        if ok:
+            st.success(msg)
+            st.rerun()
+        else:
+            st.error(msg)
+
+
+
 def page_premium():
     nav_bar()
 
@@ -4936,6 +5346,14 @@ def page_premium():
         st.warning(st.session_state.redirect_reason)
         st.session_state.redirect_reason = None
 
+    if is_current_member():
+        st.success("⭐ 가입 완료 회원 혜택이 적용 중입니다. 명식 저장·개인화 오늘운세·상담 10% 할인/우선·전자책 10쪽 맛보기")
+        if st.button("⭐ 회원 혜택·마케팅 동의 관리", use_container_width=True, key="premium_member_manage"):
+            go("member")
+    else:
+        st.info("무료 회원가입을 완료하면 명식 저장·오늘운세 개인화·상담예약 10% 할인/우선·전자책 10쪽 맛보기 혜택을 받을 수 있습니다. PLUS·PRO 구독과는 별개입니다.")
+        if st.button("⭐ 무료 회원가입 / 회원 로그인", type="primary", use_container_width=True, key="premium_member_join"):
+            go("member")
     st.markdown("#### ✉️ 구독 회원 인증 · 잠금 해제 / 구독 해지")
     with st.form("email_account_form"):
         user_email_in = st.text_input(
@@ -5162,16 +5580,23 @@ def page_ebook():
 
     email = st.session_state.get("email", "")
     rec = get_user_record(email)
+    member_now = is_current_member(email)
+    if member_now:
+        st.success("⭐ 가입 완료 회원 혜택: 미구매 전자책도 최대 10쪽까지 맛보기로 열람할 수 있습니다.")
+    else:
+        st.info("비회원은 전자책 최대 3쪽, 무료 회원가입 완료 회원은 최대 10쪽까지 맛보기로 열람할 수 있습니다.")
+        if st.button("⭐ 무료 회원가입하고 10쪽 맛보기", type="primary", use_container_width=True, key="ebook_member_join"):
+            go("member")
     if email and rec["has_password"] and not is_user_unlocked(email):
-        st.warning("🔒 비밀번호 보호 중입니다. '플랜' 탭에서 고객 비밀번호를 입력해 잠금을 해제하시면 구매한 전자책 전페이지를 열람하실 수 있습니다.")
+        st.warning("🔒 비밀번호 보호 중입니다. '회원' 탭에서 로그인하시면 구매한 전자책 전페이지와 회원 맛보기 혜택을 이용할 수 있습니다.")
 
     st.markdown(
         f"<div class='saju-card'>"
-        f"<div class='saju-title'><span>🛒 전자책 구매 안내</span><span class='nawoon-badge'>미구매 시 최대 3쪽</span></div>"
+        f"<div class='saju-title'><span>🛒 전자책 구매 안내</span><span class='nawoon-badge'>{'회원 맛보기 최대 10쪽' if member_now else '비회원 최대 3쪽 · 회원 10쪽'}</span></div>"
         f"<div style='font-size:13px; color:#f3efe6; line-height:1.65; margin-bottom:10px;'>"
         f"• <b>나운명리 비전 전자책</b> : <b>1,000원</b><br/>"
         f"• <b>2027년 타고난 사주팔자 내편으로 만드는 개운법</b> : <b>5,000원</b><br/>"
-        f"미구매 상태에서는 <b>최대 3페이지</b>까지만 열람됩니다. 전체 페이지 열람을 원하시면 <b>{PURCHASE_CONTACT_EMAIL}</b> 로 구매 의사를 보내주세요."
+        f"미구매 상태에서는 비회원 <b>최대 3페이지</b>, 가입 완료 회원 <b>최대 10페이지</b>까지 맛보기로 열람됩니다. 전체 페이지 열람을 원하시면 <b>{PURCHASE_CONTACT_EMAIL}</b> 로 구매 의사를 보내주세요."
         f"</div></div>",
         unsafe_allow_html=True,
     )
@@ -5233,8 +5658,12 @@ def page_ebook():
                 max_viewable_page = total_pages
                 status_badge = "전체 열람 가능 (구매/구독 확인됨)"
             else:
-                max_viewable_page = min(3, total_pages)
-                status_badge = f"미구매 미리보기 (최대 {max_viewable_page}쪽)"
+                preview_limit = MEMBER_EBOOK_PREVIEW_PAGES if member_now else 3
+                max_viewable_page = min(preview_limit, total_pages)
+                status_badge = (
+                    f"회원 맛보기 (최대 {max_viewable_page}쪽)"
+                    if member_now else f"미구매 미리보기 (최대 {max_viewable_page}쪽)"
+                )
 
             page_num = st.number_input(
                 f"페이지 선택 (열람 가능: 1 ~ {max_viewable_page}페이지 / 전체 {total_pages}쪽)",
@@ -5269,8 +5698,11 @@ def page_ebook():
                            disabled=safe_page_num >= max_viewable_page,
                            on_click=lambda k=_page_key, v=safe_page_num + 1: st.session_state.__setitem__(k, v))
 
-            if not purchased and total_pages > 3:
-                st.warning(f"🔒 미구매 상태에서는 최대 3페이지까지만 표시됩니다. 전체 {total_pages}쪽 열람을 원하시면 {PURCHASE_CONTACT_EMAIL} 로 구매 의사를 보내주세요.")
+            if not purchased and total_pages > max_viewable_page:
+                if member_now:
+                    st.warning(f"🔒 회원 맛보기는 최대 {MEMBER_EBOOK_PREVIEW_PAGES}페이지까지 표시됩니다. 전체 {total_pages}쪽 열람을 원하시면 {PURCHASE_CONTACT_EMAIL} 로 구매 의사를 보내주세요.")
+                else:
+                    st.warning(f"🔒 비회원은 최대 3페이지까지만 표시됩니다. 무료 회원가입을 완료하면 최대 {MEMBER_EBOOK_PREVIEW_PAGES}쪽까지 맛볼 수 있고, 전체 {total_pages}쪽 열람은 {PURCHASE_CONTACT_EMAIL} 로 구매 의사를 보내주세요.")
         except Exception as exc:
             st.error(f"PDF 파일을 여는 중 오류가 발생했습니다: {exc}")
     else:
@@ -5280,7 +5712,7 @@ def page_ebook():
             ("CHAPTER 03 · 調候와 開運", "계절의 한난조습과 일상 개운법", "태어난 월지(月支)의 계절적 온도와 습도를 조절하여 운의 막힘을 뚫는 생활 습관과 방위 활용법입니다."),
             ("CHAPTER 04 · 大運과 歲運", "운이 들어올 때와 지킬 때의 처세술", "원국과 대운의 관계를 이해하고, 상승운에는 확장하며 조후가 흔들릴 때는 내실을 다지는 지혜입니다."),
         ]
-        for ch_num, ch_title, ch_desc in chapters[:3]:
+        for ch_num, ch_title, ch_desc in chapters[:4 if member_now else 3]:
             st.markdown(
                 f"<div class='saju-card'><div style='font-size:11px; font-weight:700; color:#e6c17a; margin-bottom:4px;'>{ch_num}</div>"
                 f"<div style='font-family:var(--font-serif); font-size:16px; font-weight:700; color:#f7dc9c; margin-bottom:6px;'>{ch_title}</div>"
@@ -5292,15 +5724,23 @@ def page_ebook():
 # ==========================================
 # [6-1] 상담 예약 (입금 순 확정 · 자동 알림 · 스케줄)
 # ==========================================
-def create_reservation(name, phone, email, consult_type, reserve_date, reserve_time, memo):
+def create_reservation(name, phone, email, consult_type, reserve_date, reserve_time, memo, member_email="", member_benefit=False):
     info = RESERVATION_TYPES.get(consult_type, {"price": 0, "minutes": 30})
+    base_price = int(info["price"] or 0)
+    # 회원 10% 할인은 상담 상품에만 적용하고 총운 PDF 상품 가격은 유지한다.
+    member_benefit = bool(member_benefit and not consult_type.startswith("총운 PDF"))
+    final_price = int(round(base_price * (1 - MEMBER_CONSULT_DISCOUNT_RATE))) if member_benefit else base_price
+    discount_amount = base_price - final_price
     conn = _get_conn(); c = conn.cursor()
     c.execute(
         """INSERT INTO reservations
-           (name, phone, email, consult_type, price, duration_min, reserve_date, reserve_time, memo, status, created_at)
-           VALUES (?,?,?,?,?,?,?,?,?,'입금대기',?)""",
-        (name, phone, email, consult_type, info["price"], info["minutes"],
-         str(reserve_date), str(reserve_time), memo, _now_kst().strftime("%Y-%m-%d %H:%M:%S")),
+           (name, phone, email, consult_type, price, duration_min, reserve_date, reserve_time, memo, status, created_at,
+            member_email, is_member, discount_amount, priority)
+           VALUES (?,?,?,?,?,?,?,?,?,'입금대기',?,?,?,?,?)""",
+        (name, phone, email, consult_type, final_price, info["minutes"],
+         str(reserve_date), str(reserve_time), memo, _now_kst().strftime("%Y-%m-%d %H:%M:%S"),
+         (member_email or "").strip().lower() if member_benefit else "",
+         1 if member_benefit else 0, discount_amount, 1 if member_benefit else 0),
     )
     rid = c.lastrowid
     order_id = f"RES-{rid}-{int(_now_kst().timestamp())}"
@@ -5311,7 +5751,8 @@ def create_reservation(name, phone, email, consult_type, reserve_date, reserve_t
         f"[나운명리 새 상담예약 #{rid}]\n"
         f"{name} · {phone}\n"
         f"{consult_type} · 희망 {reserve_date} {str(reserve_time)[:5]}\n"
-        f"입금 확인 후 관리자 메뉴에서 '입금확인·확정'을 눌러 주세요."
+        + (f"⭐ 가입 완료 회원 우선 예약 · 10% 할인 적용 {final_price:,}원 (할인 {discount_amount:,}원)\n" if member_benefit else "")
+        + f"입금 확인 후 관리자 메뉴에서 '입금확인·확정'을 눌러 주세요."
     )
     try:
         _log_notification(rid, "문자(선생님)", RESERVATION_PHONE,
@@ -5333,7 +5774,7 @@ def create_reservation(name, phone, email, consult_type, reserve_date, reserve_t
 def list_reservations(limit=100):
     conn = _get_conn(); c = conn.cursor()
     try:
-        c.execute("SELECT * FROM reservations ORDER BY reserve_date, reserve_time, id LIMIT ?", (limit,))
+        c.execute("SELECT * FROM reservations ORDER BY reserve_date, reserve_time, COALESCE(priority,0) DESC, id LIMIT ?", (limit,))
         rows = [dict(r) for r in c.fetchall()]
     except Exception:
         rows = []
@@ -5557,6 +5998,18 @@ def page_reserve():
         "예약은 **입금 순으로 확정**됩니다. 아래 폼으로 접수하시거나, 문자·메일로 예약해 주세요. "
         "입금이 확인되면 예약 확정 메일과 문자가 발송됩니다."
     )
+    member_now = is_current_member()
+    if member_now:
+        st.success("⭐ 가입 완료 회원 혜택 적용: 상담료 10% 할인과 회원 우선 확인 표시가 예약에 함께 접수됩니다. 예약 이메일은 가입 이메일과 같아야 합니다.")
+        _price_lines = " · ".join(
+            f"{label.split(' (')[0]} {int(round(info['price'] * (1 - MEMBER_CONSULT_DISCOUNT_RATE))):,}원"
+            for label, info in RESERVATION_TYPES.items() if not label.startswith("총운 PDF")
+        )
+        st.caption("회원 할인가: " + _price_lines)
+    else:
+        st.info("무료 회원가입을 완료하면 상담예약 10% 할인과 회원 우선 확인 혜택을 받을 수 있습니다.")
+        if st.button("⭐ 무료 회원가입 / 회원 로그인", type="primary", use_container_width=True, key="reserve_member_join"):
+            go("member")
     sms_body = urllib.parse.quote("[나운명리 상담예약] 이름 / 희망 일시 / 상담 종류를 적어 보내주세요.")
     mail_subject = urllib.parse.quote("[나운명리 상담예약]")
     mail_body = urllib.parse.quote("이름:\n연락처:\n희망 일시:\n상담 종류:\n메모:")
@@ -5569,7 +6022,7 @@ def page_reserve():
     with st.form("reservation_form"):
         name = st.text_input("이름 *")
         phone = st.text_input("연락처 (휴대폰) *", placeholder="010-0000-0000")
-        email = st.text_input("이메일 (확정 메일 수신) *")
+        email = st.text_input("이메일 (확정 메일 수신) *", value=st.session_state.get("email", "") if member_now else "")
         consult_type = st.selectbox("상담 종류 *", list(RESERVATION_TYPES.keys()))
         col_d, col_t = st.columns(2)
         rdate = col_d.date_input("희망 날짜 *", value=_now_kst().date())
@@ -5579,13 +6032,20 @@ def page_reserve():
     if submitted:
         if not (name.strip() and phone.strip() and "@" in email):
             st.error("이름, 연락처, 이메일을 정확히 입력해 주세요.")
+        elif member_now and email.strip().lower() != (st.session_state.get("email", "") or "").strip().lower():
+            st.error("회원 할인·우선 혜택을 받으려면 예약 이메일을 가입 이메일과 같게 입력해 주세요.")
         else:
-            rid, order_id = create_reservation(name.strip(), phone.strip(), email.strip(), consult_type, rdate, rtime, memo.strip())
+            rid, order_id = create_reservation(
+                name.strip(), phone.strip(), email.strip(), consult_type, rdate, rtime, memo.strip(),
+                member_email=st.session_state.get("email", "") if member_now else "",
+                member_benefit=member_now,
+            )
             st.session_state["last_reservation_id"] = rid
             st.success(
                 f"예약 접수 완료! 예약번호 **{rid}** · 주문번호 {order_id}\n\n"
                 f"입금 안내를 문자({RESERVATION_PHONE})로 문의해 주세요. 입금 순으로 확정되며, "
                 "입금 확인 후 확정 메일과 문자가 발송됩니다."
+                + ("\n\n⭐ 회원 10% 할인과 우선 확인이 적용됐습니다." if member_now and not consult_type.startswith("총운 PDF") else "")
             )
 
     st.divider()
@@ -5977,9 +6437,42 @@ def page_admin():
         _v_total = _conn.execute("SELECT COUNT(*) FROM visits").fetchone()[0]
         _v_7 = _conn.execute("SELECT visit_date, COUNT(*) FROM visits GROUP BY visit_date ORDER BY visit_date DESC LIMIT 7").fetchall()
         _users = _conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+        _members = _conn.execute(
+            "SELECT COUNT(*) FROM users WHERE COALESCE(joined_at,'')<>'' "
+            "AND COALESCE(privacy_consent_at,'')<>'' AND COALESCE(password_hash,'')<>''"
+        ).fetchone()[0]
+        _marketing_members = _conn.execute(
+            "SELECT COUNT(*) FROM users WHERE COALESCE(joined_at,'')<>'' "
+            "AND COALESCE(privacy_consent_at,'')<>'' AND COALESCE(password_hash,'')<>'' "
+            "AND COALESCE(marketing_consent,0)=1"
+        ).fetchone()[0]
         _res = _conn.execute("SELECT COUNT(*) FROM reservations").fetchone()[0]
         _pdf = _conn.execute("SELECT COUNT(*) FROM pdf_orders").fetchone()[0]
-        st.write(f"오늘 방문 {_v_today} · 전체 방문 {_v_total} · 회원 {_users} · 예약 {_res}건 · 총운 PDF 주문 {_pdf}건")
+        st.write(f"오늘 방문 {_v_today} · 전체 방문 {_v_total} · 가입 완료 회원 {_members}명 · 예약 {_res}건 · 총운 PDF 주문 {_pdf}건")
+        st.caption(
+            f"회원 기준: 이메일·비밀번호 등록과 개인정보 수집·이용 필수 동의를 마친 가입 완료 계정만 셉니다. "
+            f"단순 이메일 조회·예약·주문으로 생긴 계정 기록은 전체 {_users}건 중 회원 수에서 제외됩니다. "
+            f"마케팅 활용 가능 회원은 별도 동의한 {_marketing_members}명뿐입니다."
+        )
+        _marketing_rows = list_marketing_members()
+        with st.expander(f"📣 마케팅 동의 회원만 보기 ({len(_marketing_rows)}명)"):
+            st.caption("아래 목록은 가입 완료 + 개인정보 필수 동의 + 마케팅 수신 동의를 유지한 회원만 포함합니다. 미동의·철회 회원은 마케팅에 활용하지 않습니다.")
+            if not _marketing_rows:
+                st.caption("현재 마케팅 동의 회원이 없습니다.")
+            for _mr in _marketing_rows:
+                st.write(f"· {_mr.get('member_name') or '-'} · {_mr.get('email') or '-'} · {_mr.get('member_phone') or '-'} · 가입 {_mr.get('joined_at') or '-'} · 마케팅 동의 {_mr.get('marketing_consent_at') or '-'}")
+            if _marketing_rows:
+                _csv_lines = ["email,name,phone,joined_at,marketing_consent_at"]
+                for _mr in _marketing_rows:
+                    _vals = [str(_mr.get(k) or "").replace('"', '""') for k in ("email", "member_name", "member_phone", "joined_at", "marketing_consent_at")]
+                    _csv_lines.append(",".join(f'"{v}"' for v in _vals))
+                st.download_button(
+                    "마케팅 동의 회원 CSV 다운로드",
+                    data="\n".join(_csv_lines).encode("utf-8-sig"),
+                    file_name="nawoon-marketing-consent-members.csv",
+                    mime="text/csv",
+                    key="admin_marketing_csv",
+                )
         for _d, _n in _v_7:
             st.caption(f"{_d}: {_n} 방문")
 
@@ -6091,7 +6584,9 @@ def page_admin():
     for _r in _reservations:
         st.write(
             f"#{_r['id']} {_r['reserve_date']} {str(_r['reserve_time'])[:5]} · {_r['name']} · {_r['phone']} · {_r['email']} · "
-            f"{_r['consult_type']} · {int(_r['price']):,}원 · 상태: **{_r['status']}** · 접수 {_r['created_at']} · 메모: {_r['memo']}"
+            f"{_r['consult_type']} · {int(_r['price']):,}원"
+            + (f" · ⭐ 회원 우선 · 할인 {int(_r.get('discount_amount') or 0):,}원" if int(_r.get('is_member') or 0) else "")
+            + f" · 상태: **{_r['status']}** · 접수 {_r['created_at']} · 메모: {_r['memo']}"
         )
         _cols = st.columns(4)
         if _r["status"] in ("입금대기", "입금확인"):
@@ -6238,6 +6733,7 @@ def main():
         "timeline": page_timeline,
         "chat": page_chat,
         "premium": page_premium,
+        "member": page_member,
         "ebook": page_ebook,
         "admin": page_admin,
         "reserve": page_reserve,
