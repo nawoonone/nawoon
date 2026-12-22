@@ -4240,11 +4240,43 @@ def page_home():
         '<circle cx="150" cy="169" r="5.5" fill="#e6c17a" />'
         "</svg>"
         "</div>"
-        '<h1 class="hero-headline">사주를 넣는 순간<br/>운명의 지도가 열립니다</h1>'
-        '<div class="hero-sub-pill">✦ 전자책 지식베이스 · AI 상담 · 대운 분석 ✦</div>'
+        '<div style="color:#f7dc9c;font-size:15px;font-weight:800;letter-spacing:2px;text-align:center;">나운명리 · SINCE 1998</div>'
+        '<h1 class="hero-headline">29년 상담가의<br/>사주 지도</h1>'
+        '<div style="color:#dbe4f5;font-size:16px;line-height:1.7;text-align:center;padding:0 12px;">'
+        '29년째 같은 골목을 지켜온 선생님이<br/>당신 사주의 <b style="color:#f7dc9c;">지금 위치와 다음 방향</b>을 짚어드립니다.</div>'
+        '<div class="hero-sub-pill">🧭 내 위치 확인 → ⚠ 조심할 길 → 🌅 대운의 방향</div>'
         "</div>"
     )
     st.markdown(hero_svg_html, unsafe_allow_html=True)
+
+    # 컨셉 카드: '29년 상담가의 사주 지도'를 첫 화면에서 바로 읽히게 한다.
+    st.markdown(
+        """
+        <div style="border:1px solid rgba(230,193,122,.55);border-radius:18px;padding:16px 14px;margin:10px 0 12px;
+          background:linear-gradient(160deg,#101c3d,#0b1530);">
+          <div style="color:#f7dc9c;font-size:17px;font-weight:800;text-align:center;">🗺️ 사주 지도, 이렇게 봅니다</div>
+          <div style="display:flex;gap:8px;margin-top:12px;text-align:center;">
+            <div style="flex:1;background:rgba(230,193,122,.10);border-radius:12px;padding:10px 4px;">
+              <div style="font-size:22px;">🧭</div>
+              <div style="color:#f7dc9c;font-weight:800;font-size:13.5px;">1. 내 위치</div>
+              <div style="color:#c9d4ea;font-size:12px;line-height:1.5;">명식·십성으로<br/>지금 어디쯤인지</div></div>
+            <div style="flex:1;background:rgba(230,193,122,.10);border-radius:12px;padding:10px 4px;">
+              <div style="font-size:22px;">⚠️</div>
+              <div style="color:#f7dc9c;font-weight:800;font-size:13.5px;">2. 조심할 길</div>
+              <div style="color:#c9d4ea;font-size:12px;line-height:1.5;">합충·조후 근거로<br/>피해야 할 선택</div></div>
+            <div style="flex:1;background:rgba(230,193,122,.10);border-radius:12px;padding:10px 4px;">
+              <div style="font-size:22px;">🌅</div>
+              <div style="color:#f7dc9c;font-weight:800;font-size:13.5px;">3. 대운 방향</div>
+              <div style="color:#c9d4ea;font-size:12px;line-height:1.5;">대운 흐름으로<br/>다음 방향 잡기</div></div>
+          </div>
+          <div style="color:#dbe4f5;font-size:13.5px;line-height:1.7;text-align:center;margin-top:12px;">
+            단정하지 않습니다. 불안을 팔지 않습니다.<br/>
+            <b style="color:#f7dc9c;">근거를 짚고, 현실 조언으로 닫습니다.</b>
+          </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
     # 플래시(Flash)는 요즘 브라우저에서 재생되지 않으므로, 같은 '움직이는 첫 화면'을
     # HTML5/CSS 애니메이션 티커로 대체한다. 가벼워서 휴대폰에서도 바로 뜬다.
