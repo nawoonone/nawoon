@@ -127,7 +127,31 @@ PDF_ORDER_STATUSES = ["입금대기", "입금확인", "발송완료", "취소"]
 
 # 회원 기준: 이메일·비밀번호 등록과 개인정보 수집·이용 필수 동의를 모두 마친 계정만 회원이다.
 # 단순 이메일 조회, 구독 요청, 예약·주문 기록만으로는 회원으로 세지 않는다.
-MEMBER_CONSENT_VERSION = "2026-12-23"
+MEMBER_CONSENT_VERSION = "2026-12-23-v2"
+TERMS_VERSION = "2026-12-23-v2"
+SUBSCRIPTION_CONSENT_VERSION = "2026-12-23-v2"
+# 법적 고지: 동의는 목적별로 분리한다. 필수 동의와 선택 마케팅 동의를 묶지 않으며,
+# 체크박스는 기본 해제 상태로 두고 동의 시각·문안 버전을 함께 저장한다.
+PRIVACY_NOTICE_MD = """**개인정보 처리 안내 (필수 동의 대상)**
+- **수집 항목:** 이메일, 비밀번호(해시로만 저장), 이름·연락처(입력한 경우), 생년월일시로 산출한 명식 정보, 이용·구독·구매 기록
+- **이용 목적:** 회원 식별·로그인, 명식 저장·불러오기, 오늘운세 개인화, 상담예약 할인·우선 확인, 전자책 맛보기, 유료 구독·구매 이행과 고객 문의 응대
+- **보유·이용 기간:** 회원 탈퇴 또는 삭제 요청 시까지. 다만 관계 법령에서 보존을 요구하는 거래·계약 기록은 해당 기간 동안 분리 보관 후 파기합니다.
+- **동의 거부 권리:** 필수 동의를 거부하면 회원가입과 회원 혜택은 이용할 수 없지만, 비회원 기본 이용은 가능합니다.
+- **제3자 제공:** 법령상 의무가 있거나 별도 동의를 받은 경우를 제외하고 개인정보를 제3자에게 제공하지 않습니다. 서비스 운영에 필요한 처리 위탁이 생기면 수탁자와 업무 내용을 이 안내에 공개합니다.
+- **권리 행사:** 열람·정정·삭제·처리정지·동의 철회·회원 탈퇴는 회원 페이지 또는 문의 이메일로 요청할 수 있습니다.
+"""
+TERMS_NOTICE_MD = """**이용약관 핵심 안내**
+- 회원가입은 무료이며, PLUS·PRO는 회원가입과 별개인 유료 구독입니다.
+- 유료 구독은 결제 또는 입금 확인 후 적용되며, 표시 가격은 부가세 포함, 자동 갱신되지 않습니다.
+- 사주 해석은 경향과 구조를 읽는 참고 자료이며 특정 결과를 보장하지 않습니다.
+- 이용자는 타인의 정보를 무단으로 입력하거나 계정을 양도·공유해서는 안 됩니다.
+"""
+MARKETING_NOTICE_MD = """**선택 마케팅 동의**
+- 이메일과 문자(휴대폰)는 각각 따로 동의합니다. 동의한 채널로만 상담·전자책·이벤트·혜택 안내를 보냅니다.
+- 동의하지 않아도 회원가입·회원 혜택·유료 구독 이용에 불이익이 없습니다.
+- 동의는 회원 페이지에서 채널별로 언제든 철회할 수 있고, 철회 후에는 해당 채널 마케팅 대상에서 제외됩니다.
+- 광고성 안내에는 발신자와 수신 거부 방법을 표시합니다.
+"""
 MEMBER_CONSULT_DISCOUNT_RATE = 0.10  # 가입 완료 회원 상담예약 10% 할인
 MEMBER_EBOOK_PREVIEW_PAGES = 10      # 미구매 회원 전자책 맛보기 최대 10쪽
 
@@ -903,7 +927,9 @@ st.markdown(
     -webkit-text-fill-color: #b8c2d9 !important;
     opacity: 1 !important;
   }
-  .plan-title { white-space: nowrap !important; }
+  .plan-card{min-height:132px;overflow:hidden}
+  .plan-title{white-space:normal!important;word-break:keep-all;overflow-wrap:anywhere;line-height:1.35;font-size:clamp(.92rem,3.6vw,1.08rem)!important}
+  .plan-desc{word-break:keep-all}
 
   .nawoon-bottom-nav {
     position: fixed;
@@ -1264,6 +1290,10 @@ _MEMBER_FIELDS = (
     "member_name", "member_phone", "joined_at", "privacy_consent_at",
     "privacy_consent_version", "marketing_consent", "marketing_consent_at",
     "marketing_withdrawn_at", "saved_profile_json",
+    "terms_consent_at", "terms_consent_version", "age14_confirmed_at",
+    "marketing_email_consent", "marketing_email_consent_at",
+    "marketing_sms_consent", "marketing_sms_consent_at",
+    "marketing_consent_version",
 )
 _MEMBER_RESTORE_CACHE = {"ts": 0.0}
 
@@ -1313,7 +1343,14 @@ def _ensure_users_table(conn):
             marketing_consent INTEGER DEFAULT 0,
             marketing_consent_at TEXT DEFAULT '',
             marketing_withdrawn_at TEXT DEFAULT '',
-            saved_profile_json TEXT DEFAULT ''
+            saved_profile_json TEXT DEFAULT '',
+            terms_consent_at TEXT DEFAULT '', terms_consent_version TEXT DEFAULT '',
+            age14_confirmed_at TEXT DEFAULT '',
+            marketing_email_consent INTEGER DEFAULT 0,
+            marketing_email_consent_at TEXT DEFAULT '',
+            marketing_sms_consent INTEGER DEFAULT 0,
+            marketing_sms_consent_at TEXT DEFAULT '',
+            marketing_consent_version TEXT DEFAULT ''
         )"""
     )
     cols = {info[1] for info in conn.execute("PRAGMA table_info(users)").fetchall()}
@@ -1321,7 +1358,7 @@ def _ensure_users_table(conn):
         if field not in cols:
             kind = "INTEGER DEFAULT 0" if field in (
                 "usage_count", "is_subscribed", "ebook1", "ebook2",
-                "chat_limit", "marketing_consent",
+                "chat_limit", "marketing_consent", "marketing_email_consent", "marketing_sms_consent",
             ) else "TEXT DEFAULT ''"
             conn.execute(f"ALTER TABLE users ADD COLUMN {field} {kind}")
 
@@ -1366,7 +1403,7 @@ def _upsert_member_record(rec):
         elif value is None:
             value = 0 if field in (
                 "usage_count", "is_subscribed", "ebook1", "ebook2",
-                "chat_limit", "marketing_consent",
+                "chat_limit", "marketing_consent", "marketing_email_consent", "marketing_sms_consent",
             ) else ""
         values.append(value)
     # 재배포 전 로컬 사용량은 원격 스냅샷보다 최신일 수 있어 보존한다.
@@ -1680,8 +1717,25 @@ def init_db():
     c.execute("""CREATE TABLE IF NOT EXISTS subscription_requests (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         email TEXT, plan TEXT, name TEXT, phone TEXT, memo TEXT,
-        status TEXT DEFAULT '대기', created_at TEXT DEFAULT ''
+        status TEXT DEFAULT '대기', created_at TEXT DEFAULT '',
+        privacy_consent_at TEXT DEFAULT '', privacy_consent_version TEXT DEFAULT '',
+        terms_consent_at TEXT DEFAULT '', terms_consent_version TEXT DEFAULT '',
+        marketing_email_consent INTEGER DEFAULT 0,
+        marketing_sms_consent INTEGER DEFAULT 0,
+        marketing_consent_version TEXT DEFAULT ''
     )""")
+    _sub_cols = {info[1] for info in c.execute("PRAGMA table_info(subscription_requests)").fetchall()}
+    for _col, _ddl in {
+        "privacy_consent_at": "ALTER TABLE subscription_requests ADD COLUMN privacy_consent_at TEXT DEFAULT ''",
+        "privacy_consent_version": "ALTER TABLE subscription_requests ADD COLUMN privacy_consent_version TEXT DEFAULT ''",
+        "terms_consent_at": "ALTER TABLE subscription_requests ADD COLUMN terms_consent_at TEXT DEFAULT ''",
+        "terms_consent_version": "ALTER TABLE subscription_requests ADD COLUMN terms_consent_version TEXT DEFAULT ''",
+        "marketing_email_consent": "ALTER TABLE subscription_requests ADD COLUMN marketing_email_consent INTEGER DEFAULT 0",
+        "marketing_sms_consent": "ALTER TABLE subscription_requests ADD COLUMN marketing_sms_consent INTEGER DEFAULT 0",
+        "marketing_consent_version": "ALTER TABLE subscription_requests ADD COLUMN marketing_consent_version TEXT DEFAULT ''",
+    }.items():
+        if _col not in _sub_cols:
+            c.execute(_ddl)
     c.execute("""CREATE TABLE IF NOT EXISTS reservations (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT, phone TEXT, email TEXT, consult_type TEXT,
@@ -1745,6 +1799,14 @@ def init_db():
         "marketing_consent_at": "ALTER TABLE users ADD COLUMN marketing_consent_at TEXT DEFAULT ''",
         "marketing_withdrawn_at": "ALTER TABLE users ADD COLUMN marketing_withdrawn_at TEXT DEFAULT ''",
         "saved_profile_json": "ALTER TABLE users ADD COLUMN saved_profile_json TEXT DEFAULT ''",
+        "terms_consent_at": "ALTER TABLE users ADD COLUMN terms_consent_at TEXT DEFAULT ''",
+        "terms_consent_version": "ALTER TABLE users ADD COLUMN terms_consent_version TEXT DEFAULT ''",
+        "age14_confirmed_at": "ALTER TABLE users ADD COLUMN age14_confirmed_at TEXT DEFAULT ''",
+        "marketing_email_consent": "ALTER TABLE users ADD COLUMN marketing_email_consent INTEGER DEFAULT 0",
+        "marketing_email_consent_at": "ALTER TABLE users ADD COLUMN marketing_email_consent_at TEXT DEFAULT ''",
+        "marketing_sms_consent": "ALTER TABLE users ADD COLUMN marketing_sms_consent INTEGER DEFAULT 0",
+        "marketing_sms_consent_at": "ALTER TABLE users ADD COLUMN marketing_sms_consent_at TEXT DEFAULT ''",
+        "marketing_consent_version": "ALTER TABLE users ADD COLUMN marketing_consent_version TEXT DEFAULT ''",
     }
     for col_name, ddl in migrations.items():
         if col_name not in cols:
@@ -1894,6 +1956,8 @@ def get_user_record(email):
             "marketing_consent": 0,
             "marketing_consent_at": "",
             "marketing_withdrawn_at": "",
+            "terms_consent_at": "", "age14_confirmed_at": "",
+            "marketing_email_consent": 0, "marketing_sms_consent": 0,
         }
 
     row = _ensure_user_row(norm_email)
@@ -1923,6 +1987,10 @@ def get_user_record(email):
         "marketing_consent": int(row["marketing_consent"] or 0),
         "marketing_consent_at": row["marketing_consent_at"] or "",
         "marketing_withdrawn_at": row["marketing_withdrawn_at"] or "",
+        "terms_consent_at": (row["terms_consent_at"] or "") if "terms_consent_at" in row.keys() else "",
+        "age14_confirmed_at": (row["age14_confirmed_at"] or "") if "age14_confirmed_at" in row.keys() else "",
+        "marketing_email_consent": int(row["marketing_email_consent"] or 0) if "marketing_email_consent" in row.keys() else 0,
+        "marketing_sms_consent": int(row["marketing_sms_consent"] or 0) if "marketing_sms_consent" in row.keys() else 0,
     }
 
 
@@ -2069,14 +2137,25 @@ def load_member_profile(email=None):
     return True
 
 
-def register_member(email, raw_password, name, phone, privacy_consent, marketing_consent):
-    """회원가입 완료 처리. 필수 동의가 없으면 계정을 회원으로 만들지 않는다."""
+def register_member(email, raw_password, name, phone, privacy_consent, marketing_consent=False,
+                    terms_consent=False, age14_confirmed=False,
+                    marketing_email_consent=None, marketing_sms_consent=None):
+    """무료 회원가입. 약관·개인정보 필수 동의와 만 14세 확인이 없으면 회원으로 만들지 않는다.
+    마케팅은 이메일/문자 채널별 선택 동의로 분리 저장한다."""
     norm_email = (email or "").strip().lower()
     pw = (raw_password or "").strip()
+    if marketing_email_consent is None:
+        marketing_email_consent = bool(marketing_consent)
+    if marketing_sms_consent is None:
+        marketing_sms_consent = bool(marketing_consent)
     if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", norm_email):
         return False, "올바른 이메일 주소를 입력해 주세요."
     if len(pw) < 6:
         return False, "비밀번호는 6자 이상으로 입력해 주세요."
+    if not age14_confirmed:
+        return False, "만 14세 이상만 회원가입할 수 있습니다. 만 14세 미만은 법정대리인 동의가 필요하므로 가입을 진행하지 않습니다."
+    if not terms_consent:
+        return False, "이용약관에 동의해야 회원가입을 완료할 수 있습니다. 동의하지 않아도 비회원으로 이용할 수 있습니다."
     if not privacy_consent:
         return False, "개인정보 수집·이용 필수 동의에 체크해야 회원가입을 완료할 수 있습니다. 동의하지 않아도 비회원으로 이용할 수 있습니다."
     existing = _member_row(norm_email)
@@ -2087,31 +2166,33 @@ def register_member(email, raw_password, name, phone, privacy_consent, marketing
         return False, "이미 비밀번호가 등록된 계정입니다. 기존 비밀번호로 로그인하거나 같은 비밀번호로 가입을 완료해 주세요."
     _ensure_user_row(norm_email)
     now = _now_kst().strftime("%Y-%m-%d %H:%M:%S")
-    conn = _get_conn()
+    any_marketing = bool(marketing_email_consent or marketing_sms_consent)
+    conn = _get_conn(); _ensure_users_table(conn)
     conn.execute(
-        """UPDATE users
-           SET password_hash=?, member_name=?, member_phone=?, joined_at=?,
+        """UPDATE users SET password_hash=?, member_name=?, member_phone=?, joined_at=?,
                privacy_consent_at=?, privacy_consent_version=?,
+               terms_consent_at=?, terms_consent_version=?, age14_confirmed_at=?,
                marketing_consent=?, marketing_consent_at=?, marketing_withdrawn_at='',
-               last_active=CURRENT_TIMESTAMP
+               marketing_email_consent=?, marketing_email_consent_at=?,
+               marketing_sms_consent=?, marketing_sms_consent_at=?,
+               marketing_consent_version=?, last_active=CURRENT_TIMESTAMP
            WHERE email=?""",
-        (
-            hash_password(pw), (name or "").strip()[:50], (phone or "").strip()[:30], now,
-            now, MEMBER_CONSENT_VERSION,
-            1 if marketing_consent else 0, now if marketing_consent else "", norm_email,
-        ),
-    )
+        (hash_password(pw), (name or "").strip()[:50], (phone or "").strip()[:30], now,
+         now, MEMBER_CONSENT_VERSION, now, TERMS_VERSION, now,
+         1 if any_marketing else 0, now if any_marketing else "",
+         1 if marketing_email_consent else 0, now if marketing_email_consent else "",
+         1 if marketing_sms_consent else 0, now if marketing_sms_consent else "",
+         MEMBER_CONSENT_VERSION, norm_email))
     conn.commit(); conn.close()
     st.session_state.email = norm_email
     check_admin(norm_email)
     mark_user_unlocked(norm_email, True)
     if not _sync_member_to_remote(norm_email):
         return False, "회원가입은 접수됐지만 영구 저장에 실패했습니다. 잠시 뒤 같은 이메일로 다시 가입 완료를 눌러 주세요."
-    # 가입 전에 만든 명식이 있으면 회원 계정에 이어서 저장한다.
     save_member_profile(norm_email)
     load_member_profile(norm_email)
-    log_conversion("회원가입 완료", "마케팅 동의" if marketing_consent else "마케팅 미동의")
-    return True, "회원가입이 완료됐습니다. 명식 저장·개인화 오늘운세·상담 10% 할인/우선·전자책 10쪽 맛보기 혜택이 적용됩니다."
+    log_conversion("회원가입 완료", "마케팅 동의" if any_marketing else "마케팅 미동의")
+    return True, "무료 회원가입이 완료됐습니다. 유료 구독(PLUS·PRO)과는 별개이며, 명식 저장·개인화 오늘운세·상담 10% 할인/우선·전자책 10쪽 맛보기 혜택이 적용됩니다."
 
 
 def login_member(email, raw_password):
@@ -2128,29 +2209,36 @@ def login_member(email, raw_password):
     return True, "회원 로그인 완료" + (" · 저장된 명식을 불러왔습니다." if loaded else " · 명식을 등록하면 계정에 저장됩니다.")
 
 
-def update_marketing_consent(consent):
-    """마케팅 수신 동의/철회. 동의한 회원만 마케팅 활용 대상이 된다."""
+def update_marketing_consent(consent=None, email_consent=None, sms_consent=None):
+    """마케팅 수신 동의/철회(채널별). 동의한 채널로만 마케팅 활용 대상이 된다."""
     norm_email = (st.session_state.get("email", "") or "").strip().lower()
     if not is_current_member(norm_email):
         return False, "회원 로그인 후에만 마케팅 동의를 바꿀 수 있습니다."
+    rec = get_user_record(norm_email)
+    if email_consent is None:
+        email_consent = bool(consent) if consent is not None else bool(rec.get("marketing_email_consent"))
+    if sms_consent is None:
+        sms_consent = bool(consent) if consent is not None else bool(rec.get("marketing_sms_consent"))
     now = _now_kst().strftime("%Y-%m-%d %H:%M:%S")
-    conn = _get_conn()
-    if consent:
-        conn.execute(
-            "UPDATE users SET marketing_consent=1, marketing_consent_at=?, marketing_withdrawn_at='' WHERE email=?",
-            (now, norm_email),
-        )
-        msg = "마케팅 수신에 동의했습니다. 상담·전자책·이벤트 안내를 이메일/문자로 받을 수 있습니다."
-    else:
-        conn.execute(
-            "UPDATE users SET marketing_consent=0, marketing_withdrawn_at=? WHERE email=?",
-            (now, norm_email),
-        )
-        msg = "마케팅 수신 동의를 철회했습니다. 이후 마케팅 안내 대상에서 제외됩니다."
+    any_marketing = bool(email_consent or sms_consent)
+    conn = _get_conn(); _ensure_users_table(conn)
+    conn.execute(
+        """UPDATE users SET marketing_consent=?, marketing_consent_at=?,
+           marketing_withdrawn_at=?, marketing_email_consent=?,
+           marketing_email_consent_at=?, marketing_sms_consent=?,
+           marketing_sms_consent_at=?, marketing_consent_version=?
+           WHERE email=?""",
+        (1 if any_marketing else 0,
+         now if any_marketing else (rec.get("marketing_consent_at") or ""),
+         "" if any_marketing else now,
+         1 if email_consent else 0, now if email_consent else "",
+         1 if sms_consent else 0, now if sms_consent else "",
+         MEMBER_CONSENT_VERSION, norm_email))
     conn.commit(); conn.close()
     if not _sync_member_to_remote(norm_email):
         return False, "동의 상태는 저장됐지만 영구 저장에 실패했습니다. 잠시 뒤 다시 저장해 주세요."
-    return True, msg
+    channels = "·".join([c for c, on in (("이메일", email_consent), ("문자", sms_consent)) if on]) or "없음"
+    return True, f"마케팅 수신 동의 채널을 저장했습니다: {channels}. 동의하지 않은 채널로는 광고성 안내를 보내지 않습니다."
 
 
 def list_marketing_members():
@@ -2159,7 +2247,9 @@ def list_marketing_members():
     conn = _get_conn()
     try:
         rows = conn.execute(
-            """SELECT email, member_name, member_phone, joined_at, marketing_consent_at
+            """SELECT email, member_name, member_phone, joined_at, marketing_consent_at,
+                      COALESCE(marketing_email_consent,0) AS marketing_email_consent,
+                      COALESCE(marketing_sms_consent,0) AS marketing_sms_consent
                FROM users
                WHERE COALESCE(joined_at,'')<>'' AND COALESCE(privacy_consent_at,'')<>''
                  AND COALESCE(password_hash,'')<>'' AND COALESCE(marketing_consent,0)=1
@@ -5500,12 +5590,36 @@ def _render_purchase_notice_card(notice_info):
     st.markdown(card_html, unsafe_allow_html=True)
 
 
-def create_subscription_request(email, plan, name, phone, memo):
+def create_subscription_request(email, plan, name, phone, memo,
+                                privacy_consent=False, terms_consent=False,
+                                marketing_email_consent=False, marketing_sms_consent=False):
+    """유료 구독 요청. 무료 회원가입과 별개이며, 필수 동의 없이는 접수하지 않는다.
+    마케팅 동의는 선택이며 구독 요청과 묶지 않는다. 동의 시각·버전을 함께 저장한다."""
+    if not privacy_consent or not terms_consent:
+        return False, "유료 구독 요청에는 개인정보 수집·이용 동의와 구독 약관 동의가 필요합니다."
+    now = _now_kst().strftime("%Y-%m-%d %H:%M:%S")
     conn = _get_conn(); c = conn.cursor()
-    c.execute("INSERT INTO subscription_requests (email, plan, name, phone, memo, status, created_at) VALUES (?,?,?,?,?,'대기',?)",
-              ((email or "").strip().lower(), plan, name, phone, memo, _now_kst().strftime("%Y-%m-%d %H:%M")))
+    c.execute(
+        """INSERT INTO subscription_requests
+           (email, plan, name, phone, memo, status, created_at,
+            privacy_consent_at, privacy_consent_version,
+            terms_consent_at, terms_consent_version,
+            marketing_email_consent, marketing_sms_consent, marketing_consent_version)
+           VALUES (?,?,?,?,?,'대기',?,?,?,?,?,?,?,?)""",
+        ((email or "").strip().lower(), plan, name, phone, memo, now,
+         now, SUBSCRIPTION_CONSENT_VERSION, now, SUBSCRIPTION_CONSENT_VERSION,
+         1 if marketing_email_consent else 0, 1 if marketing_sms_consent else 0,
+         SUBSCRIPTION_CONSENT_VERSION))
     conn.commit(); conn.close()
+    # 마케팅 채널 동의는 회원 레코드에도 반영해 철회·대상 관리가 한 곳에서 되게 한다.
+    if marketing_email_consent or marketing_sms_consent:
+        rec = get_user_record(email)
+        update_marketing_consent(
+            email_consent=bool(marketing_email_consent or rec.get("marketing_email_consent")),
+            sms_consent=bool(marketing_sms_consent or rec.get("marketing_sms_consent")))
     log_conversion("구독 신청", plan)
+    return True, "유료 구독 요청이 접수됐습니다. 결제·입금 확인 후 관리자 승인으로 적용되며, 요청만으로 자동 결제·자동 갱신되지 않습니다."
+
 
 def list_subscription_requests():
     conn = _get_conn(); c = conn.cursor()
@@ -5544,8 +5658,11 @@ def page_member():
         rec = get_user_record(st.session_state.get("email", ""))
         st.success(f"⭐ 가입 완료 회원으로 로그인 중입니다. ({st.session_state.get('email','')})")
         st.write(
-            f"가입 완료: {rec.get('joined_at') or '-'} · 개인정보 필수 동의: {rec.get('privacy_consent_at') or '-'} · "
-            f"마케팅 수신: {'동의함' if rec.get('marketing_consent') else '동의 안 함'}"
+            f"무료 회원가입 완료: {rec.get('joined_at') or '-'} · 약관 동의: {rec.get('terms_consent_at') or '-'} · "
+            f"개인정보 필수 동의: {rec.get('privacy_consent_at') or '-'} · "
+            f"마케팅 이메일: {'동의함' if rec.get('marketing_email_consent') else '동의 안 함'} · "
+            f"마케팅 문자: {'동의함' if rec.get('marketing_sms_consent') else '동의 안 함'} "
+            f"(동의 문안 {MEMBER_CONSENT_VERSION})"
         )
         c1, c2 = st.columns(2)
         if c1.button("내 명식 계정에 저장", type="primary", use_container_width=True, key="member_save_profile"):
@@ -5570,23 +5687,22 @@ def page_member():
         st.divider()
         st.markdown("#### 📣 마케팅 수신 동의 관리")
         st.caption("마케팅 안내는 아래에 동의한 회원에게만 활용합니다. 동의하지 않거나 철회해도 회원 혜택에는 불이익이 없습니다.")
-        marketing_now = st.checkbox(
-            "(선택) 상담·전자책·이벤트 등 마케팅 안내를 이메일/문자로 받는 데 동의합니다.",
-            value=bool(rec.get("marketing_consent")), key="member_marketing_toggle")
+        marketing_email_now = st.checkbox(
+            "(선택) 상담·전자책·이벤트 등 마케팅 안내를 이메일로 받는 데 동의합니다.",
+            value=bool(rec.get("marketing_email_consent")), key="member_marketing_email_toggle")
+        marketing_sms_now = st.checkbox(
+            "(선택) 상담·전자책·이벤트 등 마케팅 안내를 문자(휴대폰)로 받는 데 동의합니다.",
+            value=bool(rec.get("marketing_sms_consent")), key="member_marketing_sms_toggle")
         if st.button("마케팅 동의 상태 저장", type="primary", use_container_width=True, key="member_marketing_save"):
-            ok, msg = update_marketing_consent(marketing_now)
+            ok, msg = update_marketing_consent(email_consent=marketing_email_now, sms_consent=marketing_sms_now)
             (st.success if ok else st.error)(msg)
             if ok:
                 st.rerun()
-        with st.expander("개인정보 수집·이용 안내와 회원 정보 사용 확인"):
-            st.markdown(
-                "**필수 수집·이용:** 이메일, 비밀번호(해시 저장), 이름, 연락처, 생년월일시로 산출한 명식 정보\n\n"
-                "**이용 목적:** 회원 식별과 로그인, 명식 저장·불러오기, 오늘운세 개인화, 상담예약 할인·우선 확인, 전자책 맛보기 제공\n\n"
-                "**보유 기간:** 회원 탈퇴 또는 삭제 요청 시까지. 관계 법령상 보존이 필요한 기록은 해당 기간 동안 보관할 수 있습니다.\n\n"
-                "**선택 마케팅 동의:** 상담·전자책·이벤트 안내를 이메일/문자로 보내기 위한 별도 동의입니다. "
-                "동의한 회원만 마케팅 대상에 포함되며, 위에서 언제든 철회할 수 있습니다.\n\n"
-                f"**동의 문안 버전:** {MEMBER_CONSENT_VERSION} · 삭제·탈퇴 요청: {PURCHASE_CONTACT_EMAIL}"
-            )
+        with st.expander("이용약관·개인정보·마케팅 동의 안내"):
+            st.markdown(TERMS_NOTICE_MD)
+            st.markdown(PRIVACY_NOTICE_MD)
+            st.markdown(MARKETING_NOTICE_MD)
+            st.caption(f"동의 문안 버전: {MEMBER_CONSENT_VERSION} · 열람·정정·삭제·탈퇴 요청: {PURCHASE_CONTACT_EMAIL}")
         if st.button("회원 로그아웃", use_container_width=True, key="member_logout"):
             mark_user_unlocked(st.session_state.get("email", ""), False)
             st.session_state.email = ""
@@ -5604,28 +5720,33 @@ def page_member():
         reg_phone = st.text_input("연락처 (휴대폰)", placeholder="010-0000-0000", key="reg_phone")
         reg_pw = st.text_input("비밀번호 * (6자 이상)", type="password", key="reg_pw")
         reg_pw2 = st.text_input("비밀번호 확인 *", type="password", key="reg_pw2")
+        st.markdown("**동의 확인** — 필수와 선택을 나눠 각각 체크해 주세요. 미리 체크되어 있지 않습니다.")
+        age14_ok = st.checkbox("(필수) 만 14세 이상입니다.", value=False, key="reg_age14")
+        terms_ok = st.checkbox("(필수) 이용약관에 동의합니다. 회원가입은 무료이며 PLUS·PRO는 별도 유료 구독임을 확인했습니다.",
+                               value=False, key="reg_terms")
         privacy_ok = st.checkbox(
             "(필수) 개인정보 수집·이용에 동의합니다. 이메일·이름·연락처·명식 정보를 회원 식별, 명식 저장, 오늘운세 개인화, 상담예약·전자책 혜택 제공에 사용합니다.",
             value=False, key="reg_privacy")
-        marketing_ok = st.checkbox(
-            "(선택) 상담·전자책·이벤트 등 마케팅 안내를 이메일/문자로 받는 데 동의합니다. 동의한 회원만 마케팅에 활용합니다.",
-            value=False, key="reg_marketing")
-        st.caption("필수 동의를 하지 않으면 회원가입은 완료되지 않지만, 비회원으로 사이트를 이용할 수 있습니다. 마케팅 동의는 선택이며 가입 후 언제든 철회할 수 있습니다.")
+        marketing_email_ok = st.checkbox(
+            "(선택) 상담·전자책·이벤트 등 마케팅 안내를 이메일로 받는 데 동의합니다.",
+            value=False, key="reg_marketing_email")
+        marketing_sms_ok = st.checkbox(
+            "(선택) 상담·전자책·이벤트 등 마케팅 안내를 문자(휴대폰)로 받는 데 동의합니다.",
+            value=False, key="reg_marketing_sms")
+        st.caption("필수 동의를 하지 않으면 회원가입은 완료되지 않지만 비회원으로 이용할 수 있습니다. "
+                   "마케팅 동의는 채널별 선택이며, 동의하지 않아도 가입·혜택에 불이익이 없고 가입 후 언제든 철회할 수 있습니다. "
+                   "이름·연락처는 선택 입력이며 입력하지 않으면 수집하지 않습니다.")
         reg_submit = st.form_submit_button("동의하고 무료 회원가입 완료", type="primary", use_container_width=True)
-    with st.expander("개인정보 수집·이용 상세 안내"):
-        st.markdown(
-            "**필수 항목:** 이메일, 비밀번호(해시 저장), 이름, 연락처, 생년월일시로 산출한 명식 정보\n\n"
-            "**목적:** 회원 식별·로그인, 명식 저장·불러오기, 오늘운세 개인화, 상담예약 할인·우선 확인, 전자책 맛보기\n\n"
-            "**보유 기간:** 회원 탈퇴 또는 삭제 요청 시까지. 관계 법령상 보존이 필요한 기록은 해당 기간 동안 보관할 수 있습니다.\n\n"
-            "**선택 항목:** 마케팅 수신 동의. 동의한 회원에게만 상담·전자책·이벤트 안내를 이메일/문자로 보냅니다. "
-            "동의하지 않아도 가입과 회원 혜택에 불이익이 없으며, 가입 후 회원 페이지에서 언제든 철회할 수 있습니다.\n\n"
-            f"**동의 문안 버전:** {MEMBER_CONSENT_VERSION}"
-        )
+    with st.expander("이용약관·개인정보·마케팅 동의 상세 안내"):
+        st.markdown(TERMS_NOTICE_MD)
+        st.markdown(PRIVACY_NOTICE_MD)
+        st.markdown(MARKETING_NOTICE_MD)
+        st.caption(f"동의 문안 버전: {MEMBER_CONSENT_VERSION}")
     if reg_submit:
         if (reg_pw or "") != (reg_pw2 or ""):
             st.error("비밀번호와 비밀번호 확인이 서로 다릅니다.")
         else:
-            ok, msg = register_member(reg_email, reg_pw, reg_name, reg_phone, privacy_ok, marketing_ok)
+            ok, msg = register_member(reg_email, reg_pw, reg_name, reg_phone, privacy_ok, terms_consent=terms_ok, age14_confirmed=age14_ok, marketing_email_consent=marketing_email_ok, marketing_sms_consent=marketing_sms_ok)
             if ok:
                 st.success(msg)
                 st.rerun()
@@ -5655,8 +5776,17 @@ def page_premium():
         st.warning(st.session_state.redirect_reason)
         st.session_state.redirect_reason = None
 
+    st.markdown(
+        "<div class='saju-card'><div class='saju-title'><span>무료 회원가입 ≠ 유료 구독</span>"
+        "<span class='nawoon-badge'>구분 안내</span></div>"
+        "<div style='color:#dbe4f5;font-size:14px;line-height:1.8;'>"
+        "<b>① 무료 회원가입</b> — 0원. 명식 저장·개인화 오늘운세·상담 10% 할인/우선·전자책 10쪽 맛보기.<br>"
+        "<b>② 유료 구독 PLUS·PRO</b> — 회원가입과 별개로 신청·결제하는 유료 플랜입니다. "
+        "구독 요청만으로 자동 결제·자동 갱신되지 않으며, 결제·입금 확인 후 적용됩니다.<br>"
+        "개인정보 필수 동의와 마케팅 선택 동의는 각각 따로 받으며, 마케팅에 동의하지 않아도 가입·구독에 불이익이 없습니다."
+        "</div></div>", unsafe_allow_html=True)
     if is_current_member():
-        st.success("⭐ 가입 완료 회원 혜택이 적용 중입니다. 명식 저장·개인화 오늘운세·상담 10% 할인/우선·전자책 10쪽 맛보기")
+        st.success("⭐ 무료 가입 완료 회원 혜택이 적용 중입니다. 명식 저장·개인화 오늘운세·상담 10% 할인/우선·전자책 10쪽 맛보기")
         if st.button("⭐ 회원 혜택·마케팅 동의 관리", use_container_width=True, key="premium_member_manage"):
             go("member")
     else:
@@ -5737,39 +5867,74 @@ def page_premium():
                         st.success("✅ 비밀번호가 새 비밀번호로 변경되었습니다.")
 
 
-    st.markdown("#### 📩 구독 요청하기")
-    st.caption("아래를 작성해 요청하시면 관리자 확인 후 승인됩니다. 요청 메일도 함께 보낼 수 있어요.")
+    st.markdown("#### 📩 유료 구독 요청하기")
+    st.caption("무료 회원가입을 완료하고 로그인한 회원만 유료 구독을 요청할 수 있습니다. "
+               "요청 접수만으로 결제되거나 자동 갱신되지 않으며, 결제·입금 확인 후 관리자 승인으로 적용됩니다.")
     with st.form("subscription_request_form"):
-        req_email = st.text_input("요청 이메일", value=st.session_state.get("email", ""), key="req_email")
+        req_email = st.text_input("회원 이메일 (가입 이메일과 같아야 합니다)", value=st.session_state.get("email", ""), key="req_email")
         req_plan = st.selectbox("신청 플랜", ["PLUS · 월 9,900원", "PRO · 연 79,000원", "전자책 1,000원", "개운법 전자책 5,000원"], key="req_plan")
-        req_name = st.text_input("이름", key="req_name")
-        req_phone = st.text_input("연락처", key="req_phone")
+        req_name = st.text_input("이름 (선택)", key="req_name")
+        req_phone = st.text_input("연락처 (선택, 입금 확인 안내용)", key="req_phone")
         req_memo = st.text_area("메모 (입금자명 등)", key="req_memo")
-        req_submit = st.form_submit_button("구독 요청 보내기", type="primary", use_container_width=True)
+        st.markdown("**동의 확인** — 필수와 선택을 나눠 각각 체크해 주세요. 미리 체크되어 있지 않습니다.")
+        req_terms_ok = st.checkbox(
+            "(필수) 유료 구독 약관에 동의합니다. 가격·기간, 자동 갱신 없음, 결제·입금 확인 후 적용, "
+            "이용 시작 전 환불 문의 절차를 확인했습니다.", value=False, key="req_terms")
+        req_privacy_ok = st.checkbox(
+            "(필수) 개인정보 수집·이용에 동의합니다. 이메일·이름·연락처·신청 기록을 구독 신청 확인, "
+            "결제·입금 확인, 플랜 적용과 문의 응대에 사용합니다.", value=False, key="req_privacy")
+        req_marketing_email_ok = st.checkbox(
+            "(선택) 마케팅 안내를 이메일로 받는 데 동의합니다.", value=False, key="req_marketing_email")
+        req_marketing_sms_ok = st.checkbox(
+            "(선택) 마케팅 안내를 문자(휴대폰)로 받는 데 동의합니다.", value=False, key="req_marketing_sms")
+        st.caption("마케팅 동의는 선택이며 동의하지 않아도 구독 요청에 불이익이 없습니다. 동의 시각과 문안 버전이 함께 저장됩니다.")
+        req_submit = st.form_submit_button("유료 구독 요청 보내기", type="primary", use_container_width=True)
+    with st.expander("유료 구독·개인정보·마케팅 동의 상세 안내"):
+        st.markdown(TERMS_NOTICE_MD); st.markdown(PRIVACY_NOTICE_MD); st.markdown(MARKETING_NOTICE_MD)
+        st.caption(f"동의 문안 버전: {SUBSCRIPTION_CONSENT_VERSION}")
     if req_submit:
-        if "@" not in (req_email or ""):
+        norm_req_email = (req_email or "").strip().lower()
+        if "@" not in norm_req_email:
             st.error("올바른 이메일을 입력해 주세요.")
+        elif not is_current_member(norm_req_email):
+            st.error("먼저 무료 회원가입을 완료하고 같은 이메일로 회원 로그인한 뒤 유료 구독을 요청해 주세요.")
+            if st.button("⭐ 무료 회원가입 / 회원 로그인으로 이동", key="req_go_member"):
+                go("member")
         else:
             plan_code = "PLUS" if req_plan.startswith("PLUS") else ("PRO" if req_plan.startswith("PRO") else req_plan)
-            create_subscription_request(req_email, plan_code, req_name, req_phone, req_memo)
-            st.session_state.email = req_email.strip().lower()
-            subject = f"[나운명리 구독 요청] {req_plan} - {req_email}"
-            body = f"플랜: {req_plan}\n이메일: {req_email}\n이름: {req_name}\n연락처: {req_phone}\n메모: {req_memo}"
-            from urllib.parse import quote as _q
-            st.success("✅ 구독 요청이 접수됐습니다. 관리자 확인 후 승인됩니다.")
-            st.markdown(f"[📧 요청 메일도 보내기](mailto:{PURCHASE_CONTACT_EMAIL}?subject={_q(subject)}&body={_q(body)})")
+            ok, msg = create_subscription_request(
+                norm_req_email, plan_code, req_name, req_phone, req_memo,
+                privacy_consent=req_privacy_ok, terms_consent=req_terms_ok,
+                marketing_email_consent=req_marketing_email_ok,
+                marketing_sms_consent=req_marketing_sms_ok)
+            if not ok:
+                st.error(msg)
+            else:
+                subject = f"[나운명리 유료 구독 요청] {req_plan} - {norm_req_email}"
+                body = f"플랜: {req_plan}\n이메일: {norm_req_email}\n이름: {req_name}\n연락처: {req_phone}\n메모: {req_memo}"
+                from urllib.parse import quote as _q
+                st.success("✅ " + msg)
+                st.markdown(f"[📧 요청 메일도 보내기](mailto:{PURCHASE_CONTACT_EMAIL}?subject={_q(subject)}&body={_q(body)})")
 
 
     st.markdown("#### 💳 자동 결제 (토스페이먼츠)")
     st.caption("결제 완료 후 플랜이 자동 전환되고 전자책 열람이 열립니다. 실제 결제 키는 Render 환경변수 TOSS_CLIENT_KEY / TOSS_SECRET_KEY 에 등록하세요.")
     pay_plan = st.selectbox("결제 상품", ["PLUS · 월 9,900원", "PRO · 연 79,000원", "전자책 1,000원", "개운법 전자책 5,000원"], key="pay_plan")
-    pay_email = st.session_state.get("email", "") or "guest@nawoon.onrender.com"
+    pay_terms_ok = st.checkbox("(필수) 유료 구독·구매 약관에 동의합니다. 가격·기간과 자동 갱신 없음을 확인했습니다.",
+                               value=False, key="pay_terms")
+    pay_privacy_ok = st.checkbox("(필수) 결제·플랜 적용을 위한 개인정보 수집·이용에 동의합니다.",
+                                 value=False, key="pay_privacy")
+    pay_email = (st.session_state.get("email", "") or "").strip().lower()
     amount_map = {"PLUS · 월 9,900원": 9900, "PRO · 연 79,000원": 79000, "전자책 1,000원": 1000, "개운법 전자책 5,000원": 5000}
     import streamlit.components.v1 as components
     toss_client_key = os.environ.get("TOSS_CLIENT_KEY", "")
     amount = amount_map[pay_plan]
     order_id = "nawoon-" + _now_kst().strftime("%Y%m%d%H%M%S")
-    if toss_client_key and "@" in (pay_email or ""):
+    if not is_current_member(pay_email):
+        st.warning("자동 결제는 무료 회원가입을 완료하고 로그인한 회원만 이용할 수 있습니다. 먼저 회원가입/로그인해 주세요.")
+    elif not (pay_terms_ok and pay_privacy_ok):
+        st.warning("결제 전 필수 동의(약관·개인정보)에 각각 체크해 주세요. 마케팅 동의는 결제에 필요하지 않습니다.")
+    elif toss_client_key and "@" in (pay_email or ""):
         components.html(f"""
         <script src="https://js.tosspayments.com/v1/payment"></script>
         <button id="pay" style="width:100%;padding:14px;background:#3182f6;color:white;border:0;border-radius:8px;font-size:16px;">토스페이먼츠로 결제하기</button>
@@ -5816,7 +5981,7 @@ def page_premium():
 
     c1, c2, c3 = st.columns(3)
     with c1:
-        st.markdown("<div class='plan-card'><div class='plan-title'>FREE · 0원</div><div class='plan-desc'>데일리 운세<br/>채팅 3회/일<br/>전자책 미리보기</div></div>", unsafe_allow_html=True)
+        st.markdown("<div class='plan-card'><div class='plan-title'>무료 회원<br/>FREE · 0원</div><div class='plan-desc'>회원가입 무료<br/>데일리 운세<br/>채팅 3회/일<br/>전자책 미리보기</div></div>", unsafe_allow_html=True)
         if st.button("이용 중" if plan_label == "FREE" else "FREE 전환", use_container_width=True, key="btn_free", disabled=(plan_label == "FREE")):
             if rec["has_password"] and not unlocked:
                 st.warning("비밀번호 잠금 해제 후 또는 아래 [구독 해지하기]에서 비밀번호를 입력해 해지해 주세요.")
@@ -5825,27 +5990,23 @@ def page_premium():
                 st.success("✅ FREE 등급으로 전환(구독 해지)되었습니다.")
                 st.rerun()
     with c2:
-        st.markdown("<div class='plan-card'><div class='plan-title'>PLUS · 월 9,900원</div><div class='plan-desc'>데일리 운세<br/>채팅 30회/일<br/>심층 명식 분석</div></div>", unsafe_allow_html=True)
-        if st.button("Plus 체험", use_container_width=True, type="primary", key="btn_plus"):
-            set_user_subscription(email, "PLUS")
-            mark_user_unlocked(email, True)
+        st.markdown("<div class='plan-card'><div class='plan-title'>유료 구독<br/>PLUS · 월 9,900원</div><div class='plan-desc'>데일리 운세<br/>채팅 30회/일<br/>심층 명식 분석</div></div>", unsafe_allow_html=True)
+        if st.button("PLUS 유료 구독 요청", use_container_width=True, type="primary", key="btn_plus"):
             st.session_state.selected_plan_notice = {
-                "type": "구독 플랜",
+                "type": "유료 구독 플랜",
                 "title": "PLUS 플랜",
                 "price": "월 9,900원",
-                "desc": "Plus 체험(채팅 30회)이 적용되었습니다. 정식 결제 및 구독 안내를 원하시면 아래 메일로 구매 의사를 보내주세요.",
+                "desc": "위 '유료 구독 요청하기'에서 필수 동의를 확인하고 요청해 주세요. 요청만으로 결제·자동 갱신되지 않으며 결제·입금 확인 후 적용됩니다.",
             }
             st.rerun()
     with c3:
-        st.markdown("<div class='plan-card'><div class='plan-title'>PRO · 연 79,000원</div><div class='plan-desc'>채팅 무제한<br/>전자책 전권 열람<br/>우선 업데이트</div></div>", unsafe_allow_html=True)
-        if st.button("Pro 체험", use_container_width=True, type="primary", key="btn_pro"):
-            set_user_subscription(email, "PRO")
-            mark_user_unlocked(email, True)
+        st.markdown("<div class='plan-card'><div class='plan-title'>유료 구독<br/>PRO · 연 79,000원</div><div class='plan-desc'>채팅 무제한<br/>전자책 전권 열람<br/>우선 업데이트</div></div>", unsafe_allow_html=True)
+        if st.button("PRO 유료 구독 요청", use_container_width=True, type="primary", key="btn_pro"):
             st.session_state.selected_plan_notice = {
-                "type": "구독 플랜",
+                "type": "유료 구독 플랜",
                 "title": "PRO 플랜",
                 "price": "연 79,000원",
-                "desc": "Pro 체험(채팅 무제한)이 적용되었습니다. 정식 결제 및 구독 안내를 원하시면 아래 메일로 구매 의사를 보내주세요.",
+                "desc": "위 '유료 구독 요청하기'에서 필수 동의를 확인하고 요청해 주세요. 요청만으로 결제·자동 갱신되지 않으며 결제·입금 확인 후 적용됩니다.",
             }
             st.rerun()
 
@@ -6730,7 +6891,7 @@ def page_admin():
 
     st.markdown("#### 📩 구독 요청 승인")
     for _r in list_subscription_requests():
-        st.write(f"#{_r['id']} {_r['created_at']} · {_r['email']} · {_r['plan']} · {_r['name']} · {_r['phone']} · {_r['memo']} · 상태: {_r['status']}")
+        st.write(f"#{_r['id']} {_r['created_at']} · {_r['email']} · {_r['plan']} · {_r['name']} · {_r['phone']} · {_r['memo']} · 상태: {_r['status']} · 필수동의 {_r.get('privacy_consent_at') or '기록 없음'} · 마케팅 이메일 {'동의' if _r.get('marketing_email_consent') else '미동의'}/문자 {'동의' if _r.get('marketing_sms_consent') else '미동의'}")
         if _r['status'] == '대기' and _r['plan'] in ('PLUS', 'PRO'):
             if st.button(f"승인 #{_r['id']}", key=f"approve_req_{_r['id']}"):
                 approve_subscription_request(_r['id'], _r['email'], _r['plan'])
@@ -6769,11 +6930,11 @@ def page_admin():
             if not _marketing_rows:
                 st.caption("현재 마케팅 동의 회원이 없습니다.")
             for _mr in _marketing_rows:
-                st.write(f"· {_mr.get('member_name') or '-'} · {_mr.get('email') or '-'} · {_mr.get('member_phone') or '-'} · 가입 {_mr.get('joined_at') or '-'} · 마케팅 동의 {_mr.get('marketing_consent_at') or '-'}")
+                st.write(f"· {_mr.get('member_name') or '-'} · {_mr.get('email') or '-'} · {_mr.get('member_phone') or '-'} · 가입 {_mr.get('joined_at') or '-'} · 마케팅 이메일 {'동의' if _mr.get('marketing_email_consent') else '미동의'} · 문자 {'동의' if _mr.get('marketing_sms_consent') else '미동의'} · 동의 {_mr.get('marketing_consent_at') or '-'}")
             if _marketing_rows:
-                _csv_lines = ["email,name,phone,joined_at,marketing_consent_at"]
+                _csv_lines = ["email,name,phone,joined_at,marketing_email_consent,marketing_sms_consent,marketing_consent_at"]
                 for _mr in _marketing_rows:
-                    _vals = [str(_mr.get(k) or "").replace('"', '""') for k in ("email", "member_name", "member_phone", "joined_at", "marketing_consent_at")]
+                    _vals = [str(_mr.get(k) or "").replace('"', '""') for k in ("email", "member_name", "member_phone", "joined_at", "marketing_email_consent", "marketing_sms_consent", "marketing_consent_at")]
                     _csv_lines.append(",".join(f'"{v}"' for v in _vals))
                 st.download_button(
                     "마케팅 동의 회원 CSV 다운로드",
