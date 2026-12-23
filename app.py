@@ -964,8 +964,17 @@ st.markdown(
   @keyframes shimmer{0%{background-position:-200% center}100%{background-position:200% center}}
   @keyframes floaty{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
   @keyframes pulseRing{0%{box-shadow:0 0 0 0 rgba(247,220,156,.45)}70%{box-shadow:0 0 0 14px rgba(247,220,156,0)}100%{box-shadow:0 0 0 0 rgba(247,220,156,0)}}
-  .stApp{background:linear-gradient(125deg,#070d1c,#0d1b3d,#1a1033,#07182b,#070d1c)!important;background-size:300% 300%!important;animation:auroraMove 24s ease infinite}
-  .block-container>*{animation:fadeUp .7s ease both}
+  .stApp{background:linear-gradient(125deg,#070d1c,#12245e,#3b115e,#063b4d,#4d1030,#070d1c)!important;background-size:320% 320%!important;animation:auroraMove 20s ease infinite}
+  /* transform 애니메이션을 전체 자식에 걸면 fixed 하단바가 겹치므로 히어로에만 적용 */
+  .home-hero-frame{animation:fadeUp .7s ease both;position:relative;border:2px solid transparent!important;background:linear-gradient(#0d1730,#0d1730) padding-box,conic-gradient(from var(--a,0deg),#ff4d6d,#ffb703,#06d6a0,#118ab2,#9d4edd,#ff4d6d) border-box!important;box-shadow:0 0 34px rgba(157,78,221,.45),0 18px 42px rgba(0,0,0,.55)!important}
+  @property --a{syntax:'<angle>';initial-value:0deg;inherits:false}
+  @keyframes spinBorder{to{--a:360deg}}
+  .home-hero-frame{animation:fadeUp .7s ease both,spinBorder 7s linear infinite}
+  .block-container{padding-bottom:calc(120px + env(safe-area-inset-bottom,0px))!important}
+  .nawoon-bottom-nav{background:linear-gradient(90deg,rgba(59,17,94,.97),rgba(7,13,28,.98),rgba(6,59,77,.97))!important}
+  .saju-card{border-top:3px solid #ff4d6d!important}
+  .plan-card{border-top:3px solid #06d6a0!important}
+  .stButton>button{background:linear-gradient(90deg,#7b1020,#c9184a,#ff7b00)!important;color:#fff7d6!important;border:1px solid #ffd166!important}
   .hero-headline{background:linear-gradient(90deg,#f7ead0,#f7dc9c,#fff,#e6c17a,#f7ead0);background-size:200% auto;-webkit-background-clip:text;background-clip:text;color:transparent!important;animation:shimmer 5s linear infinite}
   .celestial-wheel-wrap{animation:floaty 6s ease-in-out infinite}
   .royal-seal{animation:pulseRing 3s ease-out infinite}
