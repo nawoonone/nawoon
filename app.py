@@ -4429,6 +4429,35 @@ def render_daily_hero(fort):
 def page_home():
     nav_bar()
 
+    # 매일 다시 오는 이유를 첫 화면 맨 위에: 오늘 날짜·한 줄·바로 행동
+    _today_first = _now_kst().date()
+    _daily_lines = [
+        "오늘은 서두르기보다 한 가지를 끝내는 날입니다.",
+        "오늘은 먼저 연락하는 쪽에 인연이 붙습니다.",
+        "오늘은 새는 돈을 막으면 흐름이 바뀝니다.",
+        "오늘은 감정으로 결정하지 말고 한 박자 쉬세요.",
+        "오늘은 보여주고 말할수록 기회가 열립니다.",
+        "오늘은 정리한 만큼 마음이 가벼워집니다.",
+        "오늘은 쉬는 것도 운을 모으는 일입니다.",
+    ]
+    _line = _daily_lines[_today_first.toordinal() % len(_daily_lines)]
+    st.markdown(
+        "<div style='border:1px solid rgba(230,193,122,.65);border-radius:18px;padding:16px 14px;margin:6px 0 12px;"
+        "background:linear-gradient(160deg,#16265a,#0b1530);text-align:center;'>"
+        f"<div style='color:#f7dc9c;font-size:13px;font-weight:800;letter-spacing:1px;'>{_today_first.month}월 {_today_first.day}일 · 오늘의 한 줄</div>"
+        f"<div style='color:#fff;font-size:21px;font-weight:900;line-height:1.45;margin:8px 0;word-break:keep-all;'>{_line}</div>"
+        "<div style='color:#c9d4ea;font-size:13px;line-height:1.6;'>내 사주 기준 오늘 운세와 행동지침은 1분이면 확인됩니다.<br/>내일 아침, 새 한 줄로 다시 만나요.</div>"
+        "</div>",
+        unsafe_allow_html=True,
+    )
+    _d1, _d2, _d3 = st.columns(3)
+    if _d1.button("☀ 오늘 운세", type="primary", use_container_width=True, key="first_daily"):
+        go("daily" if st.session_state.profile_pillars else "birth")
+    if _d2.button("❓ 바로 묻기", use_container_width=True, key="first_ask"):
+        go("chat")
+    if _d3.button("💛 카카오 친구", use_container_width=True, key="first_kakao"):
+        st.markdown("[카카오 채널 친구 추가하기](https://pf.kakao.com/_wDjDX) · 검색 ID nawoon")
+
     hero_svg_html = (
         '<div class="home-hero-frame">'
         '<div class="royal-seal-wrap">'
