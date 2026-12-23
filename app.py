@@ -82,6 +82,10 @@ ADMIN_PIN_ITERATIONS = 200000
 # MANTLE_KEY로만 주입한다. 환경변수가 없으면 로컬 SQLite로 fallback한다.
 ADMIN_PIN_KV_NAMESPACE = "nawoon-8407e46619a07742ad7b1e0d9f8cd00d"
 ADMIN_PIN_KV_PATH = "admin/pin"
+# 가입 완료 회원 레코드도 같은 MantleDB namespace에 영구 저장한다.
+# 이메일 원문은 경로에 넣지 않고 SHA-256 해시 경로를 쓰며, 전체 목록 복원을
+# 위해 인덱스(회원 이메일 목록)를 별도 키에 둔다. 접근에는 MANTLE_KEY가 필요하다.
+MEMBER_KV_INDEX_PATH = "members/index"
 PURCHASE_CONTACT_EMAIL = "kss01022654242@gmail.com"
 
 FREE_CHAT_LIMIT = 3
@@ -1177,14 +1181,14 @@ def _pin_kv_config():
     return namespace, key
 
 
-def _pin_kv_request(method, payload=None):
-    """MantleDB PIN 엔트리 요청. (상태코드, 본문) 반환, 네트워크 실패 시 (None, None)."""
+def _pin_kv_request(method, payload=None, path=ADMIN_PIN_KV_PATH):
+    """MantleDB 엔트리 요청. (상태코드, 본문) 반환, 네트워크 실패 시 (None, None)."""
     cfg = _pin_kv_config()
     if not cfg:
         return None, None
     namespace, key = cfg
     url = "https://mantledb.sh/v2/{}/{}".format(
-        urllib.parse.quote(namespace, safe=""), ADMIN_PIN_KV_PATH
+        urllib.parse.quote(namespace, safe=""), path
     )
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
     for attempt in range(3):
@@ -1246,6 +1250,222 @@ def _pin_remote_set(rec):
         _PIN_REMOTE_CACHE["rec"] = payload
         return True
     return False
+
+
+# --- 가입 완료 회원 영구 저장: MantleDB 회원별 레코드 + 인덱스 ---
+# 로컬 SQLite(users)는 작업용 캐시로 두고, 가입·명식 저장·동의 변경·구독 변경
+# 때마다 회원 레코드를 MantleDB에 미러링한다. 재배포로 SQLite가 초기화되면
+# 로그인/조회 시점과 init_db에서 MantleDB 레코드를 로컬로 복원한다.
+# MANTLE_KEY가 없으면 기존 로컬 동작만 유지한다(영구 저장 안 됨).
+_MEMBER_FIELDS = (
+    "email", "usage_count", "is_subscribed", "last_active", "last_usage_date",
+    "ebook1", "ebook2", "plan_tier", "chat_limit", "purchased_ebooks",
+    "password_hash", "subscription_start", "subscription_end",
+    "member_name", "member_phone", "joined_at", "privacy_consent_at",
+    "privacy_consent_version", "marketing_consent", "marketing_consent_at",
+    "marketing_withdrawn_at", "saved_profile_json",
+)
+_MEMBER_RESTORE_CACHE = {"ts": 0.0}
+
+
+def _member_kv_path(email):
+    digest = hashlib.sha256((email or "").strip().lower().encode("utf-8")).hexdigest()
+    return "members/" + digest
+
+
+def _mantle_get_json(path):
+    """MantleDB JSON 조회. 없으면 None, 미설정/실패/형식 오류면 False."""
+    if not _pin_kv_config():
+        return False
+    status, body = _pin_kv_request("GET", path=path)
+    if status == 404:
+        return None
+    if status != 200 or not body:
+        return False
+    try:
+        data = json.loads(body)
+    except Exception:
+        return False
+    return data if isinstance(data, dict) else False
+
+
+def _mantle_set_json(path, payload):
+    if not _pin_kv_config():
+        return False
+    status, _body = _pin_kv_request("POST", payload, path=path)
+    return status == 200
+
+
+def _ensure_users_table(conn):
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS users (
+            email TEXT PRIMARY KEY, usage_count INTEGER DEFAULT 0,
+            is_subscribed INTEGER DEFAULT 0,
+            last_active TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            last_usage_date TEXT DEFAULT '', ebook1 INTEGER DEFAULT 0,
+            ebook2 INTEGER DEFAULT 0, plan_tier TEXT DEFAULT 'FREE',
+            chat_limit INTEGER DEFAULT 3, purchased_ebooks TEXT DEFAULT '',
+            password_hash TEXT DEFAULT '', subscription_start TEXT DEFAULT '',
+            subscription_end TEXT DEFAULT '', member_name TEXT DEFAULT '',
+            member_phone TEXT DEFAULT '', joined_at TEXT DEFAULT '',
+            privacy_consent_at TEXT DEFAULT '',
+            privacy_consent_version TEXT DEFAULT '',
+            marketing_consent INTEGER DEFAULT 0,
+            marketing_consent_at TEXT DEFAULT '',
+            marketing_withdrawn_at TEXT DEFAULT '',
+            saved_profile_json TEXT DEFAULT ''
+        )"""
+    )
+    cols = {info[1] for info in conn.execute("PRAGMA table_info(users)").fetchall()}
+    for field in _MEMBER_FIELDS:
+        if field not in cols:
+            kind = "INTEGER DEFAULT 0" if field in (
+                "usage_count", "is_subscribed", "ebook1", "ebook2",
+                "chat_limit", "marketing_consent",
+            ) else "TEXT DEFAULT ''"
+            conn.execute(f"ALTER TABLE users ADD COLUMN {field} {kind}")
+
+
+def _is_member_record(rec):
+    return bool(
+        isinstance(rec, dict)
+        and (rec.get("email") or "")
+        and (rec.get("joined_at") or "")
+        and (rec.get("privacy_consent_at") or "")
+        and (rec.get("password_hash") or "")
+    )
+
+
+def _local_member_record(email):
+    norm_email = (email or "").strip().lower()
+    if not norm_email:
+        return None
+    try:
+        conn = _get_conn()
+        _ensure_users_table(conn)
+        row = conn.execute("SELECT * FROM users WHERE email=?", (norm_email,)).fetchone()
+        conn.close()
+        return dict(row) if row else None
+    except Exception:
+        return None
+
+
+def _upsert_member_record(rec):
+    """MantleDB 회원 레코드를 로컬 users에 복원한다. 로컬 가입 회원은 덮지 않는다."""
+    if not _is_member_record(rec):
+        return False
+    norm_email = str(rec["email"]).strip().lower()
+    local = _local_member_record(norm_email)
+    if _is_member_record(local):
+        return True
+    values = []
+    for field in _MEMBER_FIELDS:
+        value = rec.get(field)
+        if field == "email":
+            value = norm_email
+        elif value is None:
+            value = 0 if field in (
+                "usage_count", "is_subscribed", "ebook1", "ebook2",
+                "chat_limit", "marketing_consent",
+            ) else ""
+        values.append(value)
+    # 재배포 전 로컬 사용량은 원격 스냅샷보다 최신일 수 있어 보존한다.
+    if local:
+        for field in ("usage_count", "last_usage_date"):
+            if local.get(field) not in (None, "", 0):
+                values[_MEMBER_FIELDS.index(field)] = local[field]
+    placeholders = ",".join("?" for _ in _MEMBER_FIELDS)
+    updates = ",".join(f"{f}=excluded.{f}" for f in _MEMBER_FIELDS if f != "email")
+    try:
+        conn = _get_conn()
+        _ensure_users_table(conn)
+        conn.execute(
+            f"INSERT INTO users ({','.join(_MEMBER_FIELDS)}) VALUES ({placeholders}) "
+            f"ON CONFLICT(email) DO UPDATE SET {updates}",
+            values,
+        )
+        conn.commit(); conn.close()
+        return True
+    except Exception:
+        return False
+
+
+def _restore_member_from_remote(email):
+    """로컬에 가입 회원이 없을 때 MantleDB에서 해당 회원을 복원한다."""
+    norm_email = (email or "").strip().lower()
+    if not norm_email or not _pin_kv_config():
+        return False
+    if _is_member_record(_local_member_record(norm_email)):
+        return True
+    rec = _mantle_get_json(_member_kv_path(norm_email))
+    if not _is_member_record(rec) or str(rec.get("email", "")).strip().lower() != norm_email:
+        return False
+    return _upsert_member_record(rec)
+
+
+def _sync_member_to_remote(email):
+    """가입 완료 회원 레코드와 인덱스를 MantleDB에 저장한다.
+
+    MantleDB 미설정이면 True(로컬 전용 모드), 설정됐는데 저장 실패면 False.
+    """
+    norm_email = (email or "").strip().lower()
+    if not norm_email:
+        return False
+    if not _pin_kv_config():
+        return True
+    rec = _local_member_record(norm_email)
+    if not _is_member_record(rec):
+        return True  # 가입 완료 회원이 아니면 영구 저장 대상이 아니다.
+    payload = {field: rec.get(field) for field in _MEMBER_FIELDS}
+    payload["email"] = norm_email
+    payload["updated_at"] = _now_kst().strftime("%Y-%m-%d %H:%M:%S")
+    if not _mantle_set_json(_member_kv_path(norm_email), payload):
+        return False
+    index = _mantle_get_json(MEMBER_KV_INDEX_PATH)
+    if index is False:
+        return False
+    emails = []
+    if isinstance(index, dict):
+        emails = [str(e).strip().lower() for e in (index.get("emails") or []) if str(e).strip()]
+    if norm_email not in emails:
+        emails.append(norm_email)
+        if not _mantle_set_json(MEMBER_KV_INDEX_PATH, {"emails": sorted(set(emails))}):
+            return False
+    return True
+
+
+def _restore_all_members_from_remote(force=False):
+    """인덱스의 모든 회원을 로컬로 복원하고, 로컬 회원은 원격으로 이전한다."""
+    if not _pin_kv_config():
+        return False
+    now = _epoch_time.time()
+    if not force and now - _MEMBER_RESTORE_CACHE["ts"] < 300:
+        return True
+    _MEMBER_RESTORE_CACHE["ts"] = now
+    # 기존 로컬 가입 회원을 먼저 이전해 재배포 전에 영구 저장한다.
+    try:
+        conn = _get_conn()
+        _ensure_users_table(conn)
+        local_emails = [
+            r[0] for r in conn.execute(
+                "SELECT email FROM users WHERE COALESCE(joined_at,'')<>'' "
+                "AND COALESCE(privacy_consent_at,'')<>'' AND COALESCE(password_hash,'')<>''"
+            ).fetchall()
+        ]
+        conn.close()
+    except Exception:
+        local_emails = []
+    for local_email in local_emails:
+        _sync_member_to_remote(local_email)
+    index = _mantle_get_json(MEMBER_KV_INDEX_PATH)
+    if not isinstance(index, dict):
+        return False
+    ok = True
+    for raw_email in index.get("emails") or []:
+        email = str(raw_email).strip().lower()
+        if email and not _restore_member_from_remote(email):
+            ok = False
+    return ok
 
 
 def classify_visit_source(utm_source="", referrer=""):
@@ -1547,6 +1767,7 @@ def init_db():
     if not _system_get("admin_emails"):
         _system_set("admin_emails", ",".join(DEFAULT_ADMIN_EMAILS))
     sync_subscribers_json_to_db()
+    _restore_all_members_from_remote()
 
 
 def log_answer_feedback(rating, question, pillars=""):
@@ -1617,6 +1838,12 @@ def _ensure_user_row(email):
     c = conn.cursor()
     c.execute("SELECT * FROM users WHERE email=?", (norm_email,))
     row = c.fetchone()
+    if not row or not (row["joined_at"] or ""):
+        conn.close()
+        _restore_member_from_remote(norm_email)
+        conn = _get_conn(); c = conn.cursor()
+        c.execute("SELECT * FROM users WHERE email=?", (norm_email,))
+        row = c.fetchone()
     if not row:
         c.execute(
             """INSERT INTO users
@@ -1711,7 +1938,7 @@ def set_user_password(email, raw_password):
     c.execute("UPDATE users SET password_hash=?, last_active=CURRENT_TIMESTAMP WHERE email=?", (pw_hash, norm_email))
     conn.commit()
     conn.close()
-    return True
+    return _sync_member_to_remote(norm_email)
 
 
 def verify_user_password(email, raw_password):
@@ -1752,12 +1979,19 @@ def _member_row(email):
     norm_email = (email or "").strip().lower()
     if not norm_email:
         return None
-    conn = _get_conn()
-    try:
-        row = conn.execute("SELECT * FROM users WHERE email=?", (norm_email,)).fetchone()
-    except Exception:
-        row = None
-    conn.close()
+    row = None
+    for _attempt in range(2):
+        conn = _get_conn()
+        try:
+            row = conn.execute("SELECT * FROM users WHERE email=?", (norm_email,)).fetchone()
+        except Exception:
+            row = None
+        conn.close()
+        if row and "joined_at" in row.keys() and (row["joined_at"] or ""):
+            break
+        if _attempt == 0 and _restore_member_from_remote(norm_email):
+            continue
+        break
     return row
 
 
@@ -1806,7 +2040,7 @@ def save_member_profile(email=None):
         (json.dumps(payload, ensure_ascii=False), norm_email),
     )
     conn.commit(); conn.close()
-    return True
+    return _sync_member_to_remote(norm_email)
 
 
 def load_member_profile(email=None):
@@ -1847,6 +2081,7 @@ def register_member(email, raw_password, name, phone, privacy_consent, marketing
         return False, "개인정보 수집·이용 필수 동의에 체크해야 회원가입을 완료할 수 있습니다. 동의하지 않아도 비회원으로 이용할 수 있습니다."
     existing = _member_row(norm_email)
     if existing and is_member_account(norm_email):
+        _sync_member_to_remote(norm_email)
         return False, "이미 가입 완료된 회원입니다. 아래 회원 로그인으로 들어와 주세요."
     if existing and (existing["password_hash"] or "") and hash_password(pw) != existing["password_hash"]:
         return False, "이미 비밀번호가 등록된 계정입니다. 기존 비밀번호로 로그인하거나 같은 비밀번호로 가입을 완료해 주세요."
@@ -1870,6 +2105,8 @@ def register_member(email, raw_password, name, phone, privacy_consent, marketing
     st.session_state.email = norm_email
     check_admin(norm_email)
     mark_user_unlocked(norm_email, True)
+    if not _sync_member_to_remote(norm_email):
+        return False, "회원가입은 접수됐지만 영구 저장에 실패했습니다. 잠시 뒤 같은 이메일로 다시 가입 완료를 눌러 주세요."
     # 가입 전에 만든 명식이 있으면 회원 계정에 이어서 저장한다.
     save_member_profile(norm_email)
     load_member_profile(norm_email)
@@ -1911,11 +2148,14 @@ def update_marketing_consent(consent):
         )
         msg = "마케팅 수신 동의를 철회했습니다. 이후 마케팅 안내 대상에서 제외됩니다."
     conn.commit(); conn.close()
+    if not _sync_member_to_remote(norm_email):
+        return False, "동의 상태는 저장됐지만 영구 저장에 실패했습니다. 잠시 뒤 다시 저장해 주세요."
     return True, msg
 
 
 def list_marketing_members():
     """마케팅 활용 가능 회원만 반환한다: 가입 완료 + 필수 동의 + 마케팅 동의 유지."""
+    _restore_all_members_from_remote()
     conn = _get_conn()
     try:
         rows = conn.execute(
@@ -1982,9 +2222,10 @@ def set_user_subscription(email, plan_tier="PLUS", unlock_ebooks=None, clear_ebo
         )
     conn.commit()
     conn.close()
+    synced = _sync_member_to_remote(norm_email)
     for _eb in sorted(_new_eb):
         log_conversion("전자책 구입", _eb)
-    return True
+    return synced
 
 
 def cancel_user_subscription_with_password(email, raw_password, revoke_ebooks=False):
