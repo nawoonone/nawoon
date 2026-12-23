@@ -957,6 +957,24 @@ st.markdown(
     border-radius: 999px;
     background: var(--gold-bright);
   }
+
+  /* === 2026-12-23 다이나믹·아름다움 전면 개선 === */
+  @keyframes auroraMove{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}
+  @keyframes fadeUp{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+  @keyframes shimmer{0%{background-position:-200% center}100%{background-position:200% center}}
+  @keyframes floaty{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+  @keyframes pulseRing{0%{box-shadow:0 0 0 0 rgba(247,220,156,.45)}70%{box-shadow:0 0 0 14px rgba(247,220,156,0)}100%{box-shadow:0 0 0 0 rgba(247,220,156,0)}}
+  .stApp{background:linear-gradient(125deg,#070d1c,#0d1b3d,#1a1033,#07182b,#070d1c)!important;background-size:300% 300%!important;animation:auroraMove 24s ease infinite}
+  .block-container>*{animation:fadeUp .7s ease both}
+  .hero-headline{background:linear-gradient(90deg,#f7ead0,#f7dc9c,#fff,#e6c17a,#f7ead0);background-size:200% auto;-webkit-background-clip:text;background-clip:text;color:transparent!important;animation:shimmer 5s linear infinite}
+  .celestial-wheel-wrap{animation:floaty 6s ease-in-out infinite}
+  .royal-seal{animation:pulseRing 3s ease-out infinite}
+  .home-hero-frame,.saju-card,.plan-card{transition:transform .35s ease,box-shadow .35s ease}
+  .home-hero-frame:hover,.saju-card:hover,.plan-card:hover{transform:translateY(-3px);box-shadow:0 18px 42px rgba(0,0,0,.55),0 0 24px rgba(230,193,122,.22)}
+  .stButton>button{transition:transform .2s ease,box-shadow .2s ease!important}
+  .stButton>button:hover{transform:translateY(-2px) scale(1.02);box-shadow:0 10px 24px rgba(0,0,0,.45),0 0 16px rgba(230,193,122,.35)!important}
+  .stButton>button:active{transform:scale(.97)}
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>""",
     unsafe_allow_html=True,
 )
@@ -4442,7 +4460,7 @@ def page_home():
     ]
     _line = _daily_lines[_today_first.toordinal() % len(_daily_lines)]
     st.markdown(
-        "<div style='border:1px solid rgba(230,193,122,.65);border-radius:18px;padding:16px 14px;margin:6px 0 12px;"
+        "<div style='border:1px solid rgba(230,193,122,.65);border-radius:22px;padding:20px 16px;margin:6px 0 14px;box-shadow:0 16px 40px rgba(0,0,0,.5),0 0 28px rgba(230,193,122,.25);"
         "background:linear-gradient(160deg,#16265a,#0b1530);text-align:center;'>"
         f"<div style='color:#f7dc9c;font-size:13px;font-weight:800;letter-spacing:1px;'>{_today_first.month}월 {_today_first.day}일 · 오늘의 한 줄</div>"
         f"<div style='color:#fff;font-size:21px;font-weight:900;line-height:1.45;margin:8px 0;word-break:keep-all;'>{_line}</div>"
