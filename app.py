@@ -92,13 +92,13 @@ FREE_CHAT_LIMIT = 3
 PLUS_CHAT_LIMIT = 30
 PRO_CHAT_LIMIT = 9999
 
-VALID_TABS = {"home", "chat", "result", "daily", "birth", "timeline", "premium", "member", "ebook", "admin", "reserve", "pdf"}
+VALID_TABS = {"home", "chat", "result", "daily", "birth", "timeline", "premium", "member", "ebook", "admin", "reserve", "pdf", "top7"}
 
 # 방문자 분석: 페이지 이름과 유입 출처 분류 (개인정보·IP 원문은 저장하지 않는다)
 PAGE_LABELS = {
     "home": "홈", "chat": "AI상담", "result": "명식", "birth": "명식 등록",
     "timeline": "대운 흐름", "daily": "오늘운세", "premium": "플랜", "member": "회원",
-    "ebook": "전자책", "reserve": "상담예약", "pdf": "총운PDF", "admin": "관리자",
+    "ebook": "전자책", "reserve": "상담예약", "pdf": "총운PDF", "admin": "관리자", "top7": "후반전 돈복 TOP7",
 }
 SOURCE_ALIASES = {
     "instagram": "인스타그램", "insta": "인스타그램", "ig": "인스타그램",
@@ -4938,6 +4938,8 @@ def page_home():
         go("ebook")
     if _stay3.button("📞 상담 예약", use_container_width=True, key="stay_reserve"):
         go("reserve")
+    if st.button("🏆 후반전 돈복 TOP7 · 출생년 입력하고 내 순위 보기", type="primary", use_container_width=True, key="stay_top7"):
+        go("top7")
 
     # 회원 기준·혜택 안내: 가입 완료 계정만 회원 혜택을 받는다.
     if is_current_member():
@@ -5262,6 +5264,140 @@ def page_home():
         with st.expander("🛠️ 연구소 관리자 메뉴"):
             if st.button("관리자 설정 페이지 열기", use_container_width=True):
                 go("admin")
+
+
+
+# 후반전 돈복 TOP7: 출생년 입력 공개 페이지 (2026-12-23)
+TOP7_DATA = [
+    {"rank": 1, "animal": "돼지띠", "hanja": "亥", "years": [1971, 1983, 1995],
+     "flow": "해수(亥水)는 재물을 품는 큰 물. 베풀고 나누는 성품이 후반전엔 사람 복으로 돌아와 돈길이 넓어지는 경향이 가장 두드러집니다.",
+     "care": "정이 많아 빌려준 돈이 묶이기 쉽습니다. 보증·동업·큰돈 대여는 문서로 확인하고 한도를 먼저 정하세요."},
+    {"rank": 2, "animal": "소띠", "hanja": "丑", "years": [1973, 1985, 1997],
+     "flow": "축토(丑土)는 묵묵히 쌓는 창고의 흙. 전반전의 꾸준함이 후반전에 자산과 신용으로 굳어지는 경향이 강합니다.",
+     "care": "한곳에 오래 묶어 두는 돈은 점검 주기를 정하세요. 고집으로 버티는 투자는 흐름을 늦출 수 있습니다."},
+    {"rank": 3, "animal": "말띠", "hanja": "午", "years": [1978, 1990, 2002],
+     "flow": "오화(午火)는 멀리 뻗는 불의 기운. 활동 반경과 사람을 넓힐수록 후반전 수입의 문이 열리는 경향이 있습니다.",
+     "care": "속도가 붙을수록 지출도 빨라집니다. 큰 결정은 하루 쉬고, 계약 조건을 다시 읽어 보세요."},
+    {"rank": 4, "animal": "뱀띠", "hanja": "巳", "years": [1977, 1989, 2001],
+     "flow": "사화(巳火)는 안으로 모으는 불. 정보와 안목을 쌓아 두었다가 후반전에 정확한 한 수로 바꾸는 경향이 있습니다.",
+     "care": "혼자 판단이 길어지면 기회를 놓칠 수 있습니다. 믿을 사람 한 명과 숫자를 나눠 확인하세요."},
+    {"rank": 5, "animal": "닭띠", "hanja": "酉", "years": [1981, 1993, 2005],
+     "flow": "유금(酉金)은 다듬어 값어치를 만드는 금. 전문성과 꼼꼼함이 후반전에 이름값과 수입으로 이어지는 경향이 있습니다.",
+     "care": "완벽하게 준비하다 시작이 늦어질 수 있습니다. 작은 규모로 먼저 열고 다듬어 가세요."},
+    {"rank": 6, "animal": "개띠", "hanja": "戌", "years": [1970, 1982, 1994],
+     "flow": "술토(戌土)는 지키고 책임지는 흙. 신뢰를 쌓은 만큼 후반전에 맡겨지는 일과 돈이 늘어나는 경향이 있습니다.",
+     "care": "남의 책임까지 떠안으면 내 몫이 줄어듭니다. 도움의 범위와 대가를 먼저 분명히 하세요."},
+    {"rank": 7, "animal": "토끼띠", "hanja": "卯", "years": [1975, 1987, 1999],
+     "flow": "묘목(卯木)은 부드럽게 자라는 나무. 관계와 감각을 살릴수록 후반전에 작은 수입이 여러 갈래로 열리는 경향이 있습니다.",
+     "care": "부탁을 거절하지 못해 새는 돈이 생기기 쉽습니다. 정기 지출부터 정리해 보세요."},
+]
+ZODIAC_ANIMALS = ["쥐띠", "소띠", "호랑이띠", "토끼띠", "용띠", "뱀띠",
+                  "말띠", "양띠", "원숭이띠", "닭띠", "개띠", "돼지띠"]
+
+
+def page_top7():
+    nav_bar()
+    st.markdown(
+        "<div style='border:1px solid rgba(247,220,156,.8);border-radius:22px;padding:22px 16px;margin:8px 0 14px;"
+        "background:linear-gradient(160deg,#3b0764,#7c2d12 58%,#0b1530);text-align:center;"
+        "box-shadow:0 16px 40px rgba(0,0,0,.5),0 0 30px rgba(230,193,122,.28);'>"
+        "<div style='color:#fde68a;font-size:12.5px;font-weight:800;letter-spacing:1px;'>✦ AI 생성 콘텐츠 · 나운명리 since 1998</div>"
+        "<div style='color:#fff;font-size:25px;font-weight:900;line-height:1.35;margin:10px 0 6px;word-break:keep-all;'>"
+        "앞날의 고생이 뒷날의 복으로 돌아오는 사람</div>"
+        "<div style='color:#f7dc9c;font-size:20px;font-weight:900;'>후반전 돈복 흐름 TOP7</div>"
+        "<div style='color:#e5e7eb;font-size:13.5px;line-height:1.65;margin-top:10px;word-break:keep-all;'>"
+        "태어난 해를 넣으면 내 띠와 TOP7 순위를 바로 찾아 드려요.<br/>"
+        "입춘 전(대체로 1월~2월 초) 출생은 전년도 띠로 보기도 합니다.</div></div>",
+        unsafe_allow_html=True,
+    )
+
+    with st.form("top7_birth_year_form"):
+        birth_year = st.number_input(
+            "태어난 해 (네 자리)", min_value=1930, max_value=2026,
+            value=int(st.session_state.get("top7_birth_year", 1985)), step=1,
+            help="예) 1985",
+        )
+        submitted = st.form_submit_button("내 순위 찾기", type="primary", use_container_width=True)
+    if submitted:
+        st.session_state["top7_birth_year"] = int(birth_year)
+        st.session_state["top7_checked"] = True
+
+    my_animal = None
+    if st.session_state.get("top7_checked"):
+        year = int(st.session_state.get("top7_birth_year", 0) or 0)
+        if 1930 <= year <= 2026:
+            my_animal = ZODIAC_ANIMALS[(year - 4) % 12]
+            mine = next((x for x in TOP7_DATA if x["animal"] == my_animal), None)
+            if mine:
+                st.markdown(
+                    "<div style='border:2px solid #f7dc9c;border-radius:20px;padding:18px 16px;margin:12px 0;"
+                    "background:linear-gradient(160deg,#7f1d1d,#3b0764);text-align:center;'>"
+                    "<div style='color:#fde68a;font-weight:900;'>★ 내 띠가 여기 있어요 ★</div>"
+                    f"<div style='color:#fff;font-size:24px;font-weight:900;margin:8px 0;'>{year}년생 {my_animal} · {mine['rank']}위</div>"
+                    f"<div style='color:#e5e7eb;font-size:14px;line-height:1.75;text-align:left;'><b style='color:#f7dc9c;'>흐름</b> {mine['flow']}<br/>"
+                    f"<b style='color:#f7dc9c;'>조심할 것</b> {mine['care']}</div></div>",
+                    unsafe_allow_html=True,
+                )
+                share_text = f"후반전 돈복 TOP7에서 {year}년생 {my_animal}은 {mine['rank']}위래요. 내 순위도 확인해 보세요 https://nawoon.onrender.com/?tab=top7"
+            else:
+                st.info(f"{year}년생 {my_animal}은 이번 TOP7에는 없지만, 띠는 큰 흐름일 뿐이에요. "
+                        "내 사주 전체의 재물 흐름은 무료 오늘 운세와 카카오 채널에서 이어서 보실 수 있어요.")
+                share_text = f"후반전 돈복 TOP7, 내 출생년 순위를 확인해 보세요 https://nawoon.onrender.com/?tab=top7"
+            st.caption("가족에게 공유할 문장")
+            st.code(share_text, language=None)
+
+    st.markdown("### 7위부터 한 장씩 공개해 보세요")
+    st.caption("1위는 맨 마지막에 열립니다. 내 띠가 있을까요?")
+    revealed = int(st.session_state.get("top7_revealed", 0) or 0)
+    c1, c2 = st.columns(2)
+    if c1.button("다음 순위 공개", use_container_width=True, key="top7_reveal_next", disabled=revealed >= 7):
+        st.session_state["top7_revealed"] = min(7, revealed + 1)
+        st.rerun()
+    if c2.button("순서대로 전부 공개", use_container_width=True, key="top7_reveal_all"):
+        st.session_state["top7_revealed"] = 7
+        st.rerun()
+    st.progress(revealed / 7, text=f"공개 {revealed}/7장")
+
+    ordered = sorted(TOP7_DATA, key=lambda x: x["rank"], reverse=True)
+    for idx, item in enumerate(ordered):
+        is_mine = my_animal == item["animal"]
+        is_open = idx < revealed or is_mine
+        years_text = " · ".join(f"{y}년생" for y in item["years"])
+        if is_open:
+            border = "#f7dc9c" if is_mine else "rgba(230,193,122,.45)"
+            badge = " ★ 내 띠" if is_mine else ""
+            st.markdown(
+                f"<div style='border:1.5px solid {border};border-radius:18px;padding:16px;margin:10px 0;"
+                "background:linear-gradient(160deg,#16265a,#0b1530);'>"
+                f"<div style='color:#f7dc9c;font-size:20px;font-weight:900;'>{item['rank']}위 {item['animal']} {item['hanja']}{badge}</div>"
+                f"<div style='color:#c9d4ea;font-size:13px;margin:5px 0 10px;'>대표 출생년 {years_text}</div>"
+                f"<div style='color:#e5e7eb;font-size:14px;line-height:1.75;'><b style='color:#f7dc9c;'>흐름</b> {item['flow']}<br/>"
+                f"<b style='color:#f7dc9c;'>조심할 것</b> {item['care']}</div></div>",
+                unsafe_allow_html=True,
+            )
+        else:
+            st.markdown(
+                "<div style='border:1px solid rgba(230,193,122,.35);border-radius:18px;padding:18px;margin:10px 0;"
+                "background:rgba(230,193,122,.08);text-align:center;color:#f7dc9c;font-weight:800;'>"
+                f"{item['rank']}위는 누구일까요? 위 버튼으로 공개해 보세요</div>",
+                unsafe_allow_html=True,
+            )
+
+    st.markdown(
+        "<div style='text-align:center;color:#e5e7eb;font-size:14.5px;line-height:1.75;margin:18px 0 10px;'>"
+        "전반전의 땀은 사라지지 않습니다.<br/><b style='color:#f7dc9c;'>후반전, 흐름을 읽는 사람이 복을 지킵니다.</b></div>",
+        unsafe_allow_html=True,
+    )
+    st.markdown(
+        "<div style='text-align:center;margin:12px 0;'>"
+        "<a href='https://pf.kakao.com/_wDjDX' target='_blank' style='display:inline-block;background:#fee500;color:#191919;"
+        "font-weight:900;text-decoration:none;border-radius:14px;padding:13px 20px;'>💛 카카오 채널 친구 추가 · 검색 ID nawoon</a></div>"
+        "<div style='text-align:center;font-size:13px;color:#c9d4ea;'>"
+        "<a href='?tab=daily' target='_self' style='color:#f7dc9c;font-weight:800;'>무료 오늘 운세 이어서 보기 →</a></div>",
+        unsafe_allow_html=True,
+    )
+    st.caption("이 화면의 글은 AI 생성 콘텐츠입니다. 띠별 경향으로 보는 재미 콘텐츠이며, 부자가 된다는 보장이나 단정이 아닙니다. "
+               "정확한 재물 흐름은 생년월일시 전체 명식으로 확인하세요.")
 
 
 def page_daily():
@@ -7269,6 +7405,7 @@ def main():
         "admin": page_admin,
         "reserve": page_reserve,
         "pdf": page_pdf_order,
+        "top7": page_top7,
     }
     # 토스페이먼츠 결제 성공 콜백으로 예약 자동 확정 (orderId=RES-...)
     try:
