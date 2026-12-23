@@ -4469,6 +4469,18 @@ def page_home():
     ]
     _line = _daily_lines[_today_first.toordinal() % len(_daily_lines)]
     st.markdown(
+        "<div style='border-radius:22px;padding:18px 16px;margin:6px 0 12px;text-align:center;"
+        "background:linear-gradient(135deg,#3b0764,#7c2d12 55%,#134e4a);border:1px solid rgba(247,220,156,.8);"
+        "box-shadow:0 16px 40px rgba(0,0,0,.5),0 0 30px rgba(157,78,221,.35);'>"
+        "<div style='color:#fde68a;font-size:20px;font-weight:900;line-height:1.4;word-break:keep-all;'>🎉 나운명리에 오신 것을 환영합니다</div>"
+        "<div style='color:#fff;font-size:13.5px;line-height:1.65;margin-top:8px;word-break:keep-all;'>"
+        "방문만 해도 <b>무료 오늘 운세·오늘의 한 줄·행동지침</b>을 바로 보실 수 있어요.<br/>"
+        "회원 가입하면 <b>명식 저장·개인화 운세·상담예약 10% 할인·전자책 10쪽 맛보기</b>까지 더해집니다.</div>"
+        "<div style='color:#f7dc9c;font-size:12.5px;font-weight:700;margin-top:8px;'>카카오톡에서 nawoon 검색해 친구 추가하면 매일 오늘 이야기를 받아보세요 💛</div>"
+        "</div>",
+        unsafe_allow_html=True,
+    )
+    st.markdown(
         "<div style='border:1px solid rgba(230,193,122,.65);border-radius:22px;padding:20px 16px;margin:6px 0 14px;box-shadow:0 16px 40px rgba(0,0,0,.5),0 0 28px rgba(230,193,122,.25);"
         "background:linear-gradient(160deg,#16265a,#0b1530);text-align:center;'>"
         f"<div style='color:#f7dc9c;font-size:13px;font-weight:800;letter-spacing:1px;'>{_today_first.month}월 {_today_first.day}일 · 오늘의 한 줄</div>"
