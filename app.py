@@ -5326,10 +5326,37 @@ def page_birth():
         hour = h1.number_input("출생 시 (0~23시)", 0, 23, default_hour)
         minute = h2.number_input("출생 분 (0~59분)", 0, 59, default_minute)
         st.caption("한국 출생 기준, 시주는 태양시 보정(-30분)을 적용해 만세력과 같게 계산합니다.")
+        auto_email = auto_pw = auto_pw2 = auto_name = auto_phone = ""
+        auto_age14 = auto_terms = auto_privacy = auto_m_email = auto_m_sms = False
         if is_current_member():
-            st.caption("⭐ 가입 완료 회원: 저장한 명식은 회원 계정에 보관되어 다시 로그인해도 불러올 수 있습니다.")
+            st.caption("⭐ 가입 완료 회원: 등록한 명식은 회원 계정에 자동 저장되어 다시 로그인해도 불러올 수 있습니다.")
         else:
-            st.caption("비회원 명식은 현재 이용 흐름에 보관됩니다. 계정에 저장해 이어보려면 무료 회원가입을 완료해 주세요.")
+            st.markdown("---")
+            st.markdown("#### ⭐ 무료 회원가입 (명식 등록과 함께 자동 가입)")
+            st.info("아래 이메일·비밀번호를 입력하고 **개인정보 동의 등 필수 항목에 체크**하시면, "
+                    "**명식 등록과 동시에 자동으로 무료 회원가입이 완료**되고 명식이 회원 계정에 저장됩니다. "
+                    "회원가입은 0원이며 유료 구독(PLUS·PRO)과 별개입니다. "
+                    "가입하지 않으려면 아래 칸을 비워 두세요. 비회원 명식은 계정에 저장되지 않습니다.")
+            auto_email = st.text_input("무료 회원가입 이메일",
+                                       placeholder="예: customer@example.com", key="birth_auto_email")
+            auto_name = st.text_input("이름 (선택)", key="birth_auto_name")
+            auto_phone = st.text_input("연락처 (선택, 휴대폰)", placeholder="010-0000-0000", key="birth_auto_phone")
+            auto_pw = st.text_input("무료 회원가입 비밀번호 (6자 이상)", type="password", key="birth_auto_pw")
+            auto_pw2 = st.text_input("비밀번호 확인", type="password", key="birth_auto_pw2")
+            st.markdown("**개인정보 동의 체크** — 필수와 선택을 나눠 각각 체크해 주세요. 미리 체크되어 있지 않습니다.")
+            auto_age14 = st.checkbox("(필수) 만 14세 이상입니다.", value=False, key="birth_auto_age14")
+            auto_terms = st.checkbox("(필수) 이용약관에 동의합니다. 명식 등록 시 자동으로 무료 회원가입이 완료되며, "
+                                     "PLUS·PRO는 별도 유료 구독임을 확인했습니다.", value=False, key="birth_auto_terms")
+            auto_privacy = st.checkbox(
+                "(필수) 개인정보 수집·이용에 동의합니다. 이메일·이름·연락처·생년월일시·명식 정보를 회원 식별, "
+                "명식 저장, 오늘운세 개인화, 상담예약·전자책 혜택 제공에 사용합니다.",
+                value=False, key="birth_auto_privacy")
+            auto_m_email = st.checkbox("(선택) 마케팅 안내를 이메일로 받는 데 동의합니다.",
+                                       value=False, key="birth_auto_marketing_email")
+            auto_m_sms = st.checkbox("(선택) 마케팅 안내를 문자(휴대폰)로 받는 데 동의합니다.",
+                                     value=False, key="birth_auto_marketing_sms")
+            st.caption("마케팅 동의는 선택이며 동의하지 않아도 자동 회원가입·혜택에 불이익이 없고 언제든 철회할 수 있습니다. "
+                       "동의 시각과 문안 버전이 함께 저장됩니다.")
         submitted = st.form_submit_button("사주 저장하고 오늘 운세 보기", type="primary", use_container_width=True)
 
     if submitted:
@@ -5351,7 +5378,25 @@ def page_birth():
         _save_saju_persistence()
         if is_current_member():
             save_member_profile()
-        go("daily")
+            go("daily")
+        elif any([(auto_email or "").strip(), auto_pw, auto_pw2, auto_age14, auto_terms,
+                  auto_privacy, auto_m_email, auto_m_sms]):
+            # 명식 등록과 함께 자동 무료 회원가입: 필수 동의 없이는 가입하지 않는다.
+            if (auto_pw or "") != (auto_pw2 or ""):
+                st.error("비밀번호와 비밀번호 확인이 서로 다릅니다. 명식은 이 화면에 보관됐으니, 고쳐서 다시 등록해 주세요.")
+            else:
+                ok, msg = register_member(auto_email, auto_pw, auto_name, auto_phone, auto_privacy,
+                                          terms_consent=auto_terms, age14_confirmed=auto_age14,
+                                          marketing_email_consent=auto_m_email,
+                                          marketing_sms_consent=auto_m_sms)
+                if ok:
+                    save_member_profile()
+                    st.toast("⭐ 명식 등록과 함께 자동으로 무료 회원가입이 완료됐습니다. 명식이 회원 계정에 저장됐습니다.")
+                    go("daily")
+                else:
+                    st.error(msg + " 명식은 이 화면에 보관됐습니다. 필수 동의 체크와 입력 내용을 확인해 다시 등록해 주세요.")
+        else:
+            go("daily")
 
 
 def page_result():
@@ -5637,6 +5682,59 @@ def approve_subscription_request(req_id, email, plan):
     conn.commit(); conn.close()
 
 
+
+def render_free_member_signup_form(prefix="reg", show_heading=True):
+    """무료 회원가입란(공통). 필수·선택 동의를 분리해 각각 체크받는다."""
+    if show_heading:
+        st.markdown("#### ⭐ 무료 회원가입 (0원)")
+    st.caption("무료 회원가입은 유료 구독(PLUS·PRO)과 별개입니다. 가입하면 명식 저장·개인화 오늘운세·"
+               "상담예약 10% 할인/우선·전자책 10쪽 맛보기 혜택이 적용됩니다.")
+    with st.form(f"{prefix}_member_register_form"):
+        reg_email = st.text_input("이메일 *", value=st.session_state.get("email", ""),
+                                  placeholder="예: customer@example.com", key=f"{prefix}_email")
+        reg_name = st.text_input("이름 (선택)", placeholder="혜택 안내와 예약 확인에 사용합니다", key=f"{prefix}_name")
+        reg_phone = st.text_input("연락처 (선택, 휴대폰)", placeholder="010-0000-0000", key=f"{prefix}_phone")
+        reg_pw = st.text_input("비밀번호 * (6자 이상)", type="password", key=f"{prefix}_pw")
+        reg_pw2 = st.text_input("비밀번호 확인 *", type="password", key=f"{prefix}_pw2")
+        st.markdown("**개인정보 동의 확인** — 필수와 선택을 나눠 각각 체크해 주세요. 미리 체크되어 있지 않습니다.")
+        age14_ok = st.checkbox("(필수) 만 14세 이상입니다.", value=False, key=f"{prefix}_age14")
+        terms_ok = st.checkbox("(필수) 이용약관에 동의합니다. 회원가입은 무료이며 PLUS·PRO는 별도 유료 구독임을 확인했습니다.",
+                               value=False, key=f"{prefix}_terms")
+        privacy_ok = st.checkbox(
+            "(필수) 개인정보 수집·이용에 동의합니다. 이메일·이름·연락처·명식 정보를 회원 식별, 명식 저장, "
+            "오늘운세 개인화, 상담예약·전자책 혜택 제공에 사용합니다.",
+            value=False, key=f"{prefix}_privacy")
+        marketing_email_ok = st.checkbox(
+            "(선택) 상담·전자책·이벤트 등 마케팅 안내를 이메일로 받는 데 동의합니다.",
+            value=False, key=f"{prefix}_marketing_email")
+        marketing_sms_ok = st.checkbox(
+            "(선택) 상담·전자책·이벤트 등 마케팅 안내를 문자(휴대폰)로 받는 데 동의합니다.",
+            value=False, key=f"{prefix}_marketing_sms")
+        st.caption("필수 동의를 하지 않으면 회원가입은 완료되지 않지만 비회원으로 이용할 수 있습니다. "
+                   "마케팅 동의는 채널별 선택이며, 동의하지 않아도 가입·혜택에 불이익이 없고 가입 후 언제든 철회할 수 있습니다. "
+                   "이름·연락처는 선택 입력이며 입력하지 않으면 수집하지 않습니다. 동의 시각과 문안 버전이 함께 저장됩니다.")
+        reg_submit = st.form_submit_button("동의하고 무료 회원가입 완료", type="primary", use_container_width=True)
+    with st.expander("이용약관·개인정보·마케팅 동의 상세 안내"):
+        st.markdown(TERMS_NOTICE_MD)
+        st.markdown(PRIVACY_NOTICE_MD)
+        st.markdown(MARKETING_NOTICE_MD)
+        st.caption(f"동의 문안 버전: {MEMBER_CONSENT_VERSION}")
+    if reg_submit:
+        if (reg_pw or "") != (reg_pw2 or ""):
+            st.error("비밀번호와 비밀번호 확인이 서로 다릅니다.")
+            return False
+        ok, msg = register_member(reg_email, reg_pw, reg_name, reg_phone, privacy_ok,
+                                  terms_consent=terms_ok, age14_confirmed=age14_ok,
+                                  marketing_email_consent=marketing_email_ok,
+                                  marketing_sms_consent=marketing_sms_ok)
+        if ok:
+            st.success(msg)
+            st.rerun()
+        else:
+            st.error(msg)
+    return False
+
+
 def page_member():
     nav_bar()
     st.markdown("### ⭐ 나운명리 회원")
@@ -5713,45 +5811,7 @@ def page_member():
             st.rerun()
         return
 
-    st.markdown("#### ⭐ 무료 회원가입")
-    with st.form("member_register_form"):
-        reg_email = st.text_input("이메일 *", value=st.session_state.get("email", ""), placeholder="예: customer@example.com", key="reg_email")
-        reg_name = st.text_input("이름", placeholder="혜택 안내와 예약 확인에 사용합니다", key="reg_name")
-        reg_phone = st.text_input("연락처 (휴대폰)", placeholder="010-0000-0000", key="reg_phone")
-        reg_pw = st.text_input("비밀번호 * (6자 이상)", type="password", key="reg_pw")
-        reg_pw2 = st.text_input("비밀번호 확인 *", type="password", key="reg_pw2")
-        st.markdown("**동의 확인** — 필수와 선택을 나눠 각각 체크해 주세요. 미리 체크되어 있지 않습니다.")
-        age14_ok = st.checkbox("(필수) 만 14세 이상입니다.", value=False, key="reg_age14")
-        terms_ok = st.checkbox("(필수) 이용약관에 동의합니다. 회원가입은 무료이며 PLUS·PRO는 별도 유료 구독임을 확인했습니다.",
-                               value=False, key="reg_terms")
-        privacy_ok = st.checkbox(
-            "(필수) 개인정보 수집·이용에 동의합니다. 이메일·이름·연락처·명식 정보를 회원 식별, 명식 저장, 오늘운세 개인화, 상담예약·전자책 혜택 제공에 사용합니다.",
-            value=False, key="reg_privacy")
-        marketing_email_ok = st.checkbox(
-            "(선택) 상담·전자책·이벤트 등 마케팅 안내를 이메일로 받는 데 동의합니다.",
-            value=False, key="reg_marketing_email")
-        marketing_sms_ok = st.checkbox(
-            "(선택) 상담·전자책·이벤트 등 마케팅 안내를 문자(휴대폰)로 받는 데 동의합니다.",
-            value=False, key="reg_marketing_sms")
-        st.caption("필수 동의를 하지 않으면 회원가입은 완료되지 않지만 비회원으로 이용할 수 있습니다. "
-                   "마케팅 동의는 채널별 선택이며, 동의하지 않아도 가입·혜택에 불이익이 없고 가입 후 언제든 철회할 수 있습니다. "
-                   "이름·연락처는 선택 입력이며 입력하지 않으면 수집하지 않습니다.")
-        reg_submit = st.form_submit_button("동의하고 무료 회원가입 완료", type="primary", use_container_width=True)
-    with st.expander("이용약관·개인정보·마케팅 동의 상세 안내"):
-        st.markdown(TERMS_NOTICE_MD)
-        st.markdown(PRIVACY_NOTICE_MD)
-        st.markdown(MARKETING_NOTICE_MD)
-        st.caption(f"동의 문안 버전: {MEMBER_CONSENT_VERSION}")
-    if reg_submit:
-        if (reg_pw or "") != (reg_pw2 or ""):
-            st.error("비밀번호와 비밀번호 확인이 서로 다릅니다.")
-        else:
-            ok, msg = register_member(reg_email, reg_pw, reg_name, reg_phone, privacy_ok, terms_consent=terms_ok, age14_confirmed=age14_ok, marketing_email_consent=marketing_email_ok, marketing_sms_consent=marketing_sms_ok)
-            if ok:
-                st.success(msg)
-                st.rerun()
-            else:
-                st.error(msg)
+    render_free_member_signup_form(prefix="reg")
 
     st.divider()
     st.markdown("#### 🔐 회원 로그인")
@@ -5790,8 +5850,9 @@ def page_premium():
         if st.button("⭐ 회원 혜택·마케팅 동의 관리", use_container_width=True, key="premium_member_manage"):
             go("member")
     else:
-        st.info("무료 회원가입을 완료하면 명식 저장·오늘운세 개인화·상담예약 10% 할인/우선·전자책 10쪽 맛보기 혜택을 받을 수 있습니다. PLUS·PRO 구독과는 별개입니다.")
-        if st.button("⭐ 무료 회원가입 / 회원 로그인", type="primary", use_container_width=True, key="premium_member_join"):
+        st.info("아래 무료 회원가입란에서 먼저 가입해 주세요. 가입 완료 후 로그인한 회원만 아래 유료 구독을 요청할 수 있습니다.")
+        render_free_member_signup_form(prefix="premium_reg")
+        if st.button("이미 회원이에요 · 회원 로그인", use_container_width=True, key="premium_member_join"):
             go("member")
     st.markdown("#### ✉️ 구독 회원 인증 · 잠금 해제 / 구독 해지")
     with st.form("email_account_form"):
