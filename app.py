@@ -4938,6 +4938,25 @@ def page_home():
         go("ebook")
     if _stay3.button("📞 상담 예약", use_container_width=True, key="stay_reserve"):
         go("reserve")
+    st.markdown(
+        """
+        <style>
+        @keyframes nawoon-top7-blink {
+          0%, 100% { filter: brightness(1); box-shadow: 0 0 0 rgba(255,196,64,0); transform: scale(1); }
+          50% { filter: brightness(1.45); box-shadow: 0 0 26px rgba(255,196,64,.95), 0 0 8px rgba(255,90,40,.8); transform: scale(1.015); }
+        }
+        .st-key-stay_top7 button {
+          animation: nawoon-top7-blink 1.1s ease-in-out infinite !important;
+          border: 2px solid #ffc440 !important;
+          font-weight: 800 !important;
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .st-key-stay_top7 button { animation: none !important; }
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
     if st.button("🏆 후반전 돈복 TOP7 · 출생년 입력하고 내 순위 보기", type="primary", use_container_width=True, key="stay_top7"):
         go("top7")
 
