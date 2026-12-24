@@ -4796,24 +4796,41 @@ def bank_account_box_html():
     )
 
 
-def payment_guide_html(title="💳 입금 안내", note="", body=None):
+ACCOUNT_EXPANDER_LABEL = "💳 구매·입금 계좌 보기 (클릭)"
+ACCOUNT_ASK_NOTICE = "구매·예약 신청을 원하시면 아래 버튼을 눌러 입금 계좌를 확인하거나 카톡/문자로 문의해 주세요."
+
+
+def render_account_expander():
+    """입금 계좌는 첫 화면에 바로 노출하지 않고, 구매·예약 희망자가 직접
+    눌러 펼쳤을 때(기본 접힘)만 보이도록 한다."""
+    with st.expander(ACCOUNT_EXPANDER_LABEL, expanded=False):
+        st.markdown(bank_account_box_html(), unsafe_allow_html=True)
+
+
+def payment_guide_html(title="💳 입금 안내", note="", body=None, show_account=False):
     """입금·결제 안내 카드.
-    확정된 입금 계좌(카카오뱅크 · 3333-20-5619090 · 예금주 김순자)를 큰 글씨 박스로
-    보여주고, 입금 후 카톡·문자로 입금자명·신청 내용을 남기도록 안내하며,
-    기존의 큰 카톡·문자 버튼을 함께 둔다."""
+    기본(show_account=False)에서는 계좌번호를 바로 노출하지 않고 구매·예약 희망 안내와
+    큰 카톡·문자 버튼만 보여주며, 계좌 박스는 render_account_expander() 클릭 시에만 펼쳐진다.
+    show_account=True이면 확정 계좌(카카오뱅크 · 3333-20-5619090 · 예금주 김순자)를
+    큰 글씨 박스로 바로 보여준다."""
     _sms = RESERVATION_PHONE.replace("-", "")
     _note = f"<div class='pay-guide-note'>{note}</div>" if note else ""
     _body = f"<div class='pay-guide-body'>{body}</div>" if body else ""
-    _after = (
-        "<div class='pay-guide-after'>입금 후 <b>카카오톡 ‘" + KAKAO_CHANNEL_ID + "’</b> 또는 "
-        f"<b>문자 {RESERVATION_PHONE}</b>로 <b>입금자명·신청 내용</b>을 남겨 주세요.</div>"
-    )
+    if show_account:
+        _account = bank_account_box_html()
+        _after = (
+            "<div class='pay-guide-after'>입금 후 <b>카카오톡 ‘" + KAKAO_CHANNEL_ID + "’</b> 또는 "
+            f"<b>문자 {RESERVATION_PHONE}</b>로 <b>입금자명·신청 내용</b>을 남겨 주세요.</div>"
+        )
+    else:
+        _account = ""
+        _after = f"<div class='pay-guide-after'>{ACCOUNT_ASK_NOTICE}</div>"
     return (
         "<div class='pay-guide-card'>"
         f"<div class='pay-guide-title'>{title}</div>"
         f"{_note}"
         f"{_body}"
-        f"{bank_account_box_html()}"
+        f"{_account}"
         f"{_after}"
         "<div class='pay-btn-row'>"
         f"<a class='pay-btn pay-btn-kakao' href='{KAKAO_CHANNEL_URL}' target='_blank' rel='noopener noreferrer'>💛 카카오톡 ‘{KAKAO_CHANNEL_ID}’ 상담하기</a>"
@@ -6452,11 +6469,12 @@ def page_premium():
             payment_guide_html(
                 "💳 결제 안내",
                 note=f"{pay_plan} · {amount:,}원",
-                body=("온라인 카드 결제를 준비하고 있으며, 지금은 <b>아래 계좌로 입금</b>해 주시면 "
-                      "확인 후 플랜을 적용해 드립니다."),
+                body=("온라인 카드 결제를 준비하고 있으며, 지금은 <b>구매·입금 계좌 보기</b>를 눌러 "
+                      "확인하신 계좌로 입금해 주시면 확인 후 플랜을 적용해 드립니다."),
             ),
             unsafe_allow_html=True,
         )
+        render_account_expander()
     # success callback handling
     try:
         qp = st.query_params
@@ -6641,11 +6659,12 @@ def page_ebook():
             payment_guide_html(
                 "💳 전자책 결제 안내",
                 note=eb_product,
-                body=("온라인 카드 결제를 준비하고 있으며, 지금은 <b>아래 계좌로 입금</b>해 주시면 "
-                      "확인 후 전자책 열람을 열어 드립니다."),
+                body=("온라인 카드 결제를 준비하고 있으며, 지금은 <b>구매·입금 계좌 보기</b>를 눌러 "
+                      "확인하신 계좌로 입금해 주시면 확인 후 전자책 열람을 열어 드립니다."),
             ),
             unsafe_allow_html=True,
         )
+        render_account_expander()
 
     if st.session_state.get("selected_ebook_notice"):
         _render_purchase_notice_card(st.session_state.selected_ebook_notice)
@@ -7012,6 +7031,7 @@ def page_reserve():
         ),
         unsafe_allow_html=True,
     )
+    render_account_expander()
     member_now = is_current_member()
     if member_now:
         st.success("⭐ 가입 완료 회원 혜택 적용: 상담료 10% 할인과 회원 우선 확인 표시가 예약에 함께 접수됩니다. 예약 이메일은 가입 이메일과 같아야 합니다.")
@@ -7341,6 +7361,7 @@ def page_pdf_order():
         payment_guide_html("💳 입금 안내 · 입금이 확인되면 PDF 제작", note=f"{PDF_PRODUCT_NAME} · {PDF_PRICE:,}원"),
         unsafe_allow_html=True,
     )
+    render_account_expander()
     with st.form("pdf_order_form"):
         name = st.text_input("이름 *")
         phone = st.text_input("연락처 (휴대폰) *", placeholder="010-0000-0000")
