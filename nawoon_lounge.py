@@ -249,6 +249,16 @@ def fiveway_header_html(pillars_label, birth_label, has_hour=True):
     )
 
 
+def _josa_iga(word):
+    """받침 유무에 따라 '이/가' 조사를 고른다 (한글 음절 기준, 없으면 '가')."""
+    w = str(word or "")
+    for ch in reversed(w):
+        code = ord(ch)
+        if 0xAC00 <= code <= 0xD7A3:
+            return "이" if (code - 0xAC00) % 28 != 0 else "가"
+    return "가"
+
+
 def _score_color(v):
     if v >= 80:
         return "#9ff0c4"
@@ -325,7 +335,7 @@ def fiveway_integrated_html(rep):
             '</div></div>'
         )
     sys_c = "".join(
-        f'<div class="fw-sec"><div class="fw-sec-title">{x.get("emoji", "")} {_esc(x["system"])}가 짚은 한 줄</div>'
+        f'<div class="fw-sec"><div class="fw-sec-title">{x.get("emoji", "")} {_esc(x["system"])}{_josa_iga(x["system"])} 짚은 한 줄</div>'
         f'<div class="fw-sec-body">{_esc(x["text"])}</div></div>'
         for x in ig.get("system_cautions", [])
     )
@@ -335,6 +345,8 @@ def fiveway_integrated_html(rep):
 
     # 2027 전략 3줄
     lines_html = "".join(f"<li>{_esc(x)}</li>" for x in y["three_lines"])
+    rel_day_txt = "같은 기운" if y["day_rel"] == "같음" else y["day_rel"]
+    rel_year_txt = "특별한 합충 없음" if y["year_rel"] == "무관" else y["year_rel"]
 
     # 교차 점수표
     sys_keys = ["classic", "modern", "astro", "numero", "mulsang"]
@@ -383,7 +395,7 @@ def fiveway_integrated_html(rep):
         f'<div class="fw-grade"><b>{_esc(y["grade"])}</b><span>2027 {y["score"]}점</span></div>'
         f'<div class="fw-meta" style="text-align:center;">정미년 천간 丁(정화)은 <b style="color:#f7dc9c;">{_esc(y["ding_god"] or "-")}</b>, '
         f'지지 未(미토)는 <b style="color:#f7dc9c;">{_esc(y["wei_god"] or "-")}</b> — '
-        f'일지와 {_esc(y["day_rel"])}, 연지와 {_esc(y["year_rel"])} 관계</div>'
+        f'일지와 {_esc(rel_day_txt)}, 연지와 {_esc(rel_year_txt)}</div>'
         f'<ol class="fw-ol">{lines_html}</ol>'
         '<div class="fw-ivory"><div class="fw-sec-title">✅ 오늘 바로 할 1가지</div>'
         f'<div class="fw-sec-body">{_esc(y["today_one"])}</div></div>'
@@ -545,17 +557,17 @@ window.addEventListener('load', postHeight); setTimeout(postHeight,200); setInte
 # 📺 나운명리 극장
 # ==========================================================
 _THEATER_VIDEOS = [
-    {"id": "akX5-57gzFE", "title": "왜 우리는 결국 사주를 펼쳐 보게 될까", "meta": "10분 시네마틱 장편",
+    {"id": "akX5-57gzFE", "title": "왜 우리는 결국 사주를 펼쳐 보게 될까", "meta": "10분 시네마틱",
      "desc": "운명 앞에서 흔들릴 때 우리는 왜 다시 사주를 펼쳐 보게 되는지 — 나운명리의 시선으로 담은 10분 장편.", "badge": "장편"},
-    {"id": "RwF-9ZQkaQU", "title": "왜 나만 이렇게 힘들까? 당신 잘못이 아닙니다", "meta": "지혜 오디오북",
+    {"id": "RwF-9ZQkaQU", "title": "왜 나만 이렇게 힘들까? 당신 잘못이 아닙니다", "meta": "지혜 한 편",
      "desc": "지친 마음에 건네는 위로와 지혜의 오디오북. 잠시 숨을 고르고 들어 보세요.", "badge": "오디오북"},
     {"id": "ZT8xqrhiC6A", "title": "연작 드라마 1~7화 몰아보기", "meta": "연작 드라마",
      "desc": "사주를 모티프로 한 연작 드라마 1~7화를 한 번에 이어 보기.", "badge": "몰아보기"},
-    {"id": "GAHCH6Coa5Y", "title": "연작 드라마 14화", "meta": "YouTube Shorts",
+    {"id": "GAHCH6Coa5Y", "title": "연작 드라마 14화", "meta": "쇼츠",
      "desc": "짧고 강렬한 연작 드라마 14화 — 쇼츠로 빠르게 감상하세요.", "badge": "Shorts",
      "link": "https://youtube.com/shorts/GAHCH6Coa5Y"},
-    {"id": "LxXpwC6yIrw", "title": "결혼식 날 훅", "meta": "짧은 이야기",
-     "desc": "결혼식 날의 반전 — 한 편의 짧은 이야기로 보는 인연과 선택.", "badge": "이야기"},
+    {"id": "LxXpwC6yIrw", "title": "결혼식 날 훅", "meta": "단편",
+     "desc": "결혼식 날의 반전 — 한 편의 짧은 이야기로 보는 인연과 선택.", "badge": "단편"},
 ]
 
 
@@ -563,7 +575,7 @@ def theater_intro_html():
     return (
         '<div class="fw-empty">'
         '<h3>📺 나운명리 유튜브 극장</h3>'
-        '<p>사주를 이야기와 영상으로 만나는 공간입니다. 위대한 플레이어에서 영상을 바로 보거나, '
+        '<p>사주를 이야기와 영상으로 만나는 공간입니다. 위 플레이어에서 영상을 바로 보거나, '
         '아래 카드를 눌러 재생 목록을 바꿔 보세요.</p>'
         '</div>'
     )
@@ -1240,7 +1252,7 @@ function quizRender(){
   if(quiz.i>=quiz.pool.length){ quizEnd(); return; }
   var q=quiz.pool[quiz.i]; quiz.answered=false;
   qMeta.textContent='문제 '+(quiz.i+1)+' / '+quiz.pool.length+' · 점수 '+quiz.score+' · 연속 '+quiz.combo;
-  qTag.textContent=(quiz.lvl==='e'?'초급':'중급')+' · '+q.tag;
+  qTag.textContent=q.tag;
   qText.textContent=q.q;
   var h='';
   q.c.forEach(function(c,i){ h+='<button class="choice" data-i="'+i+'">'+esc(c)+'</button>'; });
@@ -1489,8 +1501,6 @@ var CAP_DIR=['동쪽','서쪽','남쪽','북쪽','중앙','남동쪽','남서쪽
 var cap={init:false, today:null};
 var capBtn=document.getElementById('capBtn'), capRes=document.getElementById('capRes');
 
-defineCapHelpers();
-function defineCapHelpers(){}
 function kstToday(){ var d=new Date(Date.now()+32400000); var y=d.getUTCFullYear(),m=d.getUTCMonth()+1,dd=d.getUTCDate(); return y+'-'+(m<10?'0':'')+m+'-'+(dd<10?'0':'')+dd; }
 function hashStr(s){ var h=5381; for(var i=0;i<s.length;i++){ h=((h*33)^s.charCodeAt(i))>>>0; } return h; }
 function makeFortune(seed){

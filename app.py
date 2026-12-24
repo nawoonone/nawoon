@@ -1218,13 +1218,13 @@ st.markdown(
 st.markdown(_lounge.ACCENT_CSS, unsafe_allow_html=True)
 
 
-def _render_html_frame(html_str, height=1200):
+def _render_html_frame(html_str, height=1200, auto=True):
     """순수 HTML5/CSS/JS 컴포넌트를 iframe으로 렌더링한다.
-    Streamlit 신버전의 st.iframe(자동 높이)을 우선 사용하고, 구버전에서는 components.html로 대체한다."""
+    Streamlit 신버전의 st.iframe(내용 높이 자동 맞춤 height="content")을 우선 사용하고,
+    구버전이거나 고정 높이가 필요할 때는 지정한 높이 / components.html로 대체한다."""
     try:
         if hasattr(st, "iframe"):
-            # 자동 높이 메시지(postMessage)가 오면 그 높이로 바뀌고, 오지 않아도 넉넉한 높이로 보인다.
-            st.iframe(html_str, height=height)
+            st.iframe(html_str, height=("content" if auto else height))
             return
     except Exception:
         pass
@@ -5155,11 +5155,12 @@ def _fiveway_apply_birth(gender, cal, birth, hour_unknown, hour, minute):
 
 def page_5way():
     nav_bar()
-    st.markdown(_lounge.fiveway_intro_html(), unsafe_allow_html=True)
     row = st.session_state.get("profile_row") or {}
     pillars = st.session_state.get("profile_pillars") or ""
     meta = st.session_state.get("profile_meta") or {}
     has_profile = bool(pillars and isinstance(row, dict) and row.get("day_stem"))
+    if (not has_profile) or st.session_state.get("show_5way_form"):
+        st.markdown(_lounge.fiveway_intro_html(), unsafe_allow_html=True)
 
     if has_profile and st.session_state.get("show_5way_form"):
         if st.button("← 현재 명식 풀이로 돌아가기", key="fiveway_form_close"):
@@ -5232,7 +5233,7 @@ def page_5way():
     with tabs[0]:
         st.markdown(_lounge.fiveway_integrated_html(report), unsafe_allow_html=True)
         st.markdown("**📤 공유하기** — 아래 버튼으로 결과 문구를 복사하거나 카톡·문자로 바로 보내세요.")
-        _render_html_frame(_lounge.share_button_html(report["integrated"]["share_text"]), height=100)
+        _render_html_frame(_lounge.share_button_html(report["integrated"]["share_text"]), height=118, auto=False)
     for _i, _key in enumerate(["classic", "modern", "astro", "numero", "mulsang"], start=1):
         with tabs[_i]:
             st.markdown(_lounge.fiveway_system_html(report[_key]), unsafe_allow_html=True)
