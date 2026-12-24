@@ -124,6 +124,13 @@ RESERVATION_STATUSES = ["입금대기", "입금확인", "예약확정", "완료"
 PDF_PRODUCT_NAME = "나운명리 총운 PDF"
 PDF_PRICE = 20000
 PDF_ORDER_STATUSES = ["입금대기", "입금확인", "발송완료", "취소"]
+# 고객 안내용 공식 채널 (코드 내 기존 값 그대로 사용)
+KAKAO_CHANNEL_URL = "https://pf.kakao.com/_wDjDX"
+KAKAO_CHANNEL_ID = "nawoon"
+# 상담 종류 드롭다운에는 상담 상품만 노출한다.
+# RESERVATION_TYPES 사전은 기존 예약 조회·저장 호환을 위해 총운 PDF 항목까지 그대로 두고,
+# 화면의 선택지 목록만 상담 상품으로 거른다.
+RESERVATION_CONSULT_CHOICES = [k for k in RESERVATION_TYPES if not k.startswith("총운 PDF")]
 
 # 회원 기준: 이메일·비밀번호 등록과 개인정보 수집·이용 필수 동의를 모두 마친 계정만 회원이다.
 # 단순 이메일 조회, 구독 요청, 예약·주문 기록만으로는 회원으로 세지 않는다.
@@ -766,7 +773,7 @@ st.markdown(
     left: 0;
     right: 0;
     bottom: 0;
-    height: calc(80px + env(safe-area-inset-bottom, 0px));
+    height: calc(92px + env(safe-area-inset-bottom, 0px));
     background: #070d1c;
     z-index: 0;
     pointer-events: none;
@@ -817,7 +824,7 @@ st.markdown(
   }
   div[data-testid="stChatInput"] {
     background-color: transparent !important;
-    bottom: calc(68px + env(safe-area-inset-bottom, 0px)) !important;
+    bottom: calc(78px + env(safe-area-inset-bottom, 0px)) !important;
     width: calc(100% - 2rem) !important;
     max-width: 488px !important;
     margin-left: auto !important;
@@ -938,14 +945,14 @@ st.markdown(
     transform: translateX(-50%);
     width: 100%;
     max-width: 520px;
-    min-height: 66px;
+    min-height: 76px;
     background: rgba(7, 13, 28, 0.98);
     backdrop-filter: blur(16px);
     border-top: 1px solid var(--border-gold-strong);
     display: grid;
-    grid-template-columns: repeat(7, 1fr);
+    grid-template-columns: repeat(6, 1fr);
     z-index: 9999;
-    padding: 6px 4px calc(8px + env(safe-area-inset-bottom, 0px));
+    padding: 8px 4px calc(10px + env(safe-area-inset-bottom, 0px));
     box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.75);
   }
   .nawoon-nav-link {
@@ -960,15 +967,15 @@ st.markdown(
     transition: color 0.2s ease, transform 0.15s ease;
   }
   .nawoon-nav-link svg {
-    width: 21px;
-    height: 21px;
+    width: 25px;
+    height: 25px;
     stroke: currentColor;
     fill: none;
     stroke-width: 1.75;
   }
   .nawoon-nav-link span {
     font-family: var(--font-serif);
-    font-size: 11px;
+    font-size: 14px;
     font-weight: 600;
     white-space: nowrap;
   }
@@ -1000,7 +1007,7 @@ st.markdown(
   @property --a{syntax:'<angle>';initial-value:0deg;inherits:false}
   @keyframes spinBorder{to{--a:360deg}}
   .home-hero-frame{animation:fadeUp .7s ease both,spinBorder 7s linear infinite}
-  .block-container{padding-bottom:calc(120px + env(safe-area-inset-bottom,0px))!important}
+  .block-container{padding-bottom:calc(136px + env(safe-area-inset-bottom,0px))!important}
   .nawoon-bottom-nav{background:linear-gradient(90deg,rgba(59,17,94,.97),rgba(7,13,28,.98),rgba(6,59,77,.97))!important}
   .saju-card{border-top:3px solid #ff4d6d!important}
   .plan-card{border-top:3px solid #06d6a0!important}
@@ -1013,6 +1020,124 @@ st.markdown(
   .stButton>button{transition:transform .2s ease,box-shadow .2s ease!important}
   .stButton>button:hover{transform:translateY(-2px) scale(1.02);box-shadow:0 10px 24px rgba(0,0,0,.45),0 0 16px rgba(230,193,122,.35)!important}
   .stButton>button:active{transform:scale(.97)}
+
+  /* === 2026-12-24 55세 이상 가독성 · 입금 안내 카드 · 공통 푸터 === */
+  /* 주요 버튼을 더 크게 (기존 다크네이비/금빛·붉은 강조 색은 그대로 둠) */
+  .stButton>button, div[data-testid="stButton"]>button, div[data-testid="stFormSubmitButton"]>button {
+    min-height: 52px !important;
+    font-size: 15.5px !important;
+    padding: 12px 14px !important;
+  }
+  .stButton>button[kind="primary"], div[data-testid="stButton"]>button[kind="primary"],
+  div[data-testid="stFormSubmitButton"]>button[kind="primary"],
+  button[data-testid="baseButton-primary"], button[data-testid="stBaseButton-primary"],
+  button[kind="primary"] {
+    min-height: 56px !important;
+    font-size: 17px !important;
+    padding: 14px 16px !important;
+  }
+  /* 카드·안내 상자 안의 작은 인라인 글씨(11~14px)를 읽기 편한 크기로 */
+  div[style*="font-size:11.5px"], div[style*="font-size: 11.5px"],
+  div[style*="font-size:12px"], div[style*="font-size: 12px"],
+  div[style*="font-size:12.5px"], div[style*="font-size: 12.5px"],
+  div[style*="font-size:12.8px"], div[style*="font-size: 12.8px"],
+  div[style*="font-size:13px"], div[style*="font-size: 13px"],
+  div[style*="font-size:13.5px"], div[style*="font-size: 13.5px"],
+  div[style*="font-size:14px"], div[style*="font-size: 14px"] {
+    font-size: 15.5px !important;
+    line-height: 1.7 !important;
+  }
+  .hero-date { font-size: 13.5px !important; }
+  .hero-desc { font-size: 16px !important; line-height: 1.75 !important; }
+  .bio-stat-label { font-size: 13px !important; }
+  .bio-stat-val { font-size: 17px !important; }
+  .bio-stat-state { font-size: 12.5px !important; }
+  .bio-legend { font-size: 12.5px !important; }
+  .lucky-label { font-size: 13px !important; }
+  .lucky-val { font-size: 16px !important; }
+  .guideline-head { font-size: 15.5px !important; }
+  .guideline-body { font-size: 15px !important; line-height: 1.7 !important; }
+  .time-slot-period { font-size: 13.5px !important; }
+  .time-slot-desc { font-size: 13.5px !important; line-height: 1.5 !important; }
+  .plan-desc { font-size: 14.5px !important; line-height: 1.6 !important; }
+  .dayun-item-row { font-size: 14.5px !important; }
+  .purchase-email-box { font-size: 15.5px !important; }
+  .profile-banner p { font-size: 15px !important; line-height: 1.7 !important; }
+  div[data-testid="stCaptionContainer"] { font-size: 14.5px !important; line-height: 1.6 !important; }
+  div[data-testid="stAlert"] p { font-size: 15.5px !important; line-height: 1.7 !important; }
+  .stRadio label, .stDateInput label, .stTimeInput label, .stNumberInput label,
+  .stSelectbox label, .stTextInput label, .stTextArea label, .stCheckbox label {
+    font-size: 15.5px !important;
+  }
+  /* 입금·결제 안내 카드 (큰 카톡/문자 버튼 58px) */
+  .pay-guide-card {
+    background: linear-gradient(145deg, rgba(126, 39, 34, 0.42), rgba(14, 24, 48, 0.96));
+    border: 1.5px solid var(--gold-bright);
+    border-radius: 16px;
+    padding: 18px 16px;
+    margin: 12px 0 16px;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+    color: var(--text-main);
+  }
+  .pay-guide-title {
+    font-family: var(--font-serif);
+    font-size: 19px;
+    font-weight: 800;
+    color: var(--gold-bright);
+    text-align: center;
+    margin-bottom: 8px;
+  }
+  .pay-guide-note {
+    font-size: 16px;
+    font-weight: 700;
+    color: #ffe9b8;
+    text-align: center;
+    margin-bottom: 8px;
+    word-break: keep-all;
+  }
+  .pay-guide-body {
+    font-size: 16px;
+    line-height: 1.75;
+    color: var(--text-main);
+    text-align: center;
+    word-break: keep-all;
+    margin-bottom: 14px;
+  }
+  .pay-guide-body b { color: var(--gold-bright); }
+  .pay-btn-row { display: flex; flex-direction: column; gap: 10px; }
+  .pay-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 58px;
+    border-radius: 12px;
+    font-size: 17px;
+    font-weight: 800;
+    text-decoration: none !important;
+    text-align: center;
+    padding: 10px 14px;
+    box-sizing: border-box;
+    word-break: keep-all;
+  }
+  .pay-btn-kakao { background: #fee500; color: #191919 !important; border: 1.5px solid #191919; }
+  .pay-btn-sms {
+    background: linear-gradient(180deg, #132242 0%, #0b1428 100%);
+    color: #f7dc9c !important;
+    border: 1.5px solid rgba(230, 193, 122, 0.7);
+  }
+  /* 공통 고지 푸터 */
+  .nawoon-footer {
+    margin: 26px 0 8px;
+    padding: 16px 12px 6px;
+    border-top: 1px solid var(--border-gold);
+    color: #aab4c8;
+    font-size: 13.5px;
+    line-height: 1.7;
+    text-align: center;
+    word-break: keep-all;
+  }
+  .nawoon-footer b { color: var(--gold-primary); }
+  .nawoon-footer .footer-line { margin-bottom: 6px; }
   @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>""",
     unsafe_allow_html=True,
@@ -4580,14 +4705,66 @@ def nav_bar():
         ("daily", "오늘", '<circle cx="12" cy="12" r="4.5"/><line x1="12" y1="2.5" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="21.5"/><line x1="2.5" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="21.5" y2="12"/><line x1="5.2" y1="5.2" x2="7" y2="7"/><line x1="17" y1="17" x2="18.8" y2="18.8"/><line x1="18.8" y1="5.2" x2="17" y2="7"/><line x1="7" y1="17" x2="5.2" y2="18.8"/>'),
         ("premium", "회원", '<circle cx="12" cy="12" r="9"/><polygon points="15.5 8.5 13.8 13.8 8.5 15.5 10.2 10.2 15.5 8.5"/>'),
         ("ebook", "전자책", '<path d="M2 4h6a4 4 0 0 1 4 4v12a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v12a3 3 0 0 1 3-3h7z"/>'),
-        ("admin", "관리자", '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/><circle cx="12" cy="16" r="1.6"/>'),
     ]
+    # 관리자 탭은 일반 방문자 하단 내비게이션에서 뺀다. 관리자 기능은 그대로 두었고
+    # ?tab=admin 주소로 직접 열거나 홈의 '연구소 관리자 메뉴'에서 들어갈 수 있다.
 
     links_html = "".join(
         f'<a class="nawoon-nav-link {"active" if (cur == key or (key == "home" and cur == "birth") or (key == "result" and cur == "timeline") or (key == "premium" and cur == "member")) else ""}" href="?tab={key}" target="_self"><svg viewBox="0 0 24 24">{svg_path}</svg><span>{label}</span></a>'
         for key, label, svg_path in nav_items
     )
     st.markdown(f'<nav class="nawoon-bottom-nav">{links_html}</nav>', unsafe_allow_html=True)
+
+
+def payment_guide_html(title="💳 입금 안내", note="", body=None):
+    """입금·결제 안내 카드.
+    코드에 실제 계좌번호가 없으므로 계좌를 꾸며내지 않고, 접수 후 카카오톡/문자로
+    입금 안내를 드린다는 문구와 큰 카톡·문자 버튼을 보여준다."""
+    _sms = RESERVATION_PHONE.replace("-", "")
+    _note = f"<div class='pay-guide-note'>{note}</div>" if note else ""
+    _body = body or (
+        "예약·신청을 접수하신 뒤 <b>카카오톡 채널 ‘nawoon’</b> 또는 <b>문자 "
+        f"{RESERVATION_PHONE}</b>로 연락 주시면 <b>입금 계좌와 금액</b>을 안내해 드립니다."
+    )
+    return (
+        "<div class='pay-guide-card'>"
+        f"<div class='pay-guide-title'>{title}</div>"
+        f"{_note}"
+        f"<div class='pay-guide-body'>{_body}</div>"
+        "<div class='pay-btn-row'>"
+        f"<a class='pay-btn pay-btn-kakao' href='{KAKAO_CHANNEL_URL}' target='_blank' rel='noopener noreferrer'>💛 카카오톡 ‘{KAKAO_CHANNEL_ID}’ 상담하기</a>"
+        f"<a class='pay-btn pay-btn-sms' href='sms:{_sms}'>💬 문자 {RESERVATION_PHONE} 보내기</a>"
+        "</div></div>"
+    )
+
+
+def _render_upsell_cta(prefix=""):
+    """무료 콘텐츠(오늘 탭·AI 챗봇 탭) 하단에서 유료 상담·총운 PDF로 이어지는 큰 버튼."""
+    st.markdown(
+        "<div class='saju-card'>"
+        "<div class='saju-title'><span>🔮 더 깊은 풀이가 필요할 때</span></div>"
+        "<div style='color:#dbe4f5; font-size:15.5px; line-height:1.75;'>"
+        "오늘 운세와 AI 답변은 무료 안내입니다. 내 상황까지 함께 보는 선생님 1:1 상담이나 "
+        "2027년 신년 총운 PDF로 이어서 볼 수 있습니다.</div></div>",
+        unsafe_allow_html=True,
+    )
+    if st.button("📞 1:1 상담 예약 · 10분 12,000원~", type="primary", use_container_width=True, key=f"{prefix}_upsell_reserve"):
+        go("reserve")
+    if st.button("📄 2027년 신년 총운 PDF · 20,000원", use_container_width=True, key=f"{prefix}_upsell_pdf"):
+        go("pdf")
+
+
+def render_site_footer():
+    """전 페이지 공통 고지 푸터 (AI 생성 참고/재미 안내, 확정 예언 아님)."""
+    st.markdown(
+        "<div class='nawoon-footer'>"
+        "<div class='footer-line'>☯ <b>나운명리</b> · 사주 풀이와 오늘의 운세는 <b>AI가 생성한 참고·재미 콘텐츠</b>이며, "
+        "확정된 예언이나 미래를 보장하지 않습니다.</div>"
+        "<div class='footer-line'>건강·투자·법률·재산 등 중요한 결정은 전문가 상담과 본인의 판단으로 결정해 주세요.</div>"
+        f"<div class='footer-line'>문의: 카카오톡 ‘{KAKAO_CHANNEL_ID}’ · 문자 {RESERVATION_PHONE} · {PURCHASE_CONTACT_EMAIL}</div>"
+        "</div>",
+        unsafe_allow_html=True,
+    )
 
 
 def render_myeongshik_simple(row):
@@ -5446,6 +5623,8 @@ def page_daily():
         if st.button("⭐ 무료 회원가입하고 명식 저장하기", type="primary", use_container_width=True, key="daily_member_join"):
             go("member")
     render_daily_hero(fort)
+    # 무료 오늘 운세를 다 본 뒤 유료 상담·총운 PDF로 이어지는 버튼
+    _render_upsell_cta("daily")
 
 
 def page_birth():
@@ -5578,8 +5757,15 @@ def page_result():
     _render_seun_card("📅 세운 (연도별 흐름)")
 
     st.markdown("### 📜 전통 간명지(看命紙) 리포트")
+    st.markdown(
+        "<div style='color:#dbe4f5; font-size:15.5px; line-height:1.7; margin-bottom:10px;'>"
+        "전통 간명지(看命紙) 리포트 · <b style='color:#f7dc9c;'>무료</b> "
+        "(사주를 등록한 상태라면 바로 받아볼 수 있고, AI 상담 이용 횟수도 차감되지 않습니다)<br/>"
+        "더 길고 깊은 풀이는 1:1 상담 예약(10분 12,000원~)이나 2027년 신년 총운 PDF(20,000원)로 이어집니다.</div>",
+        unsafe_allow_html=True,
+    )
 
-    if st.button("간명지 받기", type="primary", use_container_width=True):
+    if st.button("간명지 받기 (무료)", type="primary", use_container_width=True):
         with st.spinner("붓을 들어 간명지를 작성하고 있습니다..."):
             saju_context = f"사주팔자: {pillars}, 일간: {row.get('day_stem', '')}, 월지: {row.get('month_branch', '')}"
             result_text, is_fallback = chat_like_human("사주 종합 분석", saju_context, mode="report", row=row)
@@ -5766,6 +5952,9 @@ def page_chat():
         st.session_state.chat.append({"role": "assistant", "text": reply})
         st.session_state["last_qa"] = (q, reply)
         st.rerun()
+
+    # AI 챗봇 대화 아래: 1:1 상담 예약·2027년 신년 총운 PDF 로 이어지는 버튼
+    _render_upsell_cta("chat")
 
 
 def _render_purchase_notice_card(notice_info):
@@ -6134,7 +6323,7 @@ def page_premium():
 
 
     st.markdown("#### 💳 자동 결제 (토스페이먼츠)")
-    st.caption("결제 완료 후 플랜이 자동 전환되고 전자책 열람이 열립니다. 실제 결제 키는 Render 환경변수 TOSS_CLIENT_KEY / TOSS_SECRET_KEY 에 등록하세요.")
+    st.caption("결제 완료 후 플랜이 자동 전환되고 전자책 열람이 열립니다.")
     pay_plan = st.selectbox("결제 상품", ["PLUS · 월 9,900원", "PRO · 연 79,000원", "전자책 1,000원", "개운법 전자책 5,000원"], key="pay_plan")
     pay_terms_ok = st.checkbox("(필수) 유료 구독·구매 약관에 동의합니다. 가격·기간과 자동 갱신 없음을 확인했습니다.",
                                value=False, key="pay_terms")
@@ -6170,7 +6359,16 @@ def page_premium():
         </script>
         """, height=70)
     else:
-        st.warning("결제 버튼을 눌러 바로 결제하세요.")
+        # 온라인 카드 결제가 준비되지 않은 상태: 개발자 문구 대신 카톡·문자 안내로 대체
+        st.markdown(
+            payment_guide_html(
+                "💳 결제 안내",
+                note=f"{pay_plan} · {amount:,}원",
+                body=("온라인 카드 결제를 준비하고 있습니다. 지금은 <b>카카오톡 채널 ‘nawoon’</b> 또는 "
+                      f"<b>문자 {RESERVATION_PHONE}</b>로 연락 주시면 <b>결제·입금 방법</b>을 안내해 드립니다."),
+            ),
+            unsafe_allow_html=True,
+        )
     # success callback handling
     try:
         qp = st.query_params
@@ -6267,22 +6465,49 @@ def page_ebook():
     email = st.session_state.get("email", "")
     rec = get_user_record(email)
     member_now = is_current_member(email)
+    existing_pdfs = [f for f in PDF_FILES if os.path.exists(f)]
+    pdf_labels = {"전자책.pdf": "나운명리 비전 전자책 (1,000원)", "전자책-1.pdf": "2027년 개운법 전자책 (5,000원)"}
+    pdf_names = {"전자책.pdf": "나운명리 비전 전자책", "전자책-1.pdf": "2027년 개운법 전자책"}
+    # 책마다 실제 페이지 수를 읽어 맛보기 안내를 책 분량에 맞춘다.
+    # (예: 전체 7쪽뿐인 책에 ‘회원 맛보기 최대 10쪽 … 전체 7쪽’처럼 모순되게 쓰지 않는다)
+    ebook_page_counts = {}
+    for _pdf in existing_pdfs:
+        try:
+            _r = PdfReader(_pdf)
+            if _r.is_encrypted:
+                _r.decrypt("")
+            ebook_page_counts[_pdf] = max(1, len(_r.pages))
+        except Exception:
+            ebook_page_counts[_pdf] = 0
+    _preview_lines = ""
+    for _pdf in existing_pdfs:
+        _tp = ebook_page_counts.get(_pdf, 0)
+        if _tp <= 0:
+            continue
+        _mlim = min(MEMBER_EBOOK_PREVIEW_PAGES, _tp)
+        _glim = min(3, _tp)
+        _full_note = " (분량이 맛보기 한도보다 적어 회원은 전권 열람)" if _mlim >= _tp else ""
+        _preview_lines += (
+            f"• <b>{pdf_names.get(_pdf, _pdf)}</b> · 전체 {_tp}쪽<br/>"
+            f"&nbsp;&nbsp;미구매 시: 비회원 최대 {_glim}쪽 · 가입 완료 회원 최대 {_mlim}쪽{_full_note}<br/>"
+        )
     if member_now:
-        st.success("⭐ 가입 완료 회원 혜택: 미구매 전자책도 최대 10쪽까지 맛보기로 열람할 수 있습니다.")
+        st.success("⭐ 가입 완료 회원 혜택: 미구매 전자책도 회원 맛보기 한도(최대 10쪽)까지 열람할 수 있습니다. 책 분량이 10쪽보다 적으면 전권이 열립니다.")
     else:
-        st.info("비회원은 전자책 최대 3쪽, 무료 회원가입 완료 회원은 최대 10쪽까지 맛보기로 열람할 수 있습니다.")
-        if st.button("⭐ 무료 회원가입하고 10쪽 맛보기", type="primary", use_container_width=True, key="ebook_member_join"):
+        st.info("비회원은 전자책 최대 3쪽, 무료 회원가입 완료 회원은 최대 10쪽(분량이 더 적은 책은 전권)까지 맛보기로 열람할 수 있습니다.")
+        if st.button("⭐ 무료 회원가입하고 맛보기 늘리기", type="primary", use_container_width=True, key="ebook_member_join"):
             go("member")
     if email and rec["has_password"] and not is_user_unlocked(email):
         st.warning("🔒 비밀번호 보호 중입니다. '회원' 탭에서 로그인하시면 구매한 전자책 전페이지와 회원 맛보기 혜택을 이용할 수 있습니다.")
 
     st.markdown(
         f"<div class='saju-card'>"
-        f"<div class='saju-title'><span>🛒 전자책 구매 안내</span><span class='nawoon-badge'>{'회원 맛보기 최대 10쪽' if member_now else '비회원 최대 3쪽 · 회원 10쪽'}</span></div>"
+        f"<div class='saju-title'><span>🛒 전자책 구매 안내</span><span class='nawoon-badge'>{'회원 맛보기' if member_now else '비회원 최대 3쪽 · 회원 맛보기'}</span></div>"
         f"<div style='font-size:13px; color:#f3efe6; line-height:1.65; margin-bottom:10px;'>"
         f"• <b>나운명리 비전 전자책</b> : <b>1,000원</b><br/>"
         f"• <b>2027년 타고난 사주팔자 내편으로 만드는 개운법</b> : <b>5,000원</b><br/>"
-        f"미구매 상태에서는 비회원 <b>최대 3페이지</b>, 가입 완료 회원 <b>최대 10페이지</b>까지 맛보기로 열람됩니다. 전체 페이지 열람을 원하시면 <b>{PURCHASE_CONTACT_EMAIL}</b> 로 구매 의사를 보내주세요."
+        f"{_preview_lines}"
+        f"• 맛보기 범위를 넘는 전체 페이지는 구매 후 열람하거나 <b>카카오톡 ‘nawoon’</b>·문자 {RESERVATION_PHONE}·<b>{PURCHASE_CONTACT_EMAIL}</b> 로 구매 의사를 보내주세요."
         f"</div></div>",
         unsafe_allow_html=True,
     )
@@ -6324,14 +6549,20 @@ def page_ebook():
         }};
         </script>""", height=70)
     else:
-        st.warning("결제 버튼을 눌러 바로 결제하세요.")
+        st.markdown(
+            payment_guide_html(
+                "💳 전자책 결제 안내",
+                note=eb_product,
+                body=("온라인 카드 결제를 준비하고 있습니다. 지금은 <b>카카오톡 채널 ‘nawoon’</b> 또는 "
+                      f"<b>문자 {RESERVATION_PHONE}</b>로 연락 주시면 <b>결제·입금 방법</b>을 안내해 드립니다."),
+            ),
+            unsafe_allow_html=True,
+        )
 
     if st.session_state.get("selected_ebook_notice"):
         _render_purchase_notice_card(st.session_state.selected_ebook_notice)
 
-    existing_pdfs = [f for f in PDF_FILES if os.path.exists(f)]
     if existing_pdfs:
-        pdf_labels = {"전자책.pdf": "나운명리 비전 전자책 (1,000원)", "전자책-1.pdf": "2027년 개운법 전자책 (5,000원)"}
         selected_pdf = st.selectbox("열람할 전자책 선택", existing_pdfs, format_func=lambda x: pdf_labels.get(x, x))
         try:
             reader = PdfReader(selected_pdf)
@@ -6346,10 +6577,12 @@ def page_ebook():
             else:
                 preview_limit = MEMBER_EBOOK_PREVIEW_PAGES if member_now else 3
                 max_viewable_page = min(preview_limit, total_pages)
-                status_badge = (
-                    f"회원 맛보기 (최대 {max_viewable_page}쪽)"
-                    if member_now else f"미구매 미리보기 (최대 {max_viewable_page}쪽)"
-                )
+                if member_now and max_viewable_page >= total_pages:
+                    status_badge = f"회원 맛보기 · 전체 {total_pages}쪽 열람 가능"
+                elif member_now:
+                    status_badge = f"회원 맛보기 (최대 {max_viewable_page}쪽 / 전체 {total_pages}쪽)"
+                else:
+                    status_badge = f"미구매 미리보기 ({max_viewable_page}/{total_pages}쪽)"
 
             page_num = st.number_input(
                 f"페이지 선택 (열람 가능: 1 ~ {max_viewable_page}페이지 / 전체 {total_pages}쪽)",
@@ -6386,7 +6619,7 @@ def page_ebook():
 
             if not purchased and total_pages > max_viewable_page:
                 if member_now:
-                    st.warning(f"🔒 회원 맛보기는 최대 {MEMBER_EBOOK_PREVIEW_PAGES}페이지까지 표시됩니다. 전체 {total_pages}쪽 열람을 원하시면 {PURCHASE_CONTACT_EMAIL} 로 구매 의사를 보내주세요.")
+                    st.warning(f"🔒 회원 맛보기는 최대 {max_viewable_page}페이지까지 표시됩니다. 전체 {total_pages}쪽 열람을 원하시면 {PURCHASE_CONTACT_EMAIL} 로 구매 의사를 보내주세요.")
                 else:
                     st.warning(f"🔒 비회원은 최대 3페이지까지만 표시됩니다. 무료 회원가입을 완료하면 최대 {MEMBER_EBOOK_PREVIEW_PAGES}쪽까지 맛볼 수 있고, 전체 {total_pages}쪽 열람은 {PURCHASE_CONTACT_EMAIL} 로 구매 의사를 보내주세요.")
         except Exception as exc:
@@ -6684,6 +6917,13 @@ def page_reserve():
         "예약은 **입금 순으로 확정**됩니다. 아래 폼으로 접수하시거나, 문자·메일로 예약해 주세요. "
         "입금이 확인되면 예약 확정 메일과 문자가 발송됩니다."
     )
+    st.markdown(
+        payment_guide_html(
+            "💳 입금 안내 · 입금 순 확정",
+            note="10분 12,000원 · 30분 30,000원 · 60분 50,000원",
+        ),
+        unsafe_allow_html=True,
+    )
     member_now = is_current_member()
     if member_now:
         st.success("⭐ 가입 완료 회원 혜택 적용: 상담료 10% 할인과 회원 우선 확인 표시가 예약에 함께 접수됩니다. 예약 이메일은 가입 이메일과 같아야 합니다.")
@@ -6700,7 +6940,7 @@ def page_reserve():
     mail_subject = urllib.parse.quote("[나운명리 상담예약]")
     mail_body = urllib.parse.quote("이름:\n연락처:\n희망 일시:\n상담 종류:\n메모:")
     c1, c2 = st.columns(2)
-    _btn_style = "width:100%;padding:10px;background:#101a30;color:#f5ecd7;border:1px solid rgba(230,193,122,.55);border-radius:10px;font-weight:700;cursor:pointer;"
+    _btn_style = "width:100%;padding:14px 10px;background:#101a30;color:#f5ecd7;border:1px solid rgba(230,193,122,.55);border-radius:10px;font-weight:700;font-size:16px;cursor:pointer;"
     c1.markdown(f'<a href="sms:{RESERVATION_PHONE.replace("-", "")}?body={sms_body}"><button style="{_btn_style}">💬 문자 예약 {RESERVATION_PHONE}</button></a>', unsafe_allow_html=True)
     c2.markdown(f'<a href="mailto:{PURCHASE_CONTACT_EMAIL}?subject={mail_subject}&body={mail_body}"><button style="{_btn_style}">✉️ 메일 예약</button></a>', unsafe_allow_html=True)
 
@@ -6709,7 +6949,8 @@ def page_reserve():
         name = st.text_input("이름 *")
         phone = st.text_input("연락처 (휴대폰) *", placeholder="010-0000-0000")
         email = st.text_input("이메일 (확정 메일 수신) *", value=st.session_state.get("email", "") if member_now else "")
-        consult_type = st.selectbox("상담 종류 *", list(RESERVATION_TYPES.keys()))
+        consult_type = st.selectbox("상담 종류 *", RESERVATION_CONSULT_CHOICES)
+        st.caption("※ 총운 PDF(20,000원) 주문은 위 ‘총운 PDF 20,000원’ 링크의 별도 주문 페이지에서 접수합니다.")
         col_d, col_t = st.columns(2)
         rdate = col_d.date_input("희망 날짜 *", value=_now_kst().date())
         rtime = col_t.time_input("희망 시간 *", value=time(10, 0))
@@ -7006,6 +7247,10 @@ def page_pdf_order():
     st.info(
         "사주 명식, 원국 분석, 대운·세운 흐름과 고민 안내를 담은 총운 PDF를 이메일로 보내드립니다. "
         "**입금이 확인되면** PDF가 제작되어 발송되고, 문자 알림이 함께 갑니다."
+    )
+    st.markdown(
+        payment_guide_html("💳 입금 안내 · 입금이 확인되면 PDF 제작", note=f"{PDF_PRODUCT_NAME} · {PDF_PRICE:,}원"),
+        unsafe_allow_html=True,
     )
     with st.form("pdf_order_form"):
         name = st.text_input("이름 *")
@@ -7438,6 +7683,9 @@ def main():
         pass
     track_page_view(st.session_state.page)
     routes.get(st.session_state.page, page_home)()
+    # 전 페이지 공통 고지 푸터 (관리자 화면은 제외)
+    if st.session_state.page != "admin":
+        render_site_footer()
 
 
 if __name__ == "__main__":
