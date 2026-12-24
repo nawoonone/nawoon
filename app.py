@@ -127,6 +127,10 @@ PDF_ORDER_STATUSES = ["입금대기", "입금확인", "발송완료", "취소"]
 # 고객 안내용 공식 채널 (코드 내 기존 값 그대로 사용)
 KAKAO_CHANNEL_URL = "https://pf.kakao.com/_wDjDX"
 KAKAO_CHANNEL_ID = "nawoon"
+# 확정된 입금 계좌 (모든 입금 안내 카드에 큰 글씨로 표시)
+BANK_NAME = "카카오뱅크"
+BANK_ACCOUNT_NUMBER = "3333-20-5619090"
+BANK_ACCOUNT_HOLDER = "김순자"
 # 상담 종류 드롭다운에는 상담 상품만 노출한다.
 # RESERVATION_TYPES 사전은 기존 예약 조회·저장 호환을 위해 총운 PDF 항목까지 그대로 두고,
 # 화면의 선택지 목록만 상담 상품으로 거른다.
@@ -1104,6 +1108,68 @@ st.markdown(
     margin-bottom: 14px;
   }
   .pay-guide-body b { color: var(--gold-bright); }
+  /* 큰 글씨 입금 계좌 박스 (아이보리 바탕 · 딥네이비 글씨 · 금빛 테두리) */
+  .pay-account-box {
+    background: linear-gradient(180deg, #fffaf0 0%, #f7ead0 100%);
+    border: 3px solid var(--gold-primary);
+    border-radius: 16px;
+    padding: 14px 12px 12px;
+    margin: 10px 0 12px;
+    text-align: center;
+    color: #14213d;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4);
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  .pay-account-label {
+    display: inline-block;
+    background: #14213d;
+    color: var(--gold-bright);
+    font-size: 15px;
+    font-weight: 800;
+    padding: 4px 12px;
+    border-radius: 999px;
+    margin-bottom: 8px;
+  }
+  .pay-account-bank {
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    margin-bottom: 2px;
+  }
+  .pay-account-number {
+    font-size: clamp(27px, 8.5vw, 34px);
+    font-weight: 900;
+    letter-spacing: 0.02em;
+    line-height: 1.3;
+    white-space: nowrap;
+    color: #0b1c36;
+    margin: 2px 0 4px;
+    user-select: text;
+    -webkit-user-select: text;
+    -webkit-touch-callout: default;
+  }
+  .pay-account-holder {
+    font-size: 21px;
+    font-weight: 700;
+  }
+  .pay-account-holder b { font-weight: 900; }
+  .pay-account-hint {
+    margin-top: 4px;
+    font-size: 14.5px;
+    color: #4a5874;
+    line-height: 1.5;
+  }
+  .pay-guide-after {
+    font-size: 17px;
+    font-weight: 700;
+    line-height: 1.65;
+    color: #fff6df;
+    text-align: center;
+    word-break: keep-all;
+    margin-bottom: 14px;
+  }
+  .pay-guide-after b { color: var(--gold-bright); }
   .pay-btn-row { display: flex; flex-direction: column; gap: 10px; }
   .pay-btn {
     display: flex;
@@ -4716,21 +4782,39 @@ def nav_bar():
     st.markdown(f'<nav class="nawoon-bottom-nav">{links_html}</nav>', unsafe_allow_html=True)
 
 
+def bank_account_box_html():
+    """55세 이상도 한눈에 보이는 큰 글씨 입금 계좌 박스.
+    계좌번호는 버튼이 아닌 일반 글자라 길게 눌러 선택·복사할 수 있다."""
+    return (
+        "<div class='pay-account-box' role='group' aria-label='입금 계좌'>"
+        "<div class='pay-account-label'>💳 입금 계좌</div>"
+        f"<div class='pay-account-bank'>{BANK_NAME}</div>"
+        f"<div class='pay-account-number'>{BANK_ACCOUNT_NUMBER}</div>"
+        f"<div class='pay-account-holder'>예금주 <b>{BANK_ACCOUNT_HOLDER}</b></div>"
+        "<div class='pay-account-hint'>계좌번호를 길게 눌러 복사할 수 있어요</div>"
+        "</div>"
+    )
+
+
 def payment_guide_html(title="💳 입금 안내", note="", body=None):
     """입금·결제 안내 카드.
-    코드에 실제 계좌번호가 없으므로 계좌를 꾸며내지 않고, 접수 후 카카오톡/문자로
-    입금 안내를 드린다는 문구와 큰 카톡·문자 버튼을 보여준다."""
+    확정된 입금 계좌(카카오뱅크 · 3333-20-5619090 · 예금주 김순자)를 큰 글씨 박스로
+    보여주고, 입금 후 카톡·문자로 입금자명·신청 내용을 남기도록 안내하며,
+    기존의 큰 카톡·문자 버튼을 함께 둔다."""
     _sms = RESERVATION_PHONE.replace("-", "")
     _note = f"<div class='pay-guide-note'>{note}</div>" if note else ""
-    _body = body or (
-        "예약·신청을 접수하신 뒤 <b>카카오톡 채널 ‘nawoon’</b> 또는 <b>문자 "
-        f"{RESERVATION_PHONE}</b>로 연락 주시면 <b>입금 계좌와 금액</b>을 안내해 드립니다."
+    _body = f"<div class='pay-guide-body'>{body}</div>" if body else ""
+    _after = (
+        "<div class='pay-guide-after'>입금 후 <b>카카오톡 ‘" + KAKAO_CHANNEL_ID + "’</b> 또는 "
+        f"<b>문자 {RESERVATION_PHONE}</b>로 <b>입금자명·신청 내용</b>을 남겨 주세요.</div>"
     )
     return (
         "<div class='pay-guide-card'>"
         f"<div class='pay-guide-title'>{title}</div>"
         f"{_note}"
-        f"<div class='pay-guide-body'>{_body}</div>"
+        f"{_body}"
+        f"{bank_account_box_html()}"
+        f"{_after}"
         "<div class='pay-btn-row'>"
         f"<a class='pay-btn pay-btn-kakao' href='{KAKAO_CHANNEL_URL}' target='_blank' rel='noopener noreferrer'>💛 카카오톡 ‘{KAKAO_CHANNEL_ID}’ 상담하기</a>"
         f"<a class='pay-btn pay-btn-sms' href='sms:{_sms}'>💬 문자 {RESERVATION_PHONE} 보내기</a>"
@@ -5970,6 +6054,10 @@ def _render_purchase_notice_card(notice_info):
         f"<div style='font-size:11.5px; color:#f7dc9c; font-weight:700; margin-bottom:4px;'>💳 {item_type} 결제 및 구매 안내</div>"
         f"<div style='font-family:var(--font-serif); font-size:1.15rem; font-weight:800; color:#fff; margin-bottom:6px;'>{title} · {price}</div>"
         f"<div style='font-size:13px; color:#f3efe6; line-height:1.6;'>{desc}</div>"
+        f"{bank_account_box_html()}"
+        f"<div style='font-size:15px; color:#fff6df; font-weight:700; line-height:1.6; text-align:center; margin-bottom:10px;'>"
+        f"입금 후 <b>카카오톡 ‘{KAKAO_CHANNEL_ID}’</b> 또는 <b>문자 {RESERVATION_PHONE}</b>로 <b>입금자명·신청 내용</b>을 남겨 주세요."
+        f"</div>"
         f"<div class='purchase-email-box'>📩 구매 의사 발송 메일: {PURCHASE_CONTACT_EMAIL}</div>"
         f"<div style='font-size:12px; color:#b5bfd3; line-height:1.55;'>"
         f"• 메일 제목에 <b>[{title}]</b> 구매 의사를 적어 <b>{PURCHASE_CONTACT_EMAIL}</b>으로 보내주시면 결제 및 이용 안내를 드립니다.<br/>"
@@ -6364,8 +6452,8 @@ def page_premium():
             payment_guide_html(
                 "💳 결제 안내",
                 note=f"{pay_plan} · {amount:,}원",
-                body=("온라인 카드 결제를 준비하고 있습니다. 지금은 <b>카카오톡 채널 ‘nawoon’</b> 또는 "
-                      f"<b>문자 {RESERVATION_PHONE}</b>로 연락 주시면 <b>결제·입금 방법</b>을 안내해 드립니다."),
+                body=("온라인 카드 결제를 준비하고 있으며, 지금은 <b>아래 계좌로 입금</b>해 주시면 "
+                      "확인 후 플랜을 적용해 드립니다."),
             ),
             unsafe_allow_html=True,
         )
@@ -6553,8 +6641,8 @@ def page_ebook():
             payment_guide_html(
                 "💳 전자책 결제 안내",
                 note=eb_product,
-                body=("온라인 카드 결제를 준비하고 있습니다. 지금은 <b>카카오톡 채널 ‘nawoon’</b> 또는 "
-                      f"<b>문자 {RESERVATION_PHONE}</b>로 연락 주시면 <b>결제·입금 방법</b>을 안내해 드립니다."),
+                body=("온라인 카드 결제를 준비하고 있으며, 지금은 <b>아래 계좌로 입금</b>해 주시면 "
+                      "확인 후 전자책 열람을 열어 드립니다."),
             ),
             unsafe_allow_html=True,
         )
@@ -6970,8 +7058,9 @@ def page_reserve():
             st.session_state["last_reservation_id"] = rid
             st.success(
                 f"예약 접수 완료! 예약번호 **{rid}** · 주문번호 {order_id}\n\n"
-                f"입금 안내를 문자({RESERVATION_PHONE})로 문의해 주세요. 입금 순으로 확정되며, "
-                "입금 확인 후 확정 메일과 문자가 발송됩니다."
+                f"{BANK_NAME} {BANK_ACCOUNT_NUMBER} (예금주 {BANK_ACCOUNT_HOLDER})로 입금하시고, 입금 후 "
+                f"카카오톡 ‘{KAKAO_CHANNEL_ID}’ 또는 문자({RESERVATION_PHONE})로 입금자명·신청 내용을 남겨 주세요. "
+                "입금 순으로 확정되며, 입금 확인 후 확정 메일과 문자가 발송됩니다."
                 + ("\n\n⭐ 회원 10% 할인과 우선 확인이 적용됐습니다." if member_now and not consult_type.startswith("총운 PDF") else "")
             )
 
@@ -7272,8 +7361,9 @@ def page_pdf_order():
             st.session_state["last_pdf_order_id"] = oid
             st.success(
                 f"주문 접수 완료! 주문번호 **{oid}** · {order_id}\n\n"
-                f"입금 안내를 문자({RESERVATION_PHONE})로 문의해 주세요. 입금자명은 주문자 이름과 같게 해 주시면 "
-                "확인이 빠릅니다. 입금 확인 후 총운 PDF가 이메일로 발송되고 문자 알림이 갑니다."
+                f"{BANK_NAME} {BANK_ACCOUNT_NUMBER} (예금주 {BANK_ACCOUNT_HOLDER})로 입금하시고, 입금 후 "
+                f"카카오톡 ‘{KAKAO_CHANNEL_ID}’ 또는 문자({RESERVATION_PHONE})로 입금자명·신청 내용을 남겨 주세요. "
+                "입금자명은 주문자 이름과 같게 해 주시면 확인이 빠릅니다. 입금 확인 후 총운 PDF가 이메일로 발송되고 문자 알림이 갑니다."
             )
     st.divider()
     st.markdown("#### 🔎 내 주문 조회")
