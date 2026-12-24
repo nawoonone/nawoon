@@ -22,9 +22,12 @@ KST = ZoneInfo("Asia/Seoul")
 def _now_kst():
     return datetime.now(KST)
 
-from lunar_python import Solar
+from lunar_python import Solar, Lunar
 from pypdf import PdfReader
 import streamlit as st
+import streamlit.components.v1 as components
+import nawoon_lounge as _lounge
+import nawoon_engine_5way as _eng5
 
 try:
     from langchain_text_splitters import RecursiveCharacterTextSplitter
@@ -92,13 +95,15 @@ FREE_CHAT_LIMIT = 3
 PLUS_CHAT_LIMIT = 30
 PRO_CHAT_LIMIT = 9999
 
-VALID_TABS = {"home", "chat", "result", "daily", "birth", "timeline", "premium", "member", "ebook", "admin", "reserve", "pdf", "top7"}
+VALID_TABS = {"home", "chat", "result", "daily", "birth", "timeline", "premium", "member", "ebook", "admin", "reserve", "pdf", "top7",
+              "5way", "games", "theater", "diary"}
 
 # 방문자 분석: 페이지 이름과 유입 출처 분류 (개인정보·IP 원문은 저장하지 않는다)
 PAGE_LABELS = {
     "home": "홈", "chat": "AI상담", "result": "명식", "birth": "명식 등록",
     "timeline": "대운 흐름", "daily": "오늘운세", "premium": "플랜", "member": "회원",
     "ebook": "전자책", "reserve": "상담예약", "pdf": "총운PDF", "admin": "관리자", "top7": "후반전 돈복 TOP7",
+    "5way": "5대 통합 풀이", "games": "운세 놀이터", "theater": "유튜브 극장", "diary": "운명 일기",
 }
 SOURCE_ALIASES = {
     "instagram": "인스타그램", "insta": "인스타그램", "ig": "인스타그램",
@@ -1208,6 +1213,26 @@ st.markdown(
 </style>""",
     unsafe_allow_html=True,
 )
+
+# 2026-12-24 전면 개편: 프리미엄 딥네이비 + 금빛 + 따뜻한 아이보리 라운지 스타일 (기존 테마 위에 얹음)
+st.markdown(_lounge.ACCENT_CSS, unsafe_allow_html=True)
+
+
+def _render_html_frame(html_str, height=1200):
+    """순수 HTML5/CSS/JS 컴포넌트를 iframe으로 렌더링한다.
+    Streamlit 신버전의 st.iframe(자동 높이)을 우선 사용하고, 구버전에서는 components.html로 대체한다."""
+    try:
+        if hasattr(st, "iframe"):
+            # 자동 높이 메시지(postMessage)가 오면 그 높이로 바뀌고, 오지 않아도 넉넉한 높이로 보인다.
+            st.iframe(html_str, height=height)
+            return
+    except Exception:
+        pass
+    try:
+        components.html(html_str, height=height, scrolling=True)
+    except Exception:
+        pass
+
 
 
 # ==========================================
@@ -2383,7 +2408,7 @@ def register_member(email, raw_password, name, phone, privacy_consent, marketing
     save_member_profile(norm_email)
     load_member_profile(norm_email)
     log_conversion("회원가입 완료", "마케팅 동의" if any_marketing else "마케팅 미동의")
-    return True, "무료 회원가입이 완료됐습니다. 유료 구독(PLUS·PRO)과는 별개이며, 명식 저장·개인화 오늘운세·상담 10% 할인/우선·전자책 10쪽 맛보기 혜택이 적용됩니다."
+    return True, "무료 회원가입이 완료됐습니다. 유료 구독(PLUS·PRO)과는 별개이며, 명식 저장·개인화 오늘운세·상담 10% 할인/우선·전자책 회원 맛보기 혜택이 적용됩니다."
 
 
 def login_member(email, raw_password):
@@ -4766,17 +4791,29 @@ def nav_bar():
 
     nav_items = [
         ("home", "홈", '<path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/><path d="M9.5 20v-6h5v6"/>'),
+        ("5way", "사주풀이", '<path d="M12 2.5l2.3 6.3 6.7 1.9-5 4.1 1.6 6.7L12 17.8 6.4 21.5 8 14.8 3 10.7l6.7-1.9z"/>'),
+        ("games", "놀이터", '<rect x="3" y="7" width="18" height="12" rx="3"/><line x1="7.5" y1="13" x2="10.5" y2="13"/><line x1="9" y1="11.5" x2="9" y2="14.5"/><circle cx="15.5" cy="12" r="1"/><circle cx="17.5" cy="14" r="1"/>'),
+        ("theater", "극장", '<rect x="3" y="5" width="18" height="14" rx="2.5"/><polygon points="10,9 15.5,12 10,15"/>'),
+        ("diary", "일기", '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><line x1="9" y1="8.5" x2="15" y2="8.5"/><line x1="9" y1="12" x2="15" y2="12"/><line x1="9" y1="15.5" x2="13" y2="15.5"/>'),
         ("chat", "상담", '<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>'),
-        ("result", "명식", '<rect x="4" y="3" width="16" height="18" rx="2"/><line x1="8" y1="8" x2="16" y2="8"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="8" y1="16" x2="12" y2="16"/>'),
-        ("daily", "오늘", '<circle cx="12" cy="12" r="4.5"/><line x1="12" y1="2.5" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="21.5"/><line x1="2.5" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="21.5" y2="12"/><line x1="5.2" y1="5.2" x2="7" y2="7"/><line x1="17" y1="17" x2="18.8" y2="18.8"/><line x1="18.8" y1="5.2" x2="17" y2="7"/><line x1="7" y1="17" x2="5.2" y2="18.8"/>'),
         ("premium", "회원", '<circle cx="12" cy="12" r="9"/><polygon points="15.5 8.5 13.8 13.8 8.5 15.5 10.2 10.2 15.5 8.5"/>'),
-        ("ebook", "전자책", '<path d="M2 4h6a4 4 0 0 1 4 4v12a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v12a3 3 0 0 1 3-3h7z"/>'),
     ]
     # 관리자 탭은 일반 방문자 하단 내비게이션에서 뺀다. 관리자 기능은 그대로 두었고
     # ?tab=admin 주소로 직접 열거나 홈의 '연구소 관리자 메뉴'에서 들어갈 수 있다.
 
+    def _nav_is_active(key):
+        if cur == key:
+            return True
+        if key == "home" and cur == "birth":
+            return True
+        if key == "5way" and cur in ("result", "timeline", "daily"):
+            return True
+        if key == "premium" and cur == "member":
+            return True
+        return False
+
     links_html = "".join(
-        f'<a class="nawoon-nav-link {"active" if (cur == key or (key == "home" and cur == "birth") or (key == "result" and cur == "timeline") or (key == "premium" and cur == "member")) else ""}" href="?tab={key}" target="_self"><svg viewBox="0 0 24 24">{svg_path}</svg><span>{label}</span></a>'
+        f'<a class="nawoon-nav-link {"active" if _nav_is_active(key) else ""}" href="?tab={key}" target="_self"><svg viewBox="0 0 24 24">{svg_path}</svg><span>{label}</span></a>'
         for key, label, svg_path in nav_items
     )
     st.markdown(f'<nav class="nawoon-bottom-nav">{links_html}</nav>', unsafe_allow_html=True)
@@ -5062,6 +5099,188 @@ def render_daily_hero(fort):
 # ==========================================
 # [6] 페이지별 로직
 # ==========================================
+# ==========================================
+# [6] 라운지: 5대 통합 풀이 · 운세 놀이터 · 유튜브 극장 · 운명 일기 (2026-12-24 전면 개편)
+# ==========================================
+def _fiveway_apply_birth(gender, cal, birth, hour_unknown, hour, minute):
+    """5대 통합 풀이 입력 폼 → 명식 계산 후 세션에 보관 (기존 명식 등록과 같은 계산·저장 구조)."""
+    solar_date = birth
+    lunar_txt = ""
+    if cal == "음력":
+        lun = Lunar.fromYmd(birth.year, birth.month, birth.day)
+        sd_l = lun.getSolar()
+        solar_date = date(sd_l.getYear(), sd_l.getMonth(), sd_l.getDay())
+        lunar_txt = f"{birth.year}.{birth.month:02d}.{birth.day:02d}"
+    hh = 12 if hour_unknown else int(hour)
+    mm = 0 if hour_unknown else int(minute)
+    row, pillars4 = calculate_chart(solar_date, time(hh, mm))
+    row["gender"] = gender
+    row["birth_hour"] = hh
+    row["birth_minute"] = mm
+    row["has_hour"] = (not hour_unknown)
+    if cal == "음력":
+        row["is_lunar_input"] = True
+    if hour_unknown:
+        pillars = f"{row['year_stem']}{row['year_branch']} {row['month_stem']}{row['month_branch']} {row['day_stem']}{row['day_branch']}"
+        row["hour_stem"] = ""
+        row["hour_branch"] = ""
+    else:
+        pillars = pillars4
+    dayun, forward = compute_dayun(row, solar_date.year, gender, birth_hour=hh, birth_minute=mm)
+    sy = int(row.get("birth_year") or solar_date.year)
+    sm = int(row.get("birth_month") or solar_date.month)
+    sd2 = int(row.get("birth_day") or solar_date.day)
+    solar_label = f"양력 {sy}.{sm:02d}.{sd2:02d}"
+    birth_label = (f"음력 {lunar_txt} → {solar_label}") if cal == "음력" else solar_label
+    st.session_state.profile_pillars = pillars
+    st.session_state.profile_row = row
+    st.session_state.profile_meta = {
+        "dayun": dayun, "forward": forward,
+        "birth_year": sy, "birth_hour": hh, "birth_minute": mm,
+        "has_hour": (not hour_unknown), "birth_label": birth_label,
+        "is_lunar_input": (cal == "음력"),
+    }
+    st.session_state.ai_result = ""
+    st.session_state.show_5way_form = False
+    try:
+        _save_saju_persistence()
+    except Exception:
+        pass
+    if is_current_member():
+        try:
+            save_member_profile()
+        except Exception:
+            pass
+
+
+def page_5way():
+    nav_bar()
+    st.markdown(_lounge.fiveway_intro_html(), unsafe_allow_html=True)
+    row = st.session_state.get("profile_row") or {}
+    pillars = st.session_state.get("profile_pillars") or ""
+    meta = st.session_state.get("profile_meta") or {}
+    has_profile = bool(pillars and isinstance(row, dict) and row.get("day_stem"))
+
+    if has_profile and st.session_state.get("show_5way_form"):
+        if st.button("← 현재 명식 풀이로 돌아가기", key="fiveway_form_close"):
+            st.session_state.show_5way_form = False
+            st.rerun()
+
+    if (not has_profile) or st.session_state.get("show_5way_form"):
+        st.markdown("#### ☯ 생년월일 입력하고 5대 통합 풀이 보기")
+        _cur_row = row if isinstance(row, dict) else {}
+        _cur_meta = meta if isinstance(meta, dict) else {}
+        try:
+            _ddef = (
+                date(int(_cur_row["birth_year"]), int(_cur_row["birth_month"]), int(_cur_row["birth_day"]))
+                if _cur_row.get("birth_year") and _cur_row.get("birth_month") and _cur_row.get("birth_day")
+                else date(1990, 5, 15)
+            )
+        except Exception:
+            _ddef = date(1990, 5, 15)
+        _hdef = int(_cur_meta.get("birth_hour", 12) or 0)
+        _mdef = int(_cur_meta.get("birth_minute", 0) or 0)
+        with st.form("fiveway_form"):
+            c1, c2 = st.columns(2)
+            gender = c1.radio("성별", ["남", "여"], index=(1 if _cur_row.get("gender") == "여" else 0), horizontal=True)
+            cal = c2.radio("달력", ["양력", "음력"], horizontal=True, help="음력 윤달은 양력으로 변환해 입력해 주세요.")
+            birth = st.date_input("생년월일", _ddef, date(1920, 1, 1), date(2030, 12, 31))
+            hour_unknown = st.checkbox(
+                "출생 시간을 몰라요 (시주 제외 · 삼주로 풀이)",
+                value=not _cur_meta.get("has_hour", True),
+                key="fiveway_hour_unknown",
+            )
+            h1, h2 = st.columns(2)
+            hour = h1.selectbox(
+                "출생 시 (0~23시)", list(range(24)),
+                index=min(23, max(0, _hdef)), format_func=lambda x: f"{x}시",
+            )
+            minute = h2.number_input("출생 분 (0~59분)", 0, 59, min(59, max(0, _mdef)))
+            st.caption("한국 출생 기준, 시주는 태양시 보정(-30분)을 적용해 만세력과 같게 계산합니다. "
+                       "입력한 생년월일시는 명식 계산에만 쓰이며, 이 화면에서 다른 곳으로 전송하지 않습니다.")
+            submitted = st.form_submit_button("🔮 5대 통합 사주풀이 보기", type="primary", use_container_width=True)
+        if submitted:
+            try:
+                _fiveway_apply_birth(gender, cal, birth, bool(hour_unknown), int(hour), int(minute))
+            except Exception:
+                st.error("생년월일을 확인해 주세요. 음력 날짜가 그 해에 없는 날이면 양력 날짜로 변환해 다시 입력해 주세요.")
+            else:
+                st.rerun()
+        if not has_profile:
+            st.markdown(_lounge.fiveway_empty_guide_html(), unsafe_allow_html=True)
+        return
+
+    has_hour = bool(meta.get("has_hour", row.get("has_hour", True)))
+    birth_label = meta.get("birth_label")
+    if not birth_label:
+        try:
+            birth_label = f"양력 {int(row['birth_year'])}.{int(row['birth_month']):02d}.{int(row['birth_day']):02d}"
+        except Exception:
+            birth_label = "생년월일"
+    st.markdown(_lounge.fiveway_header_html(pillars, birth_label, has_hour), unsafe_allow_html=True)
+
+    report = _eng5.build_report(row, globals(), pillars=pillars, has_hour=has_hour, birth_label=birth_label)
+    if not report:
+        st.warning("명식을 불러오지 못했습니다. 생년월일을 다시 입력해 주세요.")
+        if st.button("+ 생년월일 입력하기", type="primary", use_container_width=True, key="fiveway_reinput"):
+            st.session_state.show_5way_form = True
+            st.rerun()
+        return
+
+    _tab_labels = ["💎 종합 통합 해석", "📜 고전 명리", "🧭 현대 심리", "✨ 점성학", "🔢 수리학", "🌿 물상(物象)"]
+    tabs = st.tabs(_tab_labels, default=_tab_labels[0])
+    with tabs[0]:
+        st.markdown(_lounge.fiveway_integrated_html(report), unsafe_allow_html=True)
+        st.markdown("**📤 공유하기** — 아래 버튼으로 결과 문구를 복사하거나 카톡·문자로 바로 보내세요.")
+        _render_html_frame(_lounge.share_button_html(report["integrated"]["share_text"]), height=100)
+    for _i, _key in enumerate(["classic", "modern", "astro", "numero", "mulsang"], start=1):
+        with tabs[_i]:
+            st.markdown(_lounge.fiveway_system_html(report[_key]), unsafe_allow_html=True)
+
+    st.markdown("<div style='height:8px;'></div>", unsafe_allow_html=True)
+    _b1, _b2 = st.columns(2)
+    if _b1.button("🔄 다른 생년월일로 풀기", use_container_width=True, key="fiveway_change"):
+        st.session_state.show_5way_form = True
+        st.rerun()
+    if _b2.button("💬 이 사주로 상담하기", type="primary", use_container_width=True, key="fiveway_chat"):
+        go("chat")
+    _b3, _b4 = st.columns(2)
+    if _b3.button("📞 선생님 상담 예약", use_container_width=True, key="fiveway_reserve"):
+        go("reserve")
+    if _b4.button("📄 2027 총운 PDF 주문", use_container_width=True, key="fiveway_pdf"):
+        go("pdf")
+
+
+def page_games():
+    nav_bar()
+    st.markdown(
+        "<div class='lounge-sec-label' style='font-size:21px;'>🎲 운세 게임 놀이터</div>",
+        unsafe_allow_html=True,
+    )
+    st.markdown(_lounge.games_intro_html(), unsafe_allow_html=True)
+    _render_html_frame(_lounge.games_html(), height=1500)
+
+
+def page_theater():
+    nav_bar()
+    st.markdown(
+        "<div class='lounge-sec-label' style='font-size:21px;'>📺 나운명리 유튜브 극장</div>",
+        unsafe_allow_html=True,
+    )
+    st.markdown(_lounge.theater_intro_html(), unsafe_allow_html=True)
+    _render_html_frame(_lounge.theater_html(), height=1500)
+
+
+def page_diary():
+    nav_bar()
+    st.markdown(
+        "<div class='lounge-sec-label' style='font-size:21px;'>📔 나의 운명 일기</div>",
+        unsafe_allow_html=True,
+    )
+    st.markdown(_lounge.diary_intro_html(), unsafe_allow_html=True)
+    _render_html_frame(_lounge.diary_html(), height=1500)
+
+
 def page_home():
     nav_bar()
 
@@ -5077,25 +5296,15 @@ def page_home():
         "오늘은 쉬는 것도 운을 모으는 일입니다.",
     ]
     _line = _daily_lines[_today_first.toordinal() % len(_daily_lines)]
+    _week_kr = ["월", "화", "수", "목", "금", "토", "일"][_today_first.weekday()]
+    _date_label = f"{_today_first.year}년 {_today_first.month}월 {_today_first.day}일 {_week_kr}요일"
+    # 2026-12-24 전면 개편: 웰컴 배너 + 오늘의 한 줄 운세 + 4대 빠른 입장 카드 + 크몽 공식 신뢰 배지
     st.markdown(
-        "<div style='border-radius:22px;padding:18px 16px;margin:6px 0 12px;text-align:center;"
-        "background:linear-gradient(135deg,#3b0764,#7c2d12 55%,#134e4a);border:1px solid rgba(247,220,156,.8);"
-        "box-shadow:0 16px 40px rgba(0,0,0,.5),0 0 30px rgba(157,78,221,.35);'>"
-        "<div style='color:#fde68a;font-size:20px;font-weight:900;line-height:1.4;word-break:keep-all;'>🎉 나운명리에 오신 것을 환영합니다</div>"
-        "<div style='color:#fff;font-size:13.5px;line-height:1.65;margin-top:8px;word-break:keep-all;'>"
-        "방문만 해도 <b>무료 오늘 운세·오늘의 한 줄·행동지침</b>을 바로 보실 수 있어요.<br/>"
-        "회원 가입하면 <b>명식 저장·개인화 운세·상담예약 10% 할인·전자책 10쪽 맛보기</b>까지 더해집니다.</div>"
-        "<div style='color:#f7dc9c;font-size:12.5px;font-weight:700;margin-top:8px;'>카카오톡에서 nawoon 검색해 친구 추가하면 매일 오늘 이야기를 받아보세요 💛</div>"
-        "</div>",
-        unsafe_allow_html=True,
-    )
-    st.markdown(
-        "<div style='border:1px solid rgba(230,193,122,.65);border-radius:22px;padding:20px 16px;margin:6px 0 14px;box-shadow:0 16px 40px rgba(0,0,0,.5),0 0 28px rgba(230,193,122,.25);"
-        "background:linear-gradient(160deg,#16265a,#0b1530);text-align:center;'>"
-        f"<div style='color:#f7dc9c;font-size:13px;font-weight:800;letter-spacing:1px;'>{_today_first.month}월 {_today_first.day}일 · 오늘의 한 줄</div>"
-        f"<div style='color:#fff;font-size:21px;font-weight:900;line-height:1.45;margin:8px 0;word-break:keep-all;'>{_line}</div>"
-        "<div style='color:#c9d4ea;font-size:13px;line-height:1.6;'>내 사주 기준 오늘 운세와 행동지침은 1분이면 확인됩니다.<br/>내일 아침, 새 한 줄로 다시 만나요.</div>"
-        "</div>",
+        _lounge.home_top_html(
+            _date_label, _line,
+            has_profile=bool(st.session_state.get("profile_pillars")),
+            pillars=st.session_state.get("profile_pillars") or "",
+        ),
         unsafe_allow_html=True,
     )
     _d1, _d2, _d3 = st.columns(3)
@@ -5105,6 +5314,9 @@ def page_home():
         go("chat")
     if _d3.button("💛 카카오 친구", use_container_width=True, key="first_kakao"):
         st.markdown("[카카오 채널 친구 추가하기](https://pf.kakao.com/_wDjDX) · 검색 ID nawoon")
+
+    # 출석 스탬프 · 오늘의 해피 미션 (브라우저 localStorage — 3일 연속 방문 시 행운 배지!)
+    _render_html_frame(_lounge.stamps_html(), height=440)
 
     hero_svg_html = (
         '<div class="home-hero-frame">'
@@ -5246,7 +5458,7 @@ def page_home():
             "<span class='nawoon-badge'>가입 완료 회원</span></div>"
             "<div style='color:#dbe4f5;font-size:14px;line-height:1.75;'>"
             f"{_mrec.get('member_name') or '회원'}님 · 명식 계정 저장 · 내 명식 기준 오늘운세 개인화 · "
-            "상담예약 <b>10% 할인·우선 확인</b> · 전자책 <b>최대 10쪽 맛보기</b><br>"
+            "상담예약 <b>10% 할인·우선 확인</b> · 전자책 <b>회원 맛보기</b><br>"
             f"마케팅 안내: <b>{'동의함' if _mrec.get('marketing_consent') else '동의 안 함'}</b> "
             "(동의한 회원만 마케팅에 활용하며, 회원 페이지에서 언제든 철회할 수 있습니다.)"
             "</div></div>", unsafe_allow_html=True)
@@ -5260,7 +5472,7 @@ def page_home():
             "<b>회원 기준:</b> 이메일·비밀번호 등록과 개인정보 수집·이용 필수 동의를 마친 가입 완료 계정만 회원입니다. "
             "단순 방문·예약·주문만으로는 회원이 되지 않습니다.<br>"
             "① 명식을 계정에 저장해 다시 로그인해도 이어보기 ② 내 명식 기준 오늘운세 개인화 "
-            "③ 상담예약 10% 할인·우선 확인 ④ 전자책 최대 10쪽 맛보기<br>"
+            "③ 상담예약 10% 할인·우선 확인 ④ 전자책 회원 맛보기<br>"
             "마케팅 안내는 별도 선택 동의한 회원에게만 보내며, 동의하지 않아도 가입과 혜택 이용에 불이익이 없습니다."
             "</div></div>", unsafe_allow_html=True)
         _mb1, _mb2 = st.columns(2)
@@ -5552,7 +5764,7 @@ def page_home():
             "책을 먼저 읽고 상담하면 질문이 정확해집니다.\n\n"
             "**상담은 어떻게 확정되나요?** 예약 접수 후 입금 순으로 확정되고, 확정 문자·메일이 발송됩니다.\n\n"
             "**회원은 어떤 기준인가요?** 이메일·비밀번호 등록과 개인정보 수집·이용 필수 동의를 마친 가입 완료 계정만 회원입니다. "
-            "회원 혜택은 명식 저장, 오늘운세 개인화, 상담예약 10% 할인·우선 확인, 전자책 최대 10쪽 맛보기입니다.\n\n"
+            "회원 혜택은 명식 저장, 오늘운세 개인화, 상담예약 10% 할인·우선 확인, 전자책 회원 맛보기(분량이 적은 책은 전권 열람)입니다.\n\n"
             "**마케팅 안내는 누구에게 가나요?** 마케팅 수신에 별도로 동의한 회원에게만 활용합니다. 동의는 선택이며 회원 페이지에서 언제든 철회할 수 있습니다.\n\n"
             "**결과가 보장되나요?** 사주는 흐름을 읽는 도구입니다. 결정은 본인이 하되, 판단 재료는 충분히 드립니다."
         )
@@ -6137,7 +6349,7 @@ def render_free_member_signup_form(prefix="reg", show_heading=True):
     if show_heading:
         st.markdown("#### ⭐ 무료 회원가입 (0원)")
     st.caption("무료 회원가입은 유료 구독(PLUS·PRO)과 별개입니다. 가입하면 명식 저장·개인화 오늘운세·"
-               "상담예약 10% 할인/우선·전자책 10쪽 맛보기 혜택이 적용됩니다.")
+               "상담예약 10% 할인/우선·전자책 회원 맛보기 혜택이 적용됩니다.")
     with st.form(f"{prefix}_member_register_form"):
         reg_email = st.text_input("이메일 *", value=st.session_state.get("email", ""),
                                   placeholder="예: customer@example.com", key=f"{prefix}_email")
@@ -6197,7 +6409,7 @@ def page_member():
         "① <b>명식 저장</b> — 계정에 저장해 다시 로그인해도 이어보기<br>"
         "② <b>오늘운세 개인화</b> — 저장 명식·일간 기준 바이오리듬과 생활 지침<br>"
         "③ <b>상담예약 할인·우선</b> — 상담료 10% 할인과 회원 우선 확인 표시<br>"
-        "④ <b>전자책 맛보기</b> — 미구매 전자책 최대 10쪽 열람<br><br>"
+        "④ <b>전자책 회원 맛보기</b> — 미구매 전자책을 회원 한도(최대 10쪽·분량 적은 책은 전권)까지 열람<br><br>"
         "PLUS·PRO 구독은 회원가입과 별개인 유료 플랜입니다."
         "</div></div>", unsafe_allow_html=True)
 
@@ -6228,7 +6440,7 @@ def page_member():
             go("daily" if st.session_state.profile_pillars else "birth")
         if b2.button("📞 회원 상담예약", use_container_width=True, key="member_reserve"):
             go("reserve")
-        if b3.button("📖 전자책 10쪽 맛보기", use_container_width=True, key="member_ebook"):
+        if b3.button("📖 전자책 맛보기", use_container_width=True, key="member_ebook"):
             go("ebook")
 
         st.divider()
@@ -6289,13 +6501,13 @@ def page_premium():
         "<div class='saju-card'><div class='saju-title'><span>무료 회원가입 ≠ 유료 구독</span>"
         "<span class='nawoon-badge'>구분 안내</span></div>"
         "<div style='color:#dbe4f5;font-size:14px;line-height:1.8;'>"
-        "<b>① 무료 회원가입</b> — 0원. 명식 저장·개인화 오늘운세·상담 10% 할인/우선·전자책 10쪽 맛보기.<br>"
+        "<b>① 무료 회원가입</b> — 0원. 명식 저장·개인화 오늘운세·상담 10% 할인/우선·전자책 회원 맛보기.<br>"
         "<b>② 유료 구독 PLUS·PRO</b> — 회원가입과 별개로 신청·결제하는 유료 플랜입니다. "
         "구독 요청만으로 자동 결제·자동 갱신되지 않으며, 결제·입금 확인 후 적용됩니다.<br>"
         "개인정보 필수 동의와 마케팅 선택 동의는 각각 따로 받으며, 마케팅에 동의하지 않아도 가입·구독에 불이익이 없습니다."
         "</div></div>", unsafe_allow_html=True)
     if is_current_member():
-        st.success("⭐ 무료 가입 완료 회원 혜택이 적용 중입니다. 명식 저장·개인화 오늘운세·상담 10% 할인/우선·전자책 10쪽 맛보기")
+        st.success("⭐ 무료 가입 완료 회원 혜택이 적용 중입니다. 명식 저장·개인화 오늘운세·상담 10% 할인/우선·전자책 회원 맛보기")
         if st.button("⭐ 회원 혜택·마케팅 동의 관리", use_container_width=True, key="premium_member_manage"):
             go("member")
     else:
@@ -7781,6 +7993,10 @@ def main():
         "reserve": page_reserve,
         "pdf": page_pdf_order,
         "top7": page_top7,
+        "5way": page_5way,
+        "games": page_games,
+        "theater": page_theater,
+        "diary": page_diary,
     }
     # 토스페이먼츠 결제 성공 콜백으로 예약 자동 확정 (orderId=RES-...)
     try:
