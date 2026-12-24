@@ -2832,9 +2832,81 @@ def get_sipsung_label(day_stem, target_char):
     return "편인" if same_pol else "정인"
 
 
-def calculate_chart(birth_date, birth_time):
-    hr = birth_time.hour if isinstance(birth_time, time) else 12
-    mn = birth_time.minute if isinstance(birth_time, time) else 0
+_KOREA_STD_127_START = datetime(1954, 3, 21, 0, 0)
+_KOREA_STD_127_END = datetime(1961, 8, 10, 0, 0)
+_KOREA_DST_RANGES = (
+    (datetime(1948, 6, 1, 0, 0), datetime(1948, 9, 13, 0, 0)),
+    (datetime(1949, 4, 3, 0, 0), datetime(1949, 9, 11, 0, 0)),
+    (datetime(1950, 4, 1, 0, 0), datetime(1950, 9, 10, 0, 0)),
+    (datetime(1951, 5, 6, 0, 0), datetime(1951, 9, 9, 0, 0)),
+    (datetime(1955, 5, 5, 0, 0), datetime(1955, 9, 9, 0, 0)),
+    (datetime(1956, 5, 20, 0, 0), datetime(1956, 9, 30, 0, 0)),
+    (datetime(1957, 5, 5, 0, 0), datetime(1957, 9, 22, 0, 0)),
+    (datetime(1958, 5, 4, 0, 0), datetime(1958, 9, 21, 0, 0)),
+    (datetime(1959, 5, 3, 0, 0), datetime(1959, 9, 20, 0, 0)),
+    (datetime(1960, 5, 1, 0, 0), datetime(1960, 9, 18, 0, 0)),
+    (datetime(1987, 5, 10, 2, 0), datetime(1987, 10, 11, 3, 0)),
+    (datetime(1988, 5, 8, 2, 0), datetime(1988, 10, 9, 3, 0)),
+)
+
+
+def _korea_time_correction(birth_date, hr, mn, jasi="joja"):
+    """한국 출생 시각 자동 보정 메타데이터를 만든다.
+
+    - 법정 표준시: 1954-03-21 00:00 ~ 1961-08-09 23:59는 동경 127.5°(UTC+8:30)라
+      태양시 보정 0분, 그 외는 동경 135°(UTC+9:00) 기준이라 −30분.
+    - 역사적 서머타임: 1948~1960년은 00:00→01:00 시작, 종료일 24:00→23:00 종료
+      (종료일까지 포함, 다음 날 00:00 미포함). 1987~1988년은 02:00→03:00 시작,
+      종료일 03:00→02:00 종료 구간을 정밀 적용.
+    """
+    dt = datetime(int(birth_date.year), int(birth_date.month), int(birth_date.day), int(hr), int(mn))
+    in_127 = _KOREA_STD_127_START <= dt < _KOREA_STD_127_END
+    std_min = 0 if in_127 else -30
+    in_dst = any(start <= dt < end for start, end in _KOREA_DST_RANGES)
+    dst_min = -60 if in_dst else 0
+    total_min = std_min + dst_min
+    corrected = dt + timedelta(minutes=total_min)
+    jasi = "yaja" if jasi == "yaja" else "joja"
+    jasi_label = "야자시" if jasi == "yaja" else "조자시(표준)"
+    parts = [f"{dt.year}년 127.5° 표준시 0분" if in_127 else "태양시 −30분"]
+    if in_dst:
+        parts.append("서머타임 −60분")
+    date_changed = corrected.date() != dt.date()
+    orig_hm = f"{dt.hour:02d}:{dt.minute:02d}"
+    corr_hm = f"{corrected.hour:02d}:{corrected.minute:02d}"
+    orig_label = f"{dt.month:02d}-{dt.day:02d} {orig_hm}" if date_changed else orig_hm
+    corr_label = f"{corrected.month:02d}-{corrected.day:02d} {corr_hm}" if date_changed else corr_hm
+    badge = f"출생 {orig_label} → 보정 {corr_label} ({' · '.join(parts)}) · {jasi_label}"
+    return {
+        "input_dt": dt,
+        "corrected_dt": corrected,
+        "input_date": dt.strftime("%Y-%m-%d"),
+        "input_time": orig_hm,
+        "corrected_date": corrected.strftime("%Y-%m-%d"),
+        "corrected_time": corr_hm,
+        "std_min": std_min,
+        "dst_min": dst_min,
+        "total_min": total_min,
+        "in_127_period": in_127,
+        "in_dst_period": in_dst,
+        "jasi": jasi,
+        "jasi_label": jasi_label,
+        "date_changed": date_changed,
+        "parts": parts,
+        "badge": badge,
+    }
+
+
+def _day_gz_for_date(y, m, d):
+    _s = Solar.fromYmdHms(int(y), int(m), int(d), 12, 0, 0)
+    return (_s.getLunar().getEightChar().getDay() or "甲子").strip()
+
+
+def calculate_chart(birth_date, birth_time, jasi="joja"):
+    jasi = "yaja" if jasi == "yaja" else "joja"
+    has_time = isinstance(birth_time, time)
+    hr = birth_time.hour if has_time else 12
+    mn = birth_time.minute if has_time else 0
     solar = Solar.fromYmdHms(birth_date.year, birth_date.month, birth_date.day, hr, mn, 0)
     lunar = solar.getLunar()
     bazi = lunar.getEightChar()
@@ -2842,15 +2914,21 @@ def calculate_chart(birth_date, birth_time):
     yr_gz = (bazi.getYear() or "甲子").strip()
     mo_gz = (bazi.getMonth() or "甲子").strip()
     dy_gz = (bazi.getDay() or "甲子").strip()
-    # 한국 출생 태양시 보정: 한국 표준시(동경 135도)는 실제 태양시보다
-    # 약 30분 빠르므로, 만세력 기준(-30분)과 같게 시주는 30분을 빼고 산출한다.
-    # 예) 21:04 출생 -> 20:34 술시 (보정 없으면 해시로 잘못 나옴)
-    corrected = datetime(birth_date.year, birth_date.month, birth_date.day, hr, mn) - timedelta(minutes=30)
+    tc = _korea_time_correction(birth_date, hr, mn, jasi) if has_time else None
+    corrected = tc["corrected_dt"] if tc else datetime(birth_date.year, birth_date.month, birth_date.day, hr, mn)
     hour_branch_idx = ((corrected.hour + 1) // 2) % 12
-    day_stem_idx = STEMS.index(dy_gz[0]) if dy_gz and dy_gz[0] in STEMS else 0
+    hour_base_gz = dy_gz
+    if tc and jasi == "yaja" and corrected.hour == 23:
+        # 야자시: 보정 후 23시대는 보정된 날짜의 일주를 유지하고,
+        # 시천간은 다음 날 일간 기준 자시 천간으로 계산한다.
+        dy_gz = _day_gz_for_date(corrected.year, corrected.month, corrected.day)
+        _next = corrected + timedelta(days=1)
+        hour_base_gz = _day_gz_for_date(_next.year, _next.month, _next.day)
+    day_stem_idx = STEMS.index(hour_base_gz[0]) if hour_base_gz and hour_base_gz[0] in STEMS else 0
     hour_stem_idx = ((day_stem_idx % 5) * 2 + hour_branch_idx) % 10
     tm_gz = STEMS[hour_stem_idx] + BRANCHES[hour_branch_idx]
 
+    tc_out = {k: v for k, v in tc.items() if k not in ("input_dt", "corrected_dt")} if tc else None
     row = {
         "year_stem": yr_gz[0],
         "year_branch": yr_gz[1] if len(yr_gz) > 1 else "子",
@@ -2864,6 +2942,8 @@ def calculate_chart(birth_date, birth_time):
         "birth_month": birth_date.month,
         "birth_day": birth_date.day,
         "day_master": dy_gz[0],
+        "jasi": jasi,
+        "time_correction": tc_out,
     }
     pillars = f"{yr_gz} {mo_gz} {dy_gz} {tm_gz}"
     return row, pillars
@@ -5102,7 +5182,7 @@ def render_daily_hero(fort):
 # ==========================================
 # [6] 라운지: 5대 통합 풀이 · 운세 놀이터 · 유튜브 극장 · 운명 일기 (2026-12-24 전면 개편)
 # ==========================================
-def _fiveway_apply_birth(gender, cal, birth, hour_unknown, hour, minute):
+def _fiveway_apply_birth(gender, cal, birth, hour_unknown, hour, minute, jasi="joja"):
     """5대 통합 풀이 입력 폼 → 명식 계산 후 세션에 보관 (기존 명식 등록과 같은 계산·저장 구조)."""
     solar_date = birth
     lunar_txt = ""
@@ -5113,11 +5193,15 @@ def _fiveway_apply_birth(gender, cal, birth, hour_unknown, hour, minute):
         lunar_txt = f"{birth.year}.{birth.month:02d}.{birth.day:02d}"
     hh = 12 if hour_unknown else int(hour)
     mm = 0 if hour_unknown else int(minute)
-    row, pillars4 = calculate_chart(solar_date, time(hh, mm))
+    jasi = "yaja" if jasi == "yaja" else "joja"
+    row, pillars4 = calculate_chart(solar_date, time(hh, mm), jasi=jasi)
     row["gender"] = gender
     row["birth_hour"] = hh
     row["birth_minute"] = mm
     row["has_hour"] = (not hour_unknown)
+    row["jasi"] = jasi
+    if hour_unknown:
+        row["time_correction"] = None
     if cal == "음력":
         row["is_lunar_input"] = True
     if hour_unknown:
@@ -5139,6 +5223,7 @@ def _fiveway_apply_birth(gender, cal, birth, hour_unknown, hour, minute):
         "birth_year": sy, "birth_hour": hh, "birth_minute": mm,
         "has_hour": (not hour_unknown), "birth_label": birth_label,
         "is_lunar_input": (cal == "음력"),
+        "jasi": jasi, "time_correction": row.get("time_correction"),
     }
     st.session_state.ai_result = ""
     st.session_state.show_5way_form = False
@@ -5152,6 +5237,21 @@ def _fiveway_apply_birth(gender, cal, birth, hour_unknown, hour, minute):
         except Exception:
             pass
 
+
+
+def _render_time_correction_badge(row, meta=None, has_hour=None):
+    if has_hour is False:
+        return
+    tc = (row or {}).get("time_correction") or (meta or {}).get("time_correction")
+    badge = tc.get("badge") if isinstance(tc, dict) else ""
+    if not badge:
+        return
+    st.markdown(
+        "<div class='time-corr-badge' style='display:inline-block;margin:6px 0 4px;padding:5px 12px;"
+        "border-radius:999px;border:1px solid #e6c170;background:#e6c1701f;color:#f4d998;"
+        f"font-weight:700;font-size:14px;line-height:1.45;'>🕐 {badge}</div>",
+        unsafe_allow_html=True,
+    )
 
 def page_5way():
     nav_bar()
@@ -5197,12 +5297,20 @@ def page_5way():
                 index=min(23, max(0, _hdef)), format_func=lambda x: f"{x}시",
             )
             minute = h2.number_input("출생 분 (0~59분)", 0, 59, min(59, max(0, _mdef)))
-            st.caption("한국 출생 기준, 시주는 태양시 보정(-30분)을 적용해 만세력과 같게 계산합니다. "
+            yaja_sel = st.checkbox(
+                "야자시 적용 (보정 후 23시대: 당일 일주 유지 + 다음날 자시 천간)",
+                value=(_cur_meta.get("jasi") == "yaja"),
+                key="fiveway_yaja",
+                help="기본값은 조자시(표준)입니다. 음력 입력도 양력 변환 후 표준시·서머타임 보정이 자동 적용됩니다.",
+            )
+            st.caption("한국 출생 기준으로 태양시(−30분, 1954~1961년 동경 127.5° 표준시 기간은 0분)와 "
+                       "역사적 서머타임(−60분)을 자동 보정합니다. "
                        "입력한 생년월일시는 명식 계산에만 쓰이며, 이 화면에서 다른 곳으로 전송하지 않습니다.")
             submitted = st.form_submit_button("🔮 5대 통합 사주풀이 보기", type="primary", use_container_width=True)
         if submitted:
             try:
-                _fiveway_apply_birth(gender, cal, birth, bool(hour_unknown), int(hour), int(minute))
+                _fiveway_apply_birth(gender, cal, birth, bool(hour_unknown), int(hour), int(minute),
+                                     jasi=("yaja" if yaja_sel else "joja"))
             except Exception:
                 st.error("생년월일을 확인해 주세요. 음력 날짜가 그 해에 없는 날이면 양력 날짜로 변환해 다시 입력해 주세요.")
             else:
@@ -5219,6 +5327,7 @@ def page_5way():
         except Exception:
             birth_label = "생년월일"
     st.markdown(_lounge.fiveway_header_html(pillars, birth_label, has_hour), unsafe_allow_html=True)
+    _render_time_correction_badge(row, meta, has_hour)
 
     report = _eng5.build_report(row, globals(), pillars=pillars, has_hour=has_hour, birth_label=birth_label)
     if not report:
@@ -5973,7 +6082,14 @@ def page_birth():
         h1, h2 = st.columns(2)
         hour = h1.number_input("출생 시 (0~23시)", 0, 23, default_hour)
         minute = h2.number_input("출생 분 (0~59분)", 0, 59, default_minute)
-        st.caption("한국 출생 기준, 시주는 태양시 보정(-30분)을 적용해 만세력과 같게 계산합니다.")
+        yaja_birth = st.checkbox(
+            "야자시 적용 (보정 후 23시대: 당일 일주 유지 + 다음날 자시 천간)",
+            value=(cur_meta.get("jasi") == "yaja"),
+            key="birth_yaja",
+            help="기본값은 조자시(표준)입니다.",
+        )
+        st.caption("한국 출생 기준으로 태양시(−30분, 1954~1961년 동경 127.5° 표준시 기간은 0분)와 "
+                   "역사적 서머타임(−60분)을 자동 보정해 만세력과 같게 계산합니다.")
         auto_email = auto_pw = auto_pw2 = auto_name = auto_phone = ""
         auto_age14 = auto_terms = auto_privacy = auto_m_email = auto_m_sms = False
         if is_current_member():
@@ -6008,10 +6124,12 @@ def page_birth():
         submitted = st.form_submit_button("사주 저장하고 오늘 운세 보기", type="primary", use_container_width=True)
 
     if submitted:
-        row, pillars = calculate_chart(birth, time(int(hour), int(minute)))
+        _jasi_birth = "yaja" if yaja_birth else "joja"
+        row, pillars = calculate_chart(birth, time(int(hour), int(minute)), jasi=_jasi_birth)
         row["gender"] = gender
         row["birth_hour"] = int(hour)
         row["birth_minute"] = int(minute)
+        row["jasi"] = _jasi_birth
         dayun, forward = compute_dayun(row, birth.year, gender, birth_hour=int(hour), birth_minute=int(minute))
         st.session_state.profile_pillars = pillars
         st.session_state.profile_row = row
@@ -6021,6 +6139,8 @@ def page_birth():
             "birth_year": birth.year,
             "birth_hour": int(hour),
             "birth_minute": int(minute),
+            "jasi": _jasi_birth,
+            "time_correction": row.get("time_correction"),
         }
         st.session_state.chat = []
         _save_saju_persistence()
@@ -6065,6 +6185,7 @@ def page_result():
         f"<p style='margin:6px 0 0; color:#b5bfd3; font-size:12.5px;'>{analyze_saju(row)}</p></div>"
     )
     st.markdown(result_banner, unsafe_allow_html=True)
+    _render_time_correction_badge(row, meta, meta.get("has_hour", True))
 
     render_myeongshik_simple(row)
     render_dayun_simple(meta.get("dayun", []), meta.get("forward", True), show_detail=False)
@@ -7409,6 +7530,9 @@ def build_pdf_report_text(order):
     lines.append("")
     lines.append("1. 사주 명식")
     lines.append(f"생년월일시: {bdate} {btime.strftime('%H:%M')} ({gender})")
+    _tc_pdf = row.get("time_correction") or {}
+    if _tc_pdf.get("badge"):
+        lines.append(f"시각 보정: {_tc_pdf['badge']}")
     lines.append(f"사주팔자: {pillars}")
     lines.append(f"일간: {dm}({dm_elem}) — 나를 나타내는 중심 기운입니다.")
     lines.append("")
