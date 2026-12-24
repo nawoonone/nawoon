@@ -567,7 +567,7 @@ _THEATER_VIDEOS = [
      "desc": "짧고 강렬한 연작 드라마 14화 — 쇼츠로 빠르게 감상하세요.", "badge": "Shorts",
      "link": "https://youtube.com/shorts/GAHCH6Coa5Y"},
     {"id": "LxXpwC6yIrw", "title": "결혼식 날 훅", "meta": "단편",
-     "desc": "결혼식 날의 반전 — 한 편의 짧은 이야기로 보는 인연과 선택.", "badge": "단편"},
+     "desc": "결혼식 날의 반전 — 한 편의 짧은 이야기로 보는 인연과 선택.", "badge": "이야기"},
 ]
 
 
