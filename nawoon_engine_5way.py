@@ -952,18 +952,17 @@ def build_integrated(report, wrow, G, layers, birth_label, pillars_label):
                 "systems": [sname(k) for k in low_keys],
                 "text": THEME_CAUTION_TEXT[t],
             })
-    # 주의 신호는 항상 2개를 채운다(조건에 맞는 영역이 1개 이하면 점수가 낮은 순으로 보충).
-    for t in caution_rank:
-        if len(cautions) >= 2:
-            break
-        if all(c["theme"] != t for c in cautions):
-            m = matrix[t]
-            cautions.append({
-                "theme": t, "avg": m["avg"], "agreement": m["agreement"],
-                "systems": [sname(k) for k in sorted(m["scores"], key=lambda k: m["scores"][k])[:2]],
-                "text": THEME_CAUTION_TEXT[t],
-                "fallback": True,
-            })
+    # 조건(평균 66점 미만 또는 2개 이상 체계가 55점 이하)에 맞는 영역만 주의 신호로 올린다.
+    # 높은 점수의 영역을 억지로 주의 신호로 넣지 않는다 — 나머지 관점은 아래 '체계별 한 줄 주의'에서 다룬다.
+    if not cautions:
+        t = caution_rank[0]
+        m = matrix[t]
+        cautions.append({
+            "theme": t, "avg": m["avg"], "agreement": m["agreement"],
+            "systems": [sname(k) for k in sorted(m["scores"], key=lambda k: m["scores"][k])[:2]],
+            "text": THEME_CAUTION_TEXT[t],
+            "fallback": True,
+        })
 
     # 체계별 한 줄 주의(서로 다른 관점이 짚는 신호)
     system_cautions = []
