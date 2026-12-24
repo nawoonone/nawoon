@@ -129,6 +129,42 @@ ACCENT_CSS = """<style>
 .fw-copybox{white-space:pre-wrap;word-break:break-word;background:rgba(230,193,122,.08);border:1px dashed rgba(230,193,122,.4);border-radius:12px;padding:10px 12px;font-size:14.5px;line-height:1.7;color:#ece7db}
 @media (max-width:360px){.lq-card b{font-size:16px}.fw-pillars{font-size:23px}.kt-stats{grid-template-columns:repeat(2,1fr)}}
 @media (min-width:700px){.lounge-quick-grid{grid-template-columns:repeat(4,1fr)}}
+/* ===== 2026-12-25 후기·실전사례·친추 전환 강화 ===== */
+.rv-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:10px 0 8px}
+.rv-stats div{background:rgba(230,193,122,.10);border:1px solid rgba(230,193,122,.28);border-radius:12px;padding:8px 2px;text-align:center}
+.rv-stats b{display:block;font-size:17px;font-weight:900;color:#f7dc9c;line-height:1.2}
+.rv-stats span{font-size:12.5px;color:#c9d4ea}
+.rv-realnote{font-size:13px;color:#9fb0cf;text-align:center;line-height:1.55;margin:4px 0 6px}
+.rv-quote{border-radius:16px;padding:12px 14px;margin:8px 0;text-align:left;background:linear-gradient(180deg,#fffaf0 0%,#f7ead0 100%);border:2px solid var(--gold-primary);color:#14213d;box-shadow:0 8px 20px rgba(0,0,0,.3)}
+.rv-quote .q{font-size:16.5px;line-height:1.7;font-weight:800;color:#14213d;word-break:keep-all}
+.rv-quote .m{font-size:13px;font-weight:800;color:#6b5a35;margin-top:6px}
+.rv-case{border:1.5px solid var(--border-gold);border-radius:16px;margin:8px 0;background:linear-gradient(165deg,rgba(20,35,70,.92),rgba(9,17,35,.96));overflow:hidden}
+.rv-case summary{display:flex;align-items:center;gap:8px;padding:13px 14px;font-size:17px;font-weight:900;color:#f7dc9c;cursor:pointer;list-style:none;line-height:1.4;word-break:keep-all}
+.rv-case summary::-webkit-details-marker{display:none}
+.rv-case summary::after{content:"＋";margin-left:auto;color:#e6c17a;font-size:20px}
+.rv-case[open] summary::after{content:"－"}
+.rv-case .cb-body{padding:0 14px 13px;font-size:15.5px;line-height:1.75;color:#ece7db;word-break:keep-all}
+.rv-case .cb-body p{margin:4px 0 8px}
+.rv-case .cb-body b{color:#f7dc9c}
+.rv-case .cb-q{font-size:16px;font-weight:900;color:#fff;line-height:1.55;margin-bottom:6px}
+.rv-links{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.rv-links a{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:8px 13px;border-radius:12px;font-size:14.5px;font-weight:900;text-decoration:none!important;color:#14213d!important;background:linear-gradient(180deg,#ffe9b8,#e6c17a);border:1px solid #f7dc9c;line-height:1.35;text-align:center}
+.rv-links a.dk{background:#0b1530;color:#f7dc9c!important;border:1px solid var(--border-gold)}
+.rv-warn{border:1.5px dashed rgba(255,180,168,.6);border-radius:14px;padding:10px 12px;margin:6px 0 10px;background:rgba(120,40,40,.22);font-size:14px;font-weight:800;color:#ffd0c4;line-height:1.6}
+.rv-cta{border:1.5px solid var(--border-gold-strong);border-radius:20px;padding:14px 13px;margin:12px 0;background:radial-gradient(circle at 50% 0%,rgba(230,193,122,.18),transparent 60%),linear-gradient(165deg,#1a2d63 0%,#0b1530 100%);box-shadow:0 12px 28px rgba(0,0,0,.45)}
+.rv-cta h3{font-family:var(--font-serif);font-size:20px;font-weight:900;color:#f7dc9c;text-align:center;margin:2px 0 10px;line-height:1.4}
+.rv-cta .rv-btns{display:grid;grid-template-columns:1fr;gap:9px}
+.rv-cta a{display:flex;align-items:center;justify-content:center;min-height:60px;padding:10px 12px;border-radius:16px;font-size:19px;font-weight:900;text-decoration:none!important;text-align:center;line-height:1.3;word-break:keep-all}
+.rv-cta a.gold{background:linear-gradient(180deg,#ffe9b8,#e6c17a);color:#14213d!important;border:2px solid #f7dc9c}
+.rv-cta a.dark{background:#0b1530;color:#f7dc9c!important;border:1.5px solid var(--border-gold)}
+.rv-cta a.kakao{background:#fee500;color:#3c1e1e!important;border:2px solid #f7e04a}
+.rv-write{border:1.5px solid var(--border-gold);border-radius:16px;padding:13px 14px;margin:10px 0;background:rgba(230,193,122,.08)}
+.rv-write .t{font-family:var(--font-serif);font-size:17.5px;font-weight:900;color:#f7dc9c;margin-bottom:6px}
+.rv-write p{font-size:15px;line-height:1.75;color:#ece7db;margin:4px 0;word-break:keep-all}
+.rv-write b{color:#f7dc9c}
+.rv-write .rv-links a{background:#0b1530;color:#f7dc9c!important;border:1px solid var(--border-gold)}
+@media (min-width:700px){.rv-cta .rv-btns{grid-template-columns:1fr 1fr}}
+@media (max-width:360px){.rv-stats{grid-template-columns:repeat(2,1fr)}.rv-cta a{font-size:17.5px}}
 </style>"""
 
 
@@ -198,6 +234,140 @@ def home_top_html(date_label, line, has_profile=False, pillars=""):
         '<div class="kt-note">크몽에서 거래 824건·리뷰 655개·4.9★를 받은 나운명리가 직접 쓰고 만든 자료입니다.</div>'
         '</div>'
     )
+
+
+# ==========================================================
+# 2026-12-25 후기·실전사례·친추 전환 강화 섹션
+# - 크몽 실제 공개 후기(익명)와 실제 수치만 사용한다. 지어낸 후기는 넣지 않는다.
+# - 실전 적용 사례 3선은 '익명 예시 사례(실제 후기 아님)'로 명시한다.
+# ==========================================================
+KMONG_REVIEW_TOTAL = 655
+# 크몽 프로필(https://kmong.com/@나운명리)에 공개된 실제 후기 문구를 익명 처리해 그대로 옮김 (2026-12-25 확인)
+KMONG_REAL_REVIEWS = [
+    ("해마다 꼭 2번 이상은 찾아뵙는거 같네요… 올 때마다 항상 용기 희망 위로 위안 얻고 가요. 매번 긍정적인 에너지로 맞이해주시고 채워주셔서 감사합니다.",
+     "크몽 실제 후기 · 5.0 · 2026.09.23 · 익명"),
+    ("쌤 때문에 크몽을 지울수가없어요 !! ㅋㅋ 상담 완전 강추요 !",
+     "크몽 실제 후기 · 5.0 · 2026.08.21 · 익명"),
+    ("현실적이고 지혜로운 말씀 너무 감사합니다 ^^ 좋은소식 들고 또 찾아뵙겠습니다 ^^",
+     "크몽 실제 후기 · 5.0 · 2026.11.25 · 익명"),
+    ("친절하고 따뜻하게 말씀해주셨습니다. 진지하게 생각해보는 계기가 되었습니다.",
+     "크몽 실제 후기 · 5.0 · 2026.04.01 · 익명"),
+]
+# 실전 적용 사례 3선 — 이해를 돕기 위한 익명 예시 사례(실제 후기·실제 의뢰인 아님)
+REAL_CASES = [
+    {
+        "emoji": "💼", "title": "직장·이직 고민",
+        "q": "이직 제안을 받았는데, 지금 움직여도 될까요?",
+        "situation": "40대 후반 직장인 A님(가상). 이직 제안을 받았지만 시기를 못 정해 몇 달째 고민만 쌓였습니다.",
+        "applied": "5대 통합 풀이에서 관성(책임·결단)과 대운 전환 구간을 함께 확인했습니다. “지금은 옮기기보다, 조건을 문서로 확인하고 월운이 열리는 달에 움직이세요”라는 정리가 나왔습니다.",
+        "practice": "이력서를 한 장으로 정리하고, 이직 조건 3가지를 적어 비교한 뒤 상담에서 최종 확인.",
+        "links": [("🔮 5대 통합 사주풀이 체험하기", "?tab=5way", "self"), ("📘 일주 전자책 보기", KMONG_GIG_ILJU, "blank")],
+    },
+    {
+        "emoji": "💗", "title": "부부·가족 관계",
+        "q": "남편과 아이 문제로 말이 안 통해요.",
+        "situation": "50대 주부 B님(가상). 같은 말을 반복해도 서로 감정만 상합니다.",
+        "applied": "배우자와의 궁합·일주 풀이로 서로 다른 기질과 표현 방식을 확인했습니다. “설득하려 하기보다, 짧게 전하는 한마디가 통하는 시기”라는 안내를 받았습니다.",
+        "practice": "화난 날은 하루 쉬고, 다음 날 한 문장으로 전하기. 오늘 운세로 그날의 한 줄 확인.",
+        "links": [("☀ 무료 오늘 운세 보기", "?tab=daily", "self"), ("🍀 개운법 전자책 보기", KMONG_GIG_GAEWOON, "blank")],
+    },
+    {
+        "emoji": "💰", "title": "재물·부동산 타이밍",
+        "q": "집을 팔고 옮겨야 할 시기는 언제인가요?",
+        "situation": "50대 자영업자 C님(가상). 집을 팔지 고민하지만 판단이 안 서서 미루고 있습니다.",
+        "applied": "재성·조후와 대운·세운 흐름을 함께 확인했습니다. “큰 결정은 하루 자고, 계약 조건을 다시 읽으세요”라는 정리가 나왔습니다.",
+        "practice": "매도·보유를 숫자로 나눠 적고, 2027 총운 PDF로 한 해 흐름을 확인.",
+        "links": [("🔮 5대 통합 사주풀이 체험하기", "?tab=5way", "self"), ("📄 2027 총운 PDF 20,000원", "?tab=pdf", "self")],
+    },
+]
+
+
+def _rv_links_html(links):
+    out = '<div class="rv-links">'
+    for label, href, kind in links:
+        if kind == "blank":
+            out += f'<a class="dk" href="{href}" target="_blank" rel="noopener">{_esc(label)}</a>'
+        else:
+            out += f'<a href="{href}" target="_self">{_esc(label)}</a>'
+    return out + "</div>"
+
+
+def review_cases_html():
+    out = (
+        '<div class="lounge-sec-label">🧭 실전 적용 사례 3선</div>'
+        '<div class="rv-warn">⚠ 아래 3가지는 이해를 돕기 위한 <b>익명 예시 사례</b>이며, 실제 후기나 실제 의뢰인의 이야기가 아닙니다.</div>'
+    )
+    for i, c in enumerate(REAL_CASES, 1):
+        out += (
+            f'<details class="rv-case"{(" open" if i == 1 else "")}>'
+            f'<summary>{c["emoji"]} {i}. {_esc(c["title"])} — “{_esc(c["q"])}”</summary>'
+            '<div class="cb-body">'
+            f'<p><b>상황</b> {_esc(c["situation"])}</p>'
+            f'<p><b>적용</b> {_esc(c["applied"])}</p>'
+            f'<p><b>실천</b> {_esc(c["practice"])}</p>'
+            f'{_rv_links_html(c["links"])}'
+            "</div></details>"
+        )
+    return out
+
+
+def review_cta_html():
+    return (
+        '<div class="rv-cta">'
+        '<h3>지금 바로 시작해 보세요</h3>'
+        '<div class="rv-btns">'
+        '<a class="gold" href="?tab=daily" target="_self">☀ 무료 오늘 운세 보기</a>'
+        f'<a class="gold" href="{KMONG_GIG_ILJU}" target="_blank" rel="noopener">📘 크몽 일주 전자책 보기 10,000원~</a>'
+        f'<a class="kakao" href="{KAKAO_URL}" target="_blank" rel="noopener">💛 카톡 채널 ‘nawoon’ 상담 문의</a>'
+        f'<a class="dark" href="{PWA_URL}" target="_blank" rel="noopener">📱 무료 명리 앱으로 보기</a>'
+        "</div></div>"
+    )
+
+
+def review_write_html():
+    return (
+        '<div class="rv-write">'
+        '<div class="t">📝 실제 후기를 들려주세요</div>'
+        '<p>크몽에서 구매하셨다면 <b>크몽 후기</b>로, 상담·질문 후에는 <b>카톡 채널 ‘nawoon’</b>으로 실제 경험을 보내 주세요.</p>'
+        '<p>후기를 남겨 주시고 카톡에 <b>“후기 남겼어요”</b>라고 알려 주시면, 다음 질문·상담 때 선생님이 <b>우선 확인</b>해 드립니다.</p>'
+        '<p>지어낸 후기는 올리지 않습니다. 도움이 된 점과 아쉬운 점을 솔직하게 남겨 주세요.</p>'
+        '<div class="rv-links">'
+        f'<a href="{KMONG_SELLER}" target="_blank" rel="noopener">⭐ 크몽에 후기 남기기</a>'
+        f'<a href="{KAKAO_URL}" target="_blank" rel="noopener">💛 카톡으로 후기 보내기</a>'
+        "</div></div>"
+    )
+
+
+def review_trust_html(compact=False, show_cta=True, show_cases=True):
+    """크몽 실제 실적·후기(익명) + 실전 적용 사례(익명 예시) + 큰 글씨 CTA."""
+    quotes = KMONG_REAL_REVIEWS[:2] if compact else KMONG_REAL_REVIEWS[:3]
+    q_html = "".join(
+        f'<div class="rv-quote"><div class="q">“{_esc(q)}”</div><div class="m">⭐ {_esc(meta)}</div></div>'
+        for q, meta in quotes
+    )
+    out = (
+        '<div class="lounge-sec-label">⭐ 실제 후기로 확인하는 나운명리</div>'
+        '<div class="kmong-trust">'
+        '<div class="kt-badge">🏅 크몽 공식 판매자 · 나운명리</div>'
+        '<div class="rv-stats">'
+        '<div><b>824건</b><span>누적 거래</span></div>'
+        '<div><b>100%</b><span>만족도</span></div>'
+        f'<div><b>{KMONG_REVIEW_TOTAL}개</b><span>리뷰</span></div>'
+        '<div><b>4.9★</b><span>평점</span></div>'
+        '</div>'
+        '<div class="rv-realnote">2026-12-25 크몽 프로필·서비스 페이지에서 직접 확인한 수치입니다.</div>'
+        f'{q_html}'
+        '<div class="kt-links">'
+        f'<a class="kt-link solid" href="{KMONG_SELLER}" target="_blank" rel="noopener">⭐ 크몽 전체 후기 {KMONG_REVIEW_TOTAL}개 보기</a>'
+        '</div>'
+        '<div class="rv-realnote">위 후기는 크몽에 공개된 실제 후기 문구를 익명 처리해 그대로 옮긴 것입니다. (원문의 오타·이모티콘 포함)</div>'
+        '</div>'
+    )
+    if show_cases and not compact:
+        out += review_cases_html()
+    if show_cta:
+        out += review_cta_html()
+    return out
 
 
 # ==========================================================

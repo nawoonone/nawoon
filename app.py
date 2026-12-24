@@ -5867,6 +5867,10 @@ def page_home():
     if r2.button("📄 총운 PDF 20,000원 주문", use_container_width=True, key="funnel_pdf"):
         go("pdf")
 
+    # 2026-12-25 후기·실전사례·친추 전환 강화: 크몽 실제 후기 + 익명 예시 사례 3선 + 큰 글씨 CTA + 후기 안내
+    st.markdown(_lounge.review_trust_html(), unsafe_allow_html=True)
+    st.markdown(_lounge.review_write_html(), unsafe_allow_html=True)
+
     with st.expander("❓ 자주 묻는 질문"):
         st.markdown(
             "**무료로 어디까지 볼 수 있나요?** 오늘 운세, 명식, AI 상담 하루 3회까지 무료입니다.\n\n"
@@ -6971,6 +6975,8 @@ def page_ebook():
         }
         st.rerun()
 
+    # 2026-12-25 전자책 안내 흐름 신뢰 섹션: 실제 후기·CTA (간단형)
+    st.markdown(_lounge.review_trust_html(compact=True), unsafe_allow_html=True)
 
     st.markdown("#### 💳 전자책 자동 결제")
     eb_pay_email = st.session_state.get("email", "") or "guest@nawoon.onrender.com"
@@ -7385,6 +7391,9 @@ def page_reserve():
     _btn_style = "width:100%;padding:14px 10px;background:#101a30;color:#f5ecd7;border:1px solid rgba(230,193,122,.55);border-radius:10px;font-weight:700;font-size:16px;cursor:pointer;"
     c1.markdown(f'<a href="sms:{RESERVATION_PHONE.replace("-", "")}?body={sms_body}"><button style="{_btn_style}">💬 문자 예약 {RESERVATION_PHONE}</button></a>', unsafe_allow_html=True)
     c2.markdown(f'<a href="mailto:{PURCHASE_CONTACT_EMAIL}?subject={mail_subject}&body={mail_body}"><button style="{_btn_style}">✉️ 메일 예약</button></a>', unsafe_allow_html=True)
+
+    # 2026-12-25 상담 안내 흐름 신뢰 섹션: 실제 후기·CTA (간단형)
+    st.markdown(_lounge.review_trust_html(compact=True), unsafe_allow_html=True)
 
     st.divider()
     with st.form("reservation_form"):
