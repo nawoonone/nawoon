@@ -4964,7 +4964,7 @@ def nav_bar():
     st.markdown(
         '<div style="margin:8px 0;padding:10px 12px;border:1px solid rgba(230,193,122,.55);border-radius:12px;background:rgba(230,193,122,.10);text-align:center;">'
         '<b>📞 선생님과 상담예약</b> · 입금 순으로 예약이 확정됩니다<br>'
-        f'문자 예약 <a href="sms:{RESERVATION_PHONE.replace("-", "")}" style="white-space:nowrap;color:#f7dc9c;font-weight:700;text-decoration:underline;">{RESERVATION_PHONE}</a> · '
+        f'<a href="{KAKAO_CHANNEL_URL}" target="_blank" rel="noopener noreferrer" style="white-space:nowrap;color:#f7dc9c;font-weight:800;text-decoration:underline;">💛 카톡 상담하기 →</a> · '
         '<a href="?tab=reserve" target="_self" style="color:#f7dc9c;font-weight:800;text-decoration:underline;"><b>상담 예약하기 →</b></a> · '
         '<a href="?tab=pdf" target="_self" style="color:#f7dc9c;font-weight:800;text-decoration:underline;"><b>총운 PDF 20,000원 →</b></a></div>',
         unsafe_allow_html=True,
@@ -5081,7 +5081,7 @@ def render_site_footer():
         "<div class='footer-line'>☯ <b>나운명리</b> · 사주 풀이와 오늘의 운세는 <b>AI가 생성한 참고·재미 콘텐츠</b>이며, "
         "확정된 예언이나 미래를 보장하지 않습니다.</div>"
         "<div class='footer-line'>건강·투자·법률·재산 등 중요한 결정은 전문가 상담과 본인의 판단으로 결정해 주세요.</div>"
-        f"<div class='footer-line'>문의: 카카오톡 ‘{KAKAO_CHANNEL_ID}’ · 문자 {RESERVATION_PHONE} · {PURCHASE_CONTACT_EMAIL}</div>"
+        f"<div class='footer-line'>문의: 카카오톡 ‘{KAKAO_CHANNEL_ID}’ · 무료 앱 https://nawoonone.github.io/nawoon-app/</div>"
         "</div>",
         unsafe_allow_html=True,
     )
