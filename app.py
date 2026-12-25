@@ -22,12 +22,9 @@ KST = ZoneInfo("Asia/Seoul")
 def _now_kst():
     return datetime.now(KST)
 
-from lunar_python import Solar, Lunar
+from lunar_python import Solar
 from pypdf import PdfReader
 import streamlit as st
-import streamlit.components.v1 as components
-import nawoon_lounge as _lounge
-import nawoon_engine_5way as _eng5
 
 try:
     from langchain_text_splitters import RecursiveCharacterTextSplitter
@@ -95,15 +92,14 @@ FREE_CHAT_LIMIT = 3
 PLUS_CHAT_LIMIT = 30
 PRO_CHAT_LIMIT = 9999
 
-VALID_TABS = {"home", "chat", "result", "daily", "birth", "timeline", "premium", "member", "ebook", "admin", "reserve", "pdf", "top7",
-              "5way", "games", "theater", "diary"}
+VALID_TABS = {"home", "chat", "result", "daily", "birth", "timeline", "premium", "member", "ebook", "admin", "reserve", "pdf", "top7", "tti2027"}
 
 # 방문자 분석: 페이지 이름과 유입 출처 분류 (개인정보·IP 원문은 저장하지 않는다)
 PAGE_LABELS = {
     "home": "홈", "chat": "AI상담", "result": "명식", "birth": "명식 등록",
     "timeline": "대운 흐름", "daily": "오늘운세", "premium": "플랜", "member": "회원",
     "ebook": "전자책", "reserve": "상담예약", "pdf": "총운PDF", "admin": "관리자", "top7": "후반전 돈복 TOP7",
-    "5way": "5대 통합 풀이", "games": "운세 놀이터", "theater": "유튜브 극장", "diary": "운명 일기",
+    "tti2027": "띠별 2027 운세",
 }
 SOURCE_ALIASES = {
     "instagram": "인스타그램", "insta": "인스타그램", "ig": "인스타그램",
@@ -129,17 +125,6 @@ RESERVATION_STATUSES = ["입금대기", "입금확인", "예약확정", "완료"
 PDF_PRODUCT_NAME = "나운명리 총운 PDF"
 PDF_PRICE = 20000
 PDF_ORDER_STATUSES = ["입금대기", "입금확인", "발송완료", "취소"]
-# 고객 안내용 공식 채널 (코드 내 기존 값 그대로 사용)
-KAKAO_CHANNEL_URL = "https://pf.kakao.com/_wDjDX"
-KAKAO_CHANNEL_ID = "nawoon"
-# 확정된 입금 계좌 (모든 입금 안내 카드에 큰 글씨로 표시)
-BANK_NAME = "카카오뱅크"
-BANK_ACCOUNT_NUMBER = "3333-20-5619090"
-BANK_ACCOUNT_HOLDER = "김순자"
-# 상담 종류 드롭다운에는 상담 상품만 노출한다.
-# RESERVATION_TYPES 사전은 기존 예약 조회·저장 호환을 위해 총운 PDF 항목까지 그대로 두고,
-# 화면의 선택지 목록만 상담 상품으로 거른다.
-RESERVATION_CONSULT_CHOICES = [k for k in RESERVATION_TYPES if not k.startswith("총운 PDF")]
 
 # 회원 기준: 이메일·비밀번호 등록과 개인정보 수집·이용 필수 동의를 모두 마친 계정만 회원이다.
 # 단순 이메일 조회, 구독 요청, 예약·주문 기록만으로는 회원으로 세지 않는다.
@@ -782,7 +767,7 @@ st.markdown(
     left: 0;
     right: 0;
     bottom: 0;
-    height: calc(92px + env(safe-area-inset-bottom, 0px));
+    height: calc(80px + env(safe-area-inset-bottom, 0px));
     background: #070d1c;
     z-index: 0;
     pointer-events: none;
@@ -833,7 +818,7 @@ st.markdown(
   }
   div[data-testid="stChatInput"] {
     background-color: transparent !important;
-    bottom: calc(78px + env(safe-area-inset-bottom, 0px)) !important;
+    bottom: calc(68px + env(safe-area-inset-bottom, 0px)) !important;
     width: calc(100% - 2rem) !important;
     max-width: 488px !important;
     margin-left: auto !important;
@@ -954,14 +939,14 @@ st.markdown(
     transform: translateX(-50%);
     width: 100%;
     max-width: 520px;
-    min-height: 76px;
+    min-height: 66px;
     background: rgba(7, 13, 28, 0.98);
     backdrop-filter: blur(16px);
     border-top: 1px solid var(--border-gold-strong);
     display: grid;
-    grid-template-columns: repeat(6, 1fr);
+    grid-template-columns: repeat(7, 1fr);
     z-index: 9999;
-    padding: 8px 4px calc(10px + env(safe-area-inset-bottom, 0px));
+    padding: 6px 4px calc(8px + env(safe-area-inset-bottom, 0px));
     box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.75);
   }
   .nawoon-nav-link {
@@ -976,15 +961,15 @@ st.markdown(
     transition: color 0.2s ease, transform 0.15s ease;
   }
   .nawoon-nav-link svg {
-    width: 25px;
-    height: 25px;
+    width: 21px;
+    height: 21px;
     stroke: currentColor;
     fill: none;
     stroke-width: 1.75;
   }
   .nawoon-nav-link span {
     font-family: var(--font-serif);
-    font-size: 14px;
+    font-size: 11px;
     font-weight: 600;
     white-space: nowrap;
   }
@@ -1016,7 +1001,7 @@ st.markdown(
   @property --a{syntax:'<angle>';initial-value:0deg;inherits:false}
   @keyframes spinBorder{to{--a:360deg}}
   .home-hero-frame{animation:fadeUp .7s ease both,spinBorder 7s linear infinite}
-  .block-container{padding-bottom:calc(136px + env(safe-area-inset-bottom,0px))!important}
+  .block-container{padding-bottom:calc(120px + env(safe-area-inset-bottom,0px))!important}
   .nawoon-bottom-nav{background:linear-gradient(90deg,rgba(59,17,94,.97),rgba(7,13,28,.98),rgba(6,59,77,.97))!important}
   .saju-card{border-top:3px solid #ff4d6d!important}
   .plan-card{border-top:3px solid #06d6a0!important}
@@ -1029,210 +1014,10 @@ st.markdown(
   .stButton>button{transition:transform .2s ease,box-shadow .2s ease!important}
   .stButton>button:hover{transform:translateY(-2px) scale(1.02);box-shadow:0 10px 24px rgba(0,0,0,.45),0 0 16px rgba(230,193,122,.35)!important}
   .stButton>button:active{transform:scale(.97)}
-
-  /* === 2026-12-24 55세 이상 가독성 · 입금 안내 카드 · 공통 푸터 === */
-  /* 주요 버튼을 더 크게 (기존 다크네이비/금빛·붉은 강조 색은 그대로 둠) */
-  .stButton>button, div[data-testid="stButton"]>button, div[data-testid="stFormSubmitButton"]>button {
-    min-height: 52px !important;
-    font-size: 15.5px !important;
-    padding: 12px 14px !important;
-  }
-  .stButton>button[kind="primary"], div[data-testid="stButton"]>button[kind="primary"],
-  div[data-testid="stFormSubmitButton"]>button[kind="primary"],
-  button[data-testid="baseButton-primary"], button[data-testid="stBaseButton-primary"],
-  button[kind="primary"] {
-    min-height: 56px !important;
-    font-size: 17px !important;
-    padding: 14px 16px !important;
-  }
-  /* 카드·안내 상자 안의 작은 인라인 글씨(11~14px)를 읽기 편한 크기로 */
-  div[style*="font-size:11.5px"], div[style*="font-size: 11.5px"],
-  div[style*="font-size:12px"], div[style*="font-size: 12px"],
-  div[style*="font-size:12.5px"], div[style*="font-size: 12.5px"],
-  div[style*="font-size:12.8px"], div[style*="font-size: 12.8px"],
-  div[style*="font-size:13px"], div[style*="font-size: 13px"],
-  div[style*="font-size:13.5px"], div[style*="font-size: 13.5px"],
-  div[style*="font-size:14px"], div[style*="font-size: 14px"] {
-    font-size: 15.5px !important;
-    line-height: 1.7 !important;
-  }
-  .hero-date { font-size: 13.5px !important; }
-  .hero-desc { font-size: 16px !important; line-height: 1.75 !important; }
-  .bio-stat-label { font-size: 13px !important; }
-  .bio-stat-val { font-size: 17px !important; }
-  .bio-stat-state { font-size: 12.5px !important; }
-  .bio-legend { font-size: 12.5px !important; }
-  .lucky-label { font-size: 13px !important; }
-  .lucky-val { font-size: 16px !important; }
-  .guideline-head { font-size: 15.5px !important; }
-  .guideline-body { font-size: 15px !important; line-height: 1.7 !important; }
-  .time-slot-period { font-size: 13.5px !important; }
-  .time-slot-desc { font-size: 13.5px !important; line-height: 1.5 !important; }
-  .plan-desc { font-size: 14.5px !important; line-height: 1.6 !important; }
-  .dayun-item-row { font-size: 14.5px !important; }
-  .purchase-email-box { font-size: 15.5px !important; }
-  .profile-banner p { font-size: 15px !important; line-height: 1.7 !important; }
-  div[data-testid="stCaptionContainer"] { font-size: 14.5px !important; line-height: 1.6 !important; }
-  div[data-testid="stAlert"] p { font-size: 15.5px !important; line-height: 1.7 !important; }
-  .stRadio label, .stDateInput label, .stTimeInput label, .stNumberInput label,
-  .stSelectbox label, .stTextInput label, .stTextArea label, .stCheckbox label {
-    font-size: 15.5px !important;
-  }
-  /* 입금·결제 안내 카드 (큰 카톡/문자 버튼 58px) */
-  .pay-guide-card {
-    background: linear-gradient(145deg, rgba(126, 39, 34, 0.42), rgba(14, 24, 48, 0.96));
-    border: 1.5px solid var(--gold-bright);
-    border-radius: 16px;
-    padding: 18px 16px;
-    margin: 12px 0 16px;
-    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
-    color: var(--text-main);
-  }
-  .pay-guide-title {
-    font-family: var(--font-serif);
-    font-size: 19px;
-    font-weight: 800;
-    color: var(--gold-bright);
-    text-align: center;
-    margin-bottom: 8px;
-  }
-  .pay-guide-note {
-    font-size: 16px;
-    font-weight: 700;
-    color: #ffe9b8;
-    text-align: center;
-    margin-bottom: 8px;
-    word-break: keep-all;
-  }
-  .pay-guide-body {
-    font-size: 16px;
-    line-height: 1.75;
-    color: var(--text-main);
-    text-align: center;
-    word-break: keep-all;
-    margin-bottom: 14px;
-  }
-  .pay-guide-body b { color: var(--gold-bright); }
-  /* 큰 글씨 입금 계좌 박스 (아이보리 바탕 · 딥네이비 글씨 · 금빛 테두리) */
-  .pay-account-box {
-    background: linear-gradient(180deg, #fffaf0 0%, #f7ead0 100%);
-    border: 3px solid var(--gold-primary);
-    border-radius: 16px;
-    padding: 14px 12px 12px;
-    margin: 10px 0 12px;
-    text-align: center;
-    color: #14213d;
-    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4);
-    user-select: text;
-    -webkit-user-select: text;
-  }
-  .pay-account-label {
-    display: inline-block;
-    background: #14213d;
-    color: var(--gold-bright);
-    font-size: 15px;
-    font-weight: 800;
-    padding: 4px 12px;
-    border-radius: 999px;
-    margin-bottom: 8px;
-  }
-  .pay-account-bank {
-    font-size: 22px;
-    font-weight: 800;
-    letter-spacing: 0.02em;
-    margin-bottom: 2px;
-  }
-  .pay-account-number {
-    font-size: clamp(27px, 8.5vw, 34px);
-    font-weight: 900;
-    letter-spacing: 0.02em;
-    line-height: 1.3;
-    white-space: nowrap;
-    color: #0b1c36;
-    margin: 2px 0 4px;
-    user-select: text;
-    -webkit-user-select: text;
-    -webkit-touch-callout: default;
-  }
-  .pay-account-holder {
-    font-size: 21px;
-    font-weight: 700;
-  }
-  .pay-account-holder b { font-weight: 900; }
-  .pay-account-hint {
-    margin-top: 4px;
-    font-size: 14.5px;
-    color: #4a5874;
-    line-height: 1.5;
-  }
-  .pay-guide-after {
-    font-size: 17px;
-    font-weight: 700;
-    line-height: 1.65;
-    color: #fff6df;
-    text-align: center;
-    word-break: keep-all;
-    margin-bottom: 14px;
-  }
-  .pay-guide-after b { color: var(--gold-bright); }
-  .pay-btn-row { display: flex; flex-direction: column; gap: 10px; }
-  .pay-btn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 58px;
-    border-radius: 12px;
-    font-size: 17px;
-    font-weight: 800;
-    text-decoration: none !important;
-    text-align: center;
-    padding: 10px 14px;
-    box-sizing: border-box;
-    word-break: keep-all;
-  }
-  .pay-btn-kakao { background: #fee500; color: #191919 !important; border: 1.5px solid #191919; }
-  .pay-btn-sms {
-    background: linear-gradient(180deg, #132242 0%, #0b1428 100%);
-    color: #f7dc9c !important;
-    border: 1.5px solid rgba(230, 193, 122, 0.7);
-  }
-  /* 공통 고지 푸터 */
-  .nawoon-footer {
-    margin: 26px 0 8px;
-    padding: 16px 12px 6px;
-    border-top: 1px solid var(--border-gold);
-    color: #aab4c8;
-    font-size: 13.5px;
-    line-height: 1.7;
-    text-align: center;
-    word-break: keep-all;
-  }
-  .nawoon-footer b { color: var(--gold-primary); }
-  .nawoon-footer .footer-line { margin-bottom: 6px; }
   @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>""",
     unsafe_allow_html=True,
 )
-
-# 2026-12-24 전면 개편: 프리미엄 딥네이비 + 금빛 + 따뜻한 아이보리 라운지 스타일 (기존 테마 위에 얹음)
-st.markdown(_lounge.ACCENT_CSS, unsafe_allow_html=True)
-
-
-def _render_html_frame(html_str, height=1200, auto=True):
-    """순수 HTML5/CSS/JS 컴포넌트를 iframe으로 렌더링한다.
-    Streamlit 신버전의 st.iframe(내용 높이 자동 맞춤 height="content")을 우선 사용하고,
-    구버전이거나 고정 높이가 필요할 때는 지정한 높이 / components.html로 대체한다."""
-    try:
-        if hasattr(st, "iframe"):
-            st.iframe(html_str, height=("content" if auto else height))
-            return
-    except Exception:
-        pass
-    try:
-        components.html(html_str, height=height, scrolling=True)
-    except Exception:
-        pass
-
 
 
 # ==========================================
@@ -2408,7 +2193,7 @@ def register_member(email, raw_password, name, phone, privacy_consent, marketing
     save_member_profile(norm_email)
     load_member_profile(norm_email)
     log_conversion("회원가입 완료", "마케팅 동의" if any_marketing else "마케팅 미동의")
-    return True, "무료 회원가입이 완료됐습니다. 유료 구독(PLUS·PRO)과는 별개이며, 명식 저장·개인화 오늘운세·상담 10% 할인/우선·전자책 회원 맛보기 혜택이 적용됩니다."
+    return True, "무료 회원가입이 완료됐습니다. 유료 구독(PLUS·PRO)과는 별개이며, 명식 저장·개인화 오늘운세·상담 10% 할인/우선·전자책 10쪽 맛보기 혜택이 적용됩니다."
 
 
 def login_member(email, raw_password):
@@ -2691,6 +2476,9 @@ def init_state():
         st.session_state["_visit_utm_campaign"] = str(st.query_params.get("utm_campaign", ""))[:50]
 
     qp_tab = st.query_params.get("tab", None)
+    _qp_tti = st.query_params.get("tti", None)
+    if _qp_tti:
+        st.session_state["tti2027_animal"] = str(_qp_tti)[:10]
     if qp_tab in VALID_TABS:
         st.session_state.page = qp_tab
         st.query_params.clear()
@@ -2832,81 +2620,9 @@ def get_sipsung_label(day_stem, target_char):
     return "편인" if same_pol else "정인"
 
 
-_KOREA_STD_127_START = datetime(1954, 3, 21, 0, 0)
-_KOREA_STD_127_END = datetime(1961, 8, 10, 0, 0)
-_KOREA_DST_RANGES = (
-    (datetime(1948, 6, 1, 0, 0), datetime(1948, 9, 13, 0, 0)),
-    (datetime(1949, 4, 3, 0, 0), datetime(1949, 9, 11, 0, 0)),
-    (datetime(1950, 4, 1, 0, 0), datetime(1950, 9, 10, 0, 0)),
-    (datetime(1951, 5, 6, 0, 0), datetime(1951, 9, 9, 0, 0)),
-    (datetime(1955, 5, 5, 0, 0), datetime(1955, 9, 9, 0, 0)),
-    (datetime(1956, 5, 20, 0, 0), datetime(1956, 9, 30, 0, 0)),
-    (datetime(1957, 5, 5, 0, 0), datetime(1957, 9, 22, 0, 0)),
-    (datetime(1958, 5, 4, 0, 0), datetime(1958, 9, 21, 0, 0)),
-    (datetime(1959, 5, 3, 0, 0), datetime(1959, 9, 20, 0, 0)),
-    (datetime(1960, 5, 1, 0, 0), datetime(1960, 9, 18, 0, 0)),
-    (datetime(1987, 5, 10, 2, 0), datetime(1987, 10, 11, 3, 0)),
-    (datetime(1988, 5, 8, 2, 0), datetime(1988, 10, 9, 3, 0)),
-)
-
-
-def _korea_time_correction(birth_date, hr, mn, jasi="joja"):
-    """한국 출생 시각 자동 보정 메타데이터를 만든다.
-
-    - 법정 표준시: 1954-03-21 00:00 ~ 1961-08-09 23:59는 동경 127.5°(UTC+8:30)라
-      태양시 보정 0분, 그 외는 동경 135°(UTC+9:00) 기준이라 −30분.
-    - 역사적 서머타임: 1948~1960년은 00:00→01:00 시작, 종료일 24:00→23:00 종료
-      (종료일까지 포함, 다음 날 00:00 미포함). 1987~1988년은 02:00→03:00 시작,
-      종료일 03:00→02:00 종료 구간을 정밀 적용.
-    """
-    dt = datetime(int(birth_date.year), int(birth_date.month), int(birth_date.day), int(hr), int(mn))
-    in_127 = _KOREA_STD_127_START <= dt < _KOREA_STD_127_END
-    std_min = 0 if in_127 else -30
-    in_dst = any(start <= dt < end for start, end in _KOREA_DST_RANGES)
-    dst_min = -60 if in_dst else 0
-    total_min = std_min + dst_min
-    corrected = dt + timedelta(minutes=total_min)
-    jasi = "yaja" if jasi == "yaja" else "joja"
-    jasi_label = "야자시" if jasi == "yaja" else "조자시(표준)"
-    parts = [f"{dt.year}년 127.5° 표준시 0분" if in_127 else "태양시 −30분"]
-    if in_dst:
-        parts.append("서머타임 −60분")
-    date_changed = corrected.date() != dt.date()
-    orig_hm = f"{dt.hour:02d}:{dt.minute:02d}"
-    corr_hm = f"{corrected.hour:02d}:{corrected.minute:02d}"
-    orig_label = f"{dt.month:02d}-{dt.day:02d} {orig_hm}" if date_changed else orig_hm
-    corr_label = f"{corrected.month:02d}-{corrected.day:02d} {corr_hm}" if date_changed else corr_hm
-    badge = f"출생 {orig_label} → 보정 {corr_label} ({' · '.join(parts)}) · {jasi_label}"
-    return {
-        "input_dt": dt,
-        "corrected_dt": corrected,
-        "input_date": dt.strftime("%Y-%m-%d"),
-        "input_time": orig_hm,
-        "corrected_date": corrected.strftime("%Y-%m-%d"),
-        "corrected_time": corr_hm,
-        "std_min": std_min,
-        "dst_min": dst_min,
-        "total_min": total_min,
-        "in_127_period": in_127,
-        "in_dst_period": in_dst,
-        "jasi": jasi,
-        "jasi_label": jasi_label,
-        "date_changed": date_changed,
-        "parts": parts,
-        "badge": badge,
-    }
-
-
-def _day_gz_for_date(y, m, d):
-    _s = Solar.fromYmdHms(int(y), int(m), int(d), 12, 0, 0)
-    return (_s.getLunar().getEightChar().getDay() or "甲子").strip()
-
-
-def calculate_chart(birth_date, birth_time, jasi="joja"):
-    jasi = "yaja" if jasi == "yaja" else "joja"
-    has_time = isinstance(birth_time, time)
-    hr = birth_time.hour if has_time else 12
-    mn = birth_time.minute if has_time else 0
+def calculate_chart(birth_date, birth_time):
+    hr = birth_time.hour if isinstance(birth_time, time) else 12
+    mn = birth_time.minute if isinstance(birth_time, time) else 0
     solar = Solar.fromYmdHms(birth_date.year, birth_date.month, birth_date.day, hr, mn, 0)
     lunar = solar.getLunar()
     bazi = lunar.getEightChar()
@@ -2914,21 +2630,15 @@ def calculate_chart(birth_date, birth_time, jasi="joja"):
     yr_gz = (bazi.getYear() or "甲子").strip()
     mo_gz = (bazi.getMonth() or "甲子").strip()
     dy_gz = (bazi.getDay() or "甲子").strip()
-    tc = _korea_time_correction(birth_date, hr, mn, jasi) if has_time else None
-    corrected = tc["corrected_dt"] if tc else datetime(birth_date.year, birth_date.month, birth_date.day, hr, mn)
+    # 한국 출생 태양시 보정: 한국 표준시(동경 135도)는 실제 태양시보다
+    # 약 30분 빠르므로, 만세력 기준(-30분)과 같게 시주는 30분을 빼고 산출한다.
+    # 예) 21:04 출생 -> 20:34 술시 (보정 없으면 해시로 잘못 나옴)
+    corrected = datetime(birth_date.year, birth_date.month, birth_date.day, hr, mn) - timedelta(minutes=30)
     hour_branch_idx = ((corrected.hour + 1) // 2) % 12
-    hour_base_gz = dy_gz
-    if tc and jasi == "yaja" and corrected.hour == 23:
-        # 야자시: 보정 후 23시대는 보정된 날짜의 일주를 유지하고,
-        # 시천간은 다음 날 일간 기준 자시 천간으로 계산한다.
-        dy_gz = _day_gz_for_date(corrected.year, corrected.month, corrected.day)
-        _next = corrected + timedelta(days=1)
-        hour_base_gz = _day_gz_for_date(_next.year, _next.month, _next.day)
-    day_stem_idx = STEMS.index(hour_base_gz[0]) if hour_base_gz and hour_base_gz[0] in STEMS else 0
+    day_stem_idx = STEMS.index(dy_gz[0]) if dy_gz and dy_gz[0] in STEMS else 0
     hour_stem_idx = ((day_stem_idx % 5) * 2 + hour_branch_idx) % 10
     tm_gz = STEMS[hour_stem_idx] + BRANCHES[hour_branch_idx]
 
-    tc_out = {k: v for k, v in tc.items() if k not in ("input_dt", "corrected_dt")} if tc else None
     row = {
         "year_stem": yr_gz[0],
         "year_branch": yr_gz[1] if len(yr_gz) > 1 else "子",
@@ -2942,8 +2652,6 @@ def calculate_chart(birth_date, birth_time, jasi="joja"):
         "birth_month": birth_date.month,
         "birth_day": birth_date.day,
         "day_master": dy_gz[0],
-        "jasi": jasi,
-        "time_correction": tc_out,
     }
     pillars = f"{yr_gz} {mo_gz} {dy_gz} {tm_gz}"
     return row, pillars
@@ -4871,118 +4579,19 @@ def nav_bar():
 
     nav_items = [
         ("home", "홈", '<path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/><path d="M9.5 20v-6h5v6"/>'),
-        ("5way", "사주풀이", '<path d="M12 2.5l2.3 6.3 6.7 1.9-5 4.1 1.6 6.7L12 17.8 6.4 21.5 8 14.8 3 10.7l6.7-1.9z"/>'),
-        ("games", "놀이터", '<rect x="3" y="7" width="18" height="12" rx="3"/><line x1="7.5" y1="13" x2="10.5" y2="13"/><line x1="9" y1="11.5" x2="9" y2="14.5"/><circle cx="15.5" cy="12" r="1"/><circle cx="17.5" cy="14" r="1"/>'),
-        ("theater", "극장", '<rect x="3" y="5" width="18" height="14" rx="2.5"/><polygon points="10,9 15.5,12 10,15"/>'),
-        ("diary", "일기", '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><line x1="9" y1="8.5" x2="15" y2="8.5"/><line x1="9" y1="12" x2="15" y2="12"/><line x1="9" y1="15.5" x2="13" y2="15.5"/>'),
         ("chat", "상담", '<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>'),
+        ("result", "명식", '<rect x="4" y="3" width="16" height="18" rx="2"/><line x1="8" y1="8" x2="16" y2="8"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="8" y1="16" x2="12" y2="16"/>'),
+        ("daily", "오늘", '<circle cx="12" cy="12" r="4.5"/><line x1="12" y1="2.5" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="21.5"/><line x1="2.5" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="21.5" y2="12"/><line x1="5.2" y1="5.2" x2="7" y2="7"/><line x1="17" y1="17" x2="18.8" y2="18.8"/><line x1="18.8" y1="5.2" x2="17" y2="7"/><line x1="7" y1="17" x2="5.2" y2="18.8"/>'),
         ("premium", "회원", '<circle cx="12" cy="12" r="9"/><polygon points="15.5 8.5 13.8 13.8 8.5 15.5 10.2 10.2 15.5 8.5"/>'),
+        ("ebook", "전자책", '<path d="M2 4h6a4 4 0 0 1 4 4v12a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v12a3 3 0 0 1 3-3h7z"/>'),
+        ("admin", "관리자", '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/><circle cx="12" cy="16" r="1.6"/>'),
     ]
-    # 관리자 탭은 일반 방문자 하단 내비게이션에서 뺀다. 관리자 기능은 그대로 두었고
-    # ?tab=admin 주소로 직접 열거나 홈의 '연구소 관리자 메뉴'에서 들어갈 수 있다.
-
-    def _nav_is_active(key):
-        if cur == key:
-            return True
-        if key == "home" and cur == "birth":
-            return True
-        if key == "5way" and cur in ("result", "timeline", "daily"):
-            return True
-        if key == "premium" and cur == "member":
-            return True
-        return False
 
     links_html = "".join(
-        f'<a class="nawoon-nav-link {"active" if _nav_is_active(key) else ""}" href="?tab={key}" target="_self"><svg viewBox="0 0 24 24">{svg_path}</svg><span>{label}</span></a>'
+        f'<a class="nawoon-nav-link {"active" if (cur == key or (key == "home" and cur == "birth") or (key == "result" and cur == "timeline") or (key == "premium" and cur == "member")) else ""}" href="?tab={key}" target="_self"><svg viewBox="0 0 24 24">{svg_path}</svg><span>{label}</span></a>'
         for key, label, svg_path in nav_items
     )
     st.markdown(f'<nav class="nawoon-bottom-nav">{links_html}</nav>', unsafe_allow_html=True)
-
-
-def bank_account_box_html():
-    """55세 이상도 한눈에 보이는 큰 글씨 입금 계좌 박스.
-    계좌번호는 버튼이 아닌 일반 글자라 길게 눌러 선택·복사할 수 있다."""
-    return (
-        "<div class='pay-account-box' role='group' aria-label='입금 계좌'>"
-        "<div class='pay-account-label'>💳 입금 계좌</div>"
-        f"<div class='pay-account-bank'>{BANK_NAME}</div>"
-        f"<div class='pay-account-number'>{BANK_ACCOUNT_NUMBER}</div>"
-        f"<div class='pay-account-holder'>예금주 <b>{BANK_ACCOUNT_HOLDER}</b></div>"
-        "<div class='pay-account-hint'>계좌번호를 길게 눌러 복사할 수 있어요</div>"
-        "</div>"
-    )
-
-
-ACCOUNT_EXPANDER_LABEL = "💳 구매·입금 계좌 보기 (클릭)"
-ACCOUNT_ASK_NOTICE = "구매·예약 신청을 원하시면 아래 버튼을 눌러 입금 계좌를 확인하거나 카톡/문자로 문의해 주세요."
-
-
-def render_account_expander():
-    """입금 계좌는 첫 화면에 바로 노출하지 않고, 구매·예약 희망자가 직접
-    눌러 펼쳤을 때(기본 접힘)만 보이도록 한다."""
-    with st.expander(ACCOUNT_EXPANDER_LABEL, expanded=False):
-        st.markdown(bank_account_box_html(), unsafe_allow_html=True)
-
-
-def payment_guide_html(title="💳 입금 안내", note="", body=None, show_account=False):
-    """입금·결제 안내 카드.
-    기본(show_account=False)에서는 계좌번호를 바로 노출하지 않고 구매·예약 희망 안내와
-    큰 카톡·문자 버튼만 보여주며, 계좌 박스는 render_account_expander() 클릭 시에만 펼쳐진다.
-    show_account=True이면 확정 계좌(카카오뱅크 · 3333-20-5619090 · 예금주 김순자)를
-    큰 글씨 박스로 바로 보여준다."""
-    _sms = RESERVATION_PHONE.replace("-", "")
-    _note = f"<div class='pay-guide-note'>{note}</div>" if note else ""
-    _body = f"<div class='pay-guide-body'>{body}</div>" if body else ""
-    if show_account:
-        _account = bank_account_box_html()
-        _after = (
-            "<div class='pay-guide-after'>입금 후 <b>카카오톡 ‘" + KAKAO_CHANNEL_ID + "’</b> 또는 "
-            f"<b>문자 {RESERVATION_PHONE}</b>로 <b>입금자명·신청 내용</b>을 남겨 주세요.</div>"
-        )
-    else:
-        _account = ""
-        _after = f"<div class='pay-guide-after'>{ACCOUNT_ASK_NOTICE}</div>"
-    return (
-        "<div class='pay-guide-card'>"
-        f"<div class='pay-guide-title'>{title}</div>"
-        f"{_note}"
-        f"{_body}"
-        f"{_account}"
-        f"{_after}"
-        "<div class='pay-btn-row'>"
-        f"<a class='pay-btn pay-btn-kakao' href='{KAKAO_CHANNEL_URL}' target='_blank' rel='noopener noreferrer'>💛 카카오톡 ‘{KAKAO_CHANNEL_ID}’ 상담하기</a>"
-        f"<a class='pay-btn pay-btn-sms' href='sms:{_sms}'>💬 문자 {RESERVATION_PHONE} 보내기</a>"
-        "</div></div>"
-    )
-
-
-def _render_upsell_cta(prefix=""):
-    """무료 콘텐츠(오늘 탭·AI 챗봇 탭) 하단에서 유료 상담·총운 PDF로 이어지는 큰 버튼."""
-    st.markdown(
-        "<div class='saju-card'>"
-        "<div class='saju-title'><span>🔮 더 깊은 풀이가 필요할 때</span></div>"
-        "<div style='color:#dbe4f5; font-size:15.5px; line-height:1.75;'>"
-        "오늘 운세와 AI 답변은 무료 안내입니다. 내 상황까지 함께 보는 선생님 1:1 상담이나 "
-        "2027년 신년 총운 PDF로 이어서 볼 수 있습니다.</div></div>",
-        unsafe_allow_html=True,
-    )
-    if st.button("📞 1:1 상담 예약 · 10분 12,000원~", type="primary", use_container_width=True, key=f"{prefix}_upsell_reserve"):
-        go("reserve")
-    if st.button("📄 2027년 신년 총운 PDF · 20,000원", use_container_width=True, key=f"{prefix}_upsell_pdf"):
-        go("pdf")
-
-
-def render_site_footer():
-    """전 페이지 공통 고지 푸터 (AI 생성 참고/재미 안내, 확정 예언 아님)."""
-    st.markdown(
-        "<div class='nawoon-footer'>"
-        "<div class='footer-line'>☯ <b>나운명리</b> · 사주 풀이와 오늘의 운세는 <b>AI가 생성한 참고·재미 콘텐츠</b>이며, "
-        "확정된 예언이나 미래를 보장하지 않습니다.</div>"
-        "<div class='footer-line'>건강·투자·법률·재산 등 중요한 결정은 전문가 상담과 본인의 판단으로 결정해 주세요.</div>"
-        f"<div class='footer-line'>문의: 카카오톡 ‘{KAKAO_CHANNEL_ID}’ · 문자 {RESERVATION_PHONE} · {PURCHASE_CONTACT_EMAIL}</div>"
-        "</div>",
-        unsafe_allow_html=True,
-    )
 
 
 def render_myeongshik_simple(row):
@@ -5179,218 +4788,6 @@ def render_daily_hero(fort):
 # ==========================================
 # [6] 페이지별 로직
 # ==========================================
-# ==========================================
-# [6] 라운지: 5대 통합 풀이 · 운세 놀이터 · 유튜브 극장 · 운명 일기 (2026-12-24 전면 개편)
-# ==========================================
-def _fiveway_apply_birth(gender, cal, birth, hour_unknown, hour, minute, jasi="joja"):
-    """5대 통합 풀이 입력 폼 → 명식 계산 후 세션에 보관 (기존 명식 등록과 같은 계산·저장 구조)."""
-    solar_date = birth
-    lunar_txt = ""
-    if cal == "음력":
-        lun = Lunar.fromYmd(birth.year, birth.month, birth.day)
-        sd_l = lun.getSolar()
-        solar_date = date(sd_l.getYear(), sd_l.getMonth(), sd_l.getDay())
-        lunar_txt = f"{birth.year}.{birth.month:02d}.{birth.day:02d}"
-    hh = 12 if hour_unknown else int(hour)
-    mm = 0 if hour_unknown else int(minute)
-    jasi = "yaja" if jasi == "yaja" else "joja"
-    row, pillars4 = calculate_chart(solar_date, time(hh, mm), jasi=jasi)
-    row["gender"] = gender
-    row["birth_hour"] = hh
-    row["birth_minute"] = mm
-    row["has_hour"] = (not hour_unknown)
-    row["jasi"] = jasi
-    if hour_unknown:
-        row["time_correction"] = None
-    if cal == "음력":
-        row["is_lunar_input"] = True
-    if hour_unknown:
-        pillars = f"{row['year_stem']}{row['year_branch']} {row['month_stem']}{row['month_branch']} {row['day_stem']}{row['day_branch']}"
-        row["hour_stem"] = ""
-        row["hour_branch"] = ""
-    else:
-        pillars = pillars4
-    dayun, forward = compute_dayun(row, solar_date.year, gender, birth_hour=hh, birth_minute=mm)
-    sy = int(row.get("birth_year") or solar_date.year)
-    sm = int(row.get("birth_month") or solar_date.month)
-    sd2 = int(row.get("birth_day") or solar_date.day)
-    solar_label = f"양력 {sy}.{sm:02d}.{sd2:02d}"
-    birth_label = (f"음력 {lunar_txt} → {solar_label}") if cal == "음력" else solar_label
-    st.session_state.profile_pillars = pillars
-    st.session_state.profile_row = row
-    st.session_state.profile_meta = {
-        "dayun": dayun, "forward": forward,
-        "birth_year": sy, "birth_hour": hh, "birth_minute": mm,
-        "has_hour": (not hour_unknown), "birth_label": birth_label,
-        "is_lunar_input": (cal == "음력"),
-        "jasi": jasi, "time_correction": row.get("time_correction"),
-    }
-    st.session_state.ai_result = ""
-    st.session_state.show_5way_form = False
-    try:
-        _save_saju_persistence()
-    except Exception:
-        pass
-    if is_current_member():
-        try:
-            save_member_profile()
-        except Exception:
-            pass
-
-
-
-def _render_time_correction_badge(row, meta=None, has_hour=None):
-    if has_hour is False:
-        return
-    tc = (row or {}).get("time_correction") or (meta or {}).get("time_correction")
-    badge = tc.get("badge") if isinstance(tc, dict) else ""
-    if not badge:
-        return
-    st.markdown(
-        "<div class='time-corr-badge' style='display:inline-block;margin:6px 0 4px;padding:5px 12px;"
-        "border-radius:999px;border:1px solid #e6c170;background:#e6c1701f;color:#f4d998;"
-        f"font-weight:700;font-size:14px;line-height:1.45;'>🕐 {badge}</div>",
-        unsafe_allow_html=True,
-    )
-
-def page_5way():
-    nav_bar()
-    row = st.session_state.get("profile_row") or {}
-    pillars = st.session_state.get("profile_pillars") or ""
-    meta = st.session_state.get("profile_meta") or {}
-    has_profile = bool(pillars and isinstance(row, dict) and row.get("day_stem"))
-    if (not has_profile) or st.session_state.get("show_5way_form"):
-        st.markdown(_lounge.fiveway_intro_html(), unsafe_allow_html=True)
-
-    if has_profile and st.session_state.get("show_5way_form"):
-        if st.button("← 현재 명식 풀이로 돌아가기", key="fiveway_form_close"):
-            st.session_state.show_5way_form = False
-            st.rerun()
-
-    if (not has_profile) or st.session_state.get("show_5way_form"):
-        st.markdown("#### ☯ 생년월일 입력하고 5대 통합 풀이 보기")
-        _cur_row = row if isinstance(row, dict) else {}
-        _cur_meta = meta if isinstance(meta, dict) else {}
-        try:
-            _ddef = (
-                date(int(_cur_row["birth_year"]), int(_cur_row["birth_month"]), int(_cur_row["birth_day"]))
-                if _cur_row.get("birth_year") and _cur_row.get("birth_month") and _cur_row.get("birth_day")
-                else date(1990, 5, 15)
-            )
-        except Exception:
-            _ddef = date(1990, 5, 15)
-        _hdef = int(_cur_meta.get("birth_hour", 12) or 0)
-        _mdef = int(_cur_meta.get("birth_minute", 0) or 0)
-        with st.form("fiveway_form"):
-            c1, c2 = st.columns(2)
-            gender = c1.radio("성별", ["남", "여"], index=(1 if _cur_row.get("gender") == "여" else 0), horizontal=True)
-            cal = c2.radio("달력", ["양력", "음력"], horizontal=True, help="음력 윤달은 양력으로 변환해 입력해 주세요.")
-            birth = st.date_input("생년월일", _ddef, date(1920, 1, 1), date(2030, 12, 31))
-            hour_unknown = st.checkbox(
-                "출생 시간을 몰라요 (시주 제외 · 삼주로 풀이)",
-                value=not _cur_meta.get("has_hour", True),
-                key="fiveway_hour_unknown",
-            )
-            h1, h2 = st.columns(2)
-            hour = h1.selectbox(
-                "출생 시 (0~23시)", list(range(24)),
-                index=min(23, max(0, _hdef)), format_func=lambda x: f"{x}시",
-            )
-            minute = h2.number_input("출생 분 (0~59분)", 0, 59, min(59, max(0, _mdef)))
-            yaja_sel = st.checkbox(
-                "야자시 적용 (보정 후 23시대: 당일 일주 유지 + 다음날 자시 천간)",
-                value=(_cur_meta.get("jasi") == "yaja"),
-                key="fiveway_yaja",
-                help="기본값은 조자시(표준)입니다. 음력 입력도 양력 변환 후 표준시·서머타임 보정이 자동 적용됩니다.",
-            )
-            st.caption("한국 출생 기준으로 태양시(−30분, 1954~1961년 동경 127.5° 표준시 기간은 0분)와 "
-                       "역사적 서머타임(−60분)을 자동 보정합니다. "
-                       "입력한 생년월일시는 명식 계산에만 쓰이며, 이 화면에서 다른 곳으로 전송하지 않습니다.")
-            submitted = st.form_submit_button("🔮 5대 통합 사주풀이 보기", type="primary", use_container_width=True)
-        if submitted:
-            try:
-                _fiveway_apply_birth(gender, cal, birth, bool(hour_unknown), int(hour), int(minute),
-                                     jasi=("yaja" if yaja_sel else "joja"))
-            except Exception:
-                st.error("생년월일을 확인해 주세요. 음력 날짜가 그 해에 없는 날이면 양력 날짜로 변환해 다시 입력해 주세요.")
-            else:
-                st.rerun()
-        if not has_profile:
-            st.markdown(_lounge.fiveway_empty_guide_html(), unsafe_allow_html=True)
-        return
-
-    has_hour = bool(meta.get("has_hour", row.get("has_hour", True)))
-    birth_label = meta.get("birth_label")
-    if not birth_label:
-        try:
-            birth_label = f"양력 {int(row['birth_year'])}.{int(row['birth_month']):02d}.{int(row['birth_day']):02d}"
-        except Exception:
-            birth_label = "생년월일"
-    st.markdown(_lounge.fiveway_header_html(pillars, birth_label, has_hour), unsafe_allow_html=True)
-    _render_time_correction_badge(row, meta, has_hour)
-
-    report = _eng5.build_report(row, globals(), pillars=pillars, has_hour=has_hour, birth_label=birth_label)
-    if not report:
-        st.warning("명식을 불러오지 못했습니다. 생년월일을 다시 입력해 주세요.")
-        if st.button("+ 생년월일 입력하기", type="primary", use_container_width=True, key="fiveway_reinput"):
-            st.session_state.show_5way_form = True
-            st.rerun()
-        return
-
-    _tab_labels = ["💎 종합 통합 해석", "📜 고전 명리", "🧭 현대 심리", "✨ 점성학", "🔢 수리학", "🌿 물상(物象)"]
-    tabs = st.tabs(_tab_labels, default=_tab_labels[0])
-    with tabs[0]:
-        st.markdown(_lounge.fiveway_integrated_html(report), unsafe_allow_html=True)
-        st.markdown("**📤 공유하기** — 아래 버튼으로 결과 문구를 복사하거나 카톡·문자로 바로 보내세요.")
-        _render_html_frame(_lounge.share_button_html(report["integrated"]["share_text"]), height=118, auto=False)
-    for _i, _key in enumerate(["classic", "modern", "astro", "numero", "mulsang"], start=1):
-        with tabs[_i]:
-            st.markdown(_lounge.fiveway_system_html(report[_key]), unsafe_allow_html=True)
-
-    st.markdown("<div style='height:8px;'></div>", unsafe_allow_html=True)
-    _b1, _b2 = st.columns(2)
-    if _b1.button("🔄 다른 생년월일로 풀기", use_container_width=True, key="fiveway_change"):
-        st.session_state.show_5way_form = True
-        st.rerun()
-    if _b2.button("💬 이 사주로 상담하기", type="primary", use_container_width=True, key="fiveway_chat"):
-        go("chat")
-    _b3, _b4 = st.columns(2)
-    if _b3.button("📞 선생님 상담 예약", use_container_width=True, key="fiveway_reserve"):
-        go("reserve")
-    if _b4.button("📄 2027 총운 PDF 주문", use_container_width=True, key="fiveway_pdf"):
-        go("pdf")
-
-
-def page_games():
-    nav_bar()
-    st.markdown(
-        "<div class='lounge-sec-label' style='font-size:21px;'>🎲 운세 게임 놀이터</div>",
-        unsafe_allow_html=True,
-    )
-    st.markdown(_lounge.games_intro_html(), unsafe_allow_html=True)
-    _render_html_frame(_lounge.games_html(), height=1500)
-
-
-def page_theater():
-    nav_bar()
-    st.markdown(
-        "<div class='lounge-sec-label' style='font-size:21px;'>📺 나운명리 유튜브 극장</div>",
-        unsafe_allow_html=True,
-    )
-    st.markdown(_lounge.theater_intro_html(), unsafe_allow_html=True)
-    _render_html_frame(_lounge.theater_html(), height=1500)
-
-
-def page_diary():
-    nav_bar()
-    st.markdown(
-        "<div class='lounge-sec-label' style='font-size:21px;'>📔 나의 운명 일기</div>",
-        unsafe_allow_html=True,
-    )
-    st.markdown(_lounge.diary_intro_html(), unsafe_allow_html=True)
-    _render_html_frame(_lounge.diary_html(), height=1500)
-
-
 def page_home():
     nav_bar()
 
@@ -5406,15 +4803,25 @@ def page_home():
         "오늘은 쉬는 것도 운을 모으는 일입니다.",
     ]
     _line = _daily_lines[_today_first.toordinal() % len(_daily_lines)]
-    _week_kr = ["월", "화", "수", "목", "금", "토", "일"][_today_first.weekday()]
-    _date_label = f"{_today_first.year}년 {_today_first.month}월 {_today_first.day}일 {_week_kr}요일"
-    # 2026-12-24 전면 개편: 웰컴 배너 + 오늘의 한 줄 운세 + 4대 빠른 입장 카드 + 크몽 공식 신뢰 배지
     st.markdown(
-        _lounge.home_top_html(
-            _date_label, _line,
-            has_profile=bool(st.session_state.get("profile_pillars")),
-            pillars=st.session_state.get("profile_pillars") or "",
-        ),
+        "<div style='border-radius:22px;padding:18px 16px;margin:6px 0 12px;text-align:center;"
+        "background:linear-gradient(135deg,#3b0764,#7c2d12 55%,#134e4a);border:1px solid rgba(247,220,156,.8);"
+        "box-shadow:0 16px 40px rgba(0,0,0,.5),0 0 30px rgba(157,78,221,.35);'>"
+        "<div style='color:#fde68a;font-size:20px;font-weight:900;line-height:1.4;word-break:keep-all;'>🎉 나운명리에 오신 것을 환영합니다</div>"
+        "<div style='color:#fff;font-size:13.5px;line-height:1.65;margin-top:8px;word-break:keep-all;'>"
+        "방문만 해도 <b>무료 오늘 운세·오늘의 한 줄·행동지침</b>을 바로 보실 수 있어요.<br/>"
+        "회원 가입하면 <b>명식 저장·개인화 운세·상담예약 10% 할인·전자책 10쪽 맛보기</b>까지 더해집니다.</div>"
+        "<div style='color:#f7dc9c;font-size:12.5px;font-weight:700;margin-top:8px;'>카카오톡에서 nawoon 검색해 친구 추가하면 매일 오늘 이야기를 받아보세요 💛</div>"
+        "</div>",
+        unsafe_allow_html=True,
+    )
+    st.markdown(
+        "<div style='border:1px solid rgba(230,193,122,.65);border-radius:22px;padding:20px 16px;margin:6px 0 14px;box-shadow:0 16px 40px rgba(0,0,0,.5),0 0 28px rgba(230,193,122,.25);"
+        "background:linear-gradient(160deg,#16265a,#0b1530);text-align:center;'>"
+        f"<div style='color:#f7dc9c;font-size:13px;font-weight:800;letter-spacing:1px;'>{_today_first.month}월 {_today_first.day}일 · 오늘의 한 줄</div>"
+        f"<div style='color:#fff;font-size:21px;font-weight:900;line-height:1.45;margin:8px 0;word-break:keep-all;'>{_line}</div>"
+        "<div style='color:#c9d4ea;font-size:13px;line-height:1.6;'>내 사주 기준 오늘 운세와 행동지침은 1분이면 확인됩니다.<br/>내일 아침, 새 한 줄로 다시 만나요.</div>"
+        "</div>",
         unsafe_allow_html=True,
     )
     _d1, _d2, _d3 = st.columns(3)
@@ -5424,9 +4831,6 @@ def page_home():
         go("chat")
     if _d3.button("💛 카카오 친구", use_container_width=True, key="first_kakao"):
         st.markdown("[카카오 채널 친구 추가하기](https://pf.kakao.com/_wDjDX) · 검색 ID nawoon")
-
-    # 출석 스탬프 · 오늘의 해피 미션 (브라우저 localStorage — 3일 연속 방문 시 행운 배지!)
-    _render_html_frame(_lounge.stamps_html(), height=440)
 
     hero_svg_html = (
         '<div class="home-hero-frame">'
@@ -5559,6 +4963,8 @@ def page_home():
     )
     if st.button("🏆 후반전 돈복 TOP7 · 출생년 입력하고 내 순위 보기", type="primary", use_container_width=True, key="stay_top7"):
         go("top7")
+    if st.button("🐴 2027년 내 띠 운세 · 맛보기 무료로 보기", type="primary", use_container_width=True, key="stay_tti2027"):
+        go("tti2027")
 
     # 회원 기준·혜택 안내: 가입 완료 계정만 회원 혜택을 받는다.
     if is_current_member():
@@ -5568,7 +4974,7 @@ def page_home():
             "<span class='nawoon-badge'>가입 완료 회원</span></div>"
             "<div style='color:#dbe4f5;font-size:14px;line-height:1.75;'>"
             f"{_mrec.get('member_name') or '회원'}님 · 명식 계정 저장 · 내 명식 기준 오늘운세 개인화 · "
-            "상담예약 <b>10% 할인·우선 확인</b> · 전자책 <b>회원 맛보기</b><br>"
+            "상담예약 <b>10% 할인·우선 확인</b> · 전자책 <b>최대 10쪽 맛보기</b><br>"
             f"마케팅 안내: <b>{'동의함' if _mrec.get('marketing_consent') else '동의 안 함'}</b> "
             "(동의한 회원만 마케팅에 활용하며, 회원 페이지에서 언제든 철회할 수 있습니다.)"
             "</div></div>", unsafe_allow_html=True)
@@ -5582,7 +4988,7 @@ def page_home():
             "<b>회원 기준:</b> 이메일·비밀번호 등록과 개인정보 수집·이용 필수 동의를 마친 가입 완료 계정만 회원입니다. "
             "단순 방문·예약·주문만으로는 회원이 되지 않습니다.<br>"
             "① 명식을 계정에 저장해 다시 로그인해도 이어보기 ② 내 명식 기준 오늘운세 개인화 "
-            "③ 상담예약 10% 할인·우선 확인 ④ 전자책 회원 맛보기<br>"
+            "③ 상담예약 10% 할인·우선 확인 ④ 전자책 최대 10쪽 맛보기<br>"
             "마케팅 안내는 별도 선택 동의한 회원에게만 보내며, 동의하지 않아도 가입과 혜택 이용에 불이익이 없습니다."
             "</div></div>", unsafe_allow_html=True)
         _mb1, _mb2 = st.columns(2)
@@ -5867,10 +5273,6 @@ def page_home():
     if r2.button("📄 총운 PDF 20,000원 주문", use_container_width=True, key="funnel_pdf"):
         go("pdf")
 
-    # 2026-12-25 후기·실전사례·친추 전환 강화: 크몽 실제 후기 + 익명 예시 사례 3선 + 큰 글씨 CTA + 후기 안내
-    st.markdown(_lounge.review_trust_html(), unsafe_allow_html=True)
-    st.markdown(_lounge.review_write_html(), unsafe_allow_html=True)
-
     with st.expander("❓ 자주 묻는 질문"):
         st.markdown(
             "**무료로 어디까지 볼 수 있나요?** 오늘 운세, 명식, AI 상담 하루 3회까지 무료입니다.\n\n"
@@ -5878,7 +5280,7 @@ def page_home():
             "책을 먼저 읽고 상담하면 질문이 정확해집니다.\n\n"
             "**상담은 어떻게 확정되나요?** 예약 접수 후 입금 순으로 확정되고, 확정 문자·메일이 발송됩니다.\n\n"
             "**회원은 어떤 기준인가요?** 이메일·비밀번호 등록과 개인정보 수집·이용 필수 동의를 마친 가입 완료 계정만 회원입니다. "
-            "회원 혜택은 명식 저장, 오늘운세 개인화, 상담예약 10% 할인·우선 확인, 전자책 회원 맛보기(분량이 적은 책은 전권 열람)입니다.\n\n"
+            "회원 혜택은 명식 저장, 오늘운세 개인화, 상담예약 10% 할인·우선 확인, 전자책 최대 10쪽 맛보기입니다.\n\n"
             "**마케팅 안내는 누구에게 가나요?** 마케팅 수신에 별도로 동의한 회원에게만 활용합니다. 동의는 선택이며 회원 페이지에서 언제든 철회할 수 있습니다.\n\n"
             "**결과가 보장되나요?** 사주는 흐름을 읽는 도구입니다. 결정은 본인이 하되, 판단 재료는 충분히 드립니다."
         )
@@ -6023,6 +5425,202 @@ def page_top7():
                "정확한 재물 흐름은 생년월일시 전체 명식으로 확인하세요.")
 
 
+# 띠별 2027 랜딩 퍼널 (2026-12-26, 오리지널 문구)
+TTI2027 = [
+    ("쥐띠", "子", "rat", "자미해(子未害)·원진", "관계에서 작은 어긋남이 생기기 쉬운 해", "가까운 사람과의 약속은 말보다 글로 남기세요. 돈거래는 한 번 더 확인하면 흐름이 안정됩니다."),
+    ("소띠", "丑", "ox", "축미충(丑未沖)", "자리와 방향이 흔들리며 다시 정하는 해", "이사·이직·계약 변경은 서두르지 말고 조건을 비교하세요. 흔들림 뒤에 맞는 자리가 보입니다."),
+    ("호랑이띠", "寅", "tiger", "인오술 화국과 가까운 흐름", "활동 반경이 넓어지며 이름이 알려지는 해", "새로운 모임과 발표 자리가 복이 됩니다. 체력 관리를 함께 챙기세요."),
+    ("토끼띠", "卯", "rabbit", "해묘미 삼합(亥卯未)", "사람의 도움으로 일이 풀리는 해", "혼자 해결하려 하지 말고 먼저 손을 내미세요. 관계에서 기회가 옵니다."),
+    ("용띠", "辰", "dragon", "진토와 미토의 비화", "쌓아 온 것을 정리하고 굳히는 해", "벌인 일을 줄이고 핵심 하나에 집중하면 성과가 남습니다."),
+    ("뱀띠", "巳", "snake", "사오미 방합(巳午未)", "준비한 실력이 밖으로 드러나는 해", "자격·공부·포트폴리오를 보여 줄 자리를 만드세요."),
+    ("말띠", "午", "horse", "오미육합(午未六合)", "합이 들어 인연과 협력이 붙는 해", "함께하는 사람과 역할을 분명히 나누면 돈과 일이 같이 움직입니다."),
+    ("양띠", "未", "sheep", "본명년 · 정미년 주인공", "내 해, 방향을 새로 잡는 전환의 해", "큰 결정은 입춘 이후 흐름을 보고 정하세요. 건강과 휴식을 먼저 챙기세요."),
+    ("원숭이띠", "申", "monkey", "신금과 미토의 상생", "아이디어가 수입으로 연결되기 쉬운 해", "작게 테스트하고 반응이 오는 것만 키우세요."),
+    ("닭띠", "酉", "rooster", "유금과 미토의 상생", "꼼꼼함이 인정받는 해", "문서·숫자·마감 관리가 곧 신뢰와 수입으로 이어집니다."),
+    ("개띠", "戌", "dog", "술미파(戌未破)·삼형 주의", "맡은 책임을 다시 나누는 해", "남의 일까지 떠안지 마세요. 도움의 범위와 대가를 먼저 정하세요."),
+    ("돼지띠", "亥", "pig", "해묘미 삼합(亥卯未)", "베푼 만큼 사람 복으로 돌아오는 해", "나눔은 좋지만 보증과 큰돈 대여는 문서로 확인하세요."),
+]
+_BRANCH_HANJA = [x[1] for x in TTI2027]
+_YUKHAP = {frozenset(p) for p in [("子","丑"),("寅","亥"),("卯","戌"),("辰","酉"),("巳","申"),("午","未")]}
+_SAMHAP = [set("申子辰"), set("亥卯未"), set("寅午戌"), set("巳酉丑")]
+_CHUNG = {frozenset(p) for p in [("子","午"),("丑","未"),("寅","申"),("卯","酉"),("辰","戌"),("巳","亥")]}
+_HAE = {frozenset(p) for p in [("子","未"),("丑","午"),("寅","巳"),("卯","辰"),("申","亥"),("酉","戌")]}
+_PA = {frozenset(p) for p in [("子","酉"),("午","卯"),("辰","丑"),("戌","未"),("寅","亥"),("巳","申")]}
+
+def _branch_relation(a, b):
+    if a == b:
+        return ("같은 기운", 4)
+    pair = frozenset((a, b))
+    if pair in _YUKHAP:
+        return ("육합", 5)
+    if any(a in g and b in g for g in _SAMHAP):
+        return ("삼합", 5)
+    if pair in _CHUNG:
+        return ("충", 2)
+    if pair in _HAE:
+        return ("해", 2)
+    if pair in _PA:
+        return ("파", 3)
+    return ("무난한 흐름", 3)
+
+def page_tti2027():
+    nav_bar()
+    st.markdown(
+        "<div style='text-align:center;padding:9px 10px;border:1px solid rgba(230,193,122,.6);border-radius:12px;"
+        "background:rgba(230,193,122,.12);color:#f7dc9c;font-weight:800;font-size:13.5px;margin:6px 0 12px;'>"
+        "📣 모든 풀이 맛보기 무료 · 전자책 1,000원부터 · 상담 12,000원부터</div>",
+        unsafe_allow_html=True)
+    sel = st.session_state.get("tti2027_animal", "horse")
+    cur = next((x for x in TTI2027 if x[2] == sel or x[0] == sel), TTI2027[6])
+    years = [y for y in range(1954, 2015) if ZODIAC_ANIMALS[(y - 4) % 12] == cur[0]][-5:]
+    years_text = " · ".join(str(y) for y in years) + "년생"
+    st.markdown(
+        "<div style='border:1px solid rgba(247,220,156,.8);border-radius:22px;padding:22px 16px;margin:8px 0 14px;"
+        "background:linear-gradient(160deg,#1b1035,#3b0764 55%,#0b1530);text-align:center;'>"
+        "<div style='color:#fde68a;font-size:12.5px;font-weight:800;'>AI 생성 콘텐츠 · 나운명리 since 1998</div>"
+        "<div style='color:#c9d4ea;font-size:13px;margin-top:8px;'>2027 정미년 · 붉은 양의 해</div>"
+        f"<div style='color:#fff;font-size:26px;font-weight:900;line-height:1.4;margin:8px 0;word-break:keep-all;'>"
+        f"2027년, {cur[0]}는<br/>「{cur[4]}」</div>"
+        f"<div style='display:inline-block;border:1.5px solid #f472b6;border-radius:999px;padding:6px 14px;color:#fff;font-weight:800;'>"
+        f"🔴 {cur[3]}</div>"
+        f"<div style='color:#fff;font-size:19px;font-weight:900;margin:14px 0 6px;'>{years_text}</div>"
+        "<div style='color:#c9d4ea;font-size:13px;line-height:1.65;'>※ 띠는 입춘(2월 4일 무렵) 기준이에요. "
+        "1월이나 2월 초에 태어났다면 앞 해 띠일 수 있어요.</div>"
+        f"<div style='color:#e5e7eb;font-size:14.5px;line-height:1.75;margin-top:12px;text-align:left;'>{cur[5]}</div></div>",
+        unsafe_allow_html=True)
+    st.markdown("**내 띠 고르기**")
+    cols = st.columns(4)
+    for i, item in enumerate(TTI2027):
+        if cols[i % 4].button(f"{item[1]} {item[0]}", use_container_width=True, key=f"tti_pick_{item[2]}"):
+            st.session_state["tti2027_animal"] = item[2]
+            st.rerun()
+    st.divider()
+    st.markdown("### 🎁 내 생일로 2027년 맛보기 (무료)")
+    st.caption("맛보기는 무료예요. 전체 풀이는 아래 상품에서 이어 보실 수 있어요.")
+    with st.form("tti2027_birth_form"):
+        c1, c2, c3 = st.columns(3)
+        by = c1.number_input("연도", min_value=1930, max_value=2026, value=1990, step=1)
+        bm = c2.number_input("월", min_value=1, max_value=12, value=6, step=1)
+        bd = c3.number_input("일", min_value=1, max_value=31, value=15, step=1)
+        cal = st.radio("달력", ["양력", "음력", "음력 윤달"], horizontal=True)
+        submitted = st.form_submit_button("맛보기 무료로 보기 ›", type="primary", use_container_width=True)
+    if submitted:
+        animal = ZODIAC_ANIMALS[(int(by) - 4) % 12]
+        item = next(x for x in TTI2027 if x[0] == animal)
+        st.session_state["tti2027_animal"] = item[2]
+        st.success(f"{int(by)}년생 {animal} · 2027년은 「{item[4]}」 흐름으로 봅니다. 근거는 {item[3]}입니다.")
+        st.info(item[5] + " (띠별 경향으로 보는 재미 콘텐츠이며, 보장·단정이 아닙니다. 정확한 흐름은 생년월일시 전체 명식으로 확인하세요.)")
+    st.divider()
+    st.markdown("### 📚 전체 풀이 이어 보기")
+    cards = [
+        ("📖 일주 전자책", "내 일주 한 권으로 깊이 보기", "1,000원", "ebook"),
+        ("🌿 개운법 전자책", "타고난 사주팔자 내편으로 만드는 법", "5,000원", "ebook"),
+        ("🔮 총운 PDF", "명식·대운·세운을 담은 PDF 감정서 소장", "20,000원", "pdf"),
+        ("📞 선생님 상담예약", "10분 집중상담부터, 입금 순 확정", "12,000원부터", "reserve"),
+    ]
+    cc = st.columns(2)
+    for i, (title, desc, price, tab) in enumerate(cards):
+        with cc[i % 2]:
+            st.markdown(
+                f"<div style='border:1px solid rgba(230,193,122,.45);border-radius:16px;padding:14px;margin:6px 0;"
+                f"background:linear-gradient(160deg,#16265a,#0b1530);min-height:118px;'>"
+                f"<div style='color:#fff;font-weight:900;font-size:16px;'>{title}</div>"
+                f"<div style='color:#c9d4ea;font-size:13px;line-height:1.6;margin:6px 0;'>{desc}</div>"
+                f"<div style='color:#f7dc9c;font-weight:900;font-size:18px;'>{price}</div></div>",
+                unsafe_allow_html=True)
+            if st.button("보러 가기", use_container_width=True, key=f"tti_card_{i}"):
+                go(tab)
+    st.caption("크몽 상담 리뷰 110건 · 평점 4.9 (실제 판매 채널 기준). 후기를 지어내지 않습니다.")
+    st.divider()
+    # 오늘의 띠 별점 그리드: 오늘 일지와 각 띠 지지의 관계로 결정적 계산
+    now = _now_kst()
+    try:
+        day_gz = (Solar.fromYmdHms(now.year, now.month, now.day, 12, 0, 0).getLunar().getEightChar().getDay() or "甲子").strip()
+        day_branch = day_gz[-1]
+    except Exception:
+        day_branch = _BRANCH_HANJA[now.timetuple().tm_yday % 12]
+    scored = []
+    for item in TTI2027:
+        rel, stars = _branch_relation(item[1], day_branch)
+        scored.append((stars, item, rel))
+    best = max(s[0] for s in scored)
+    best_names = " · ".join(f"{s[1][1]} {s[1][0]}" for s in scored if s[0] == best)
+    st.markdown(f"### ⭐ 오늘 가장 좋은 띠")
+    st.markdown(
+        f"<div style='text-align:center;border:1px solid rgba(247,220,156,.7);border-radius:18px;padding:16px;"
+        f"background:linear-gradient(160deg,#3b0764,#0b1530);'>"
+        f"<div style='color:#f7dc9c;font-size:21px;font-weight:900;'>{best_names}</div>"
+        f"<div style='color:#fde68a;font-size:18px;'>{'★' * best}{'☆' * (5 - best)}</div>"
+        f"<div style='color:#c9d4ea;font-size:12.5px;'>오늘 일지 {day_branch}와의 합·충 관계로 계산했어요</div></div>",
+        unsafe_allow_html=True)
+    gcols = st.columns(3)
+    for i, (stars, item, rel) in enumerate(scored):
+        with gcols[i % 3]:
+            if st.button(f"{item[1]} {item[0]} {'★' * stars}{'☆' * (5 - stars)} {rel}",
+                         use_container_width=True, key=f"tti_today_{item[2]}"):
+                st.session_state["tti2027_animal"] = item[2]
+                st.rerun()
+    st.divider()
+    # 놀이터: 기억 타로 짝맞추기
+    st.markdown("### 🎴 놀이터 · 기억 타로 짝맞추기")
+    st.caption("같은 그림 두 장을 찾아보세요. 다 맞히면 오늘의 한 줄을 드려요.")
+    symbols = ["🌙", "⭐", "🔮"]
+    if "tti_game_deck" not in st.session_state:
+        deck = symbols * 2
+        random.Random(now.strftime("%Y%m%d")).shuffle(deck)
+        st.session_state["tti_game_deck"] = deck
+        st.session_state["tti_game_open"] = []
+        st.session_state["tti_game_done"] = []
+    deck = st.session_state["tti_game_deck"]
+    opened = st.session_state.get("tti_game_open", [])
+    done = st.session_state.get("tti_game_done", [])
+    g2 = st.columns(3)
+    for i, sym in enumerate(deck):
+        label = sym if (i in opened or i in done) else "🎴"
+        if g2[i % 3].button(label, use_container_width=True, key=f"tti_game_{i}", disabled=i in done):
+            if i not in opened:
+                opened = opened + [i]
+                if len(opened) == 2:
+                    if deck[opened[0]] == deck[opened[1]]:
+                        done = done + opened
+                    opened = []
+                st.session_state["tti_game_open"] = opened
+                st.session_state["tti_game_done"] = done
+                st.rerun()
+    if len(done) == 6:
+        st.success("다 맞혔어요! 오늘의 한 줄: 서두르지 않는 사람이 흐름을 잡습니다.")
+        if st.button("다시 섞기", key="tti_game_reset"):
+            for k in ("tti_game_deck", "tti_game_open", "tti_game_done"):
+                st.session_state.pop(k, None)
+            st.rerun()
+    st.divider()
+    # 감정서/PDF 진본 확인: 기존 총운 PDF 주문 조회와 연결
+    st.markdown("### 🔎 감정서·총운 PDF 주문 확인")
+    st.caption("총운 PDF 주문번호와 주문 시 연락처를 넣으면 접수·발송 상태를 확인할 수 있어요.")
+    v_id = st.number_input("주문번호", min_value=0, step=1, key="tti_verify_id")
+    v_phone = st.text_input("주문 시 연락처", key="tti_verify_phone")
+    if st.button("확인하기", use_container_width=True, key="tti_verify_btn"):
+        order = get_pdf_order(int(v_id)) if v_id else None
+        if order and re.sub(r"\D", "", v_phone) == re.sub(r"\D", "", order["phone"] or ""):
+            st.success(f"{order['name']}님 · 총운 PDF {int(order['price']):,}원 · 상태: {order['status']}")
+        else:
+            st.warning("주문번호와 연락처가 일치하는 주문을 찾지 못했습니다.")
+    st.markdown(
+        "<div style='text-align:center;margin:16px 0;'>"
+        "<a href='https://pf.kakao.com/_wDjDX' target='_blank' style='display:inline-block;background:#fee500;color:#191919;"
+        "font-weight:900;text-decoration:none;border-radius:14px;padding:13px 20px;'>💛 카카오 채널 친구 추가 · 검색 ID nawoon</a></div>",
+        unsafe_allow_html=True)
+    st.caption("이 화면의 글은 AI 생성 콘텐츠입니다. 띠별 경향으로 보는 재미 콘텐츠이며 보장·단정이 아닙니다.")
+    st.divider()
+    st.markdown(
+        "<div style='color:#c9d4ea;font-size:12.5px;line-height:1.9;'>"
+        "<b style='color:#f7dc9c;'>나운명리</b> · 당신의 내일을, 조금 더 다정하게.<br/>"
+        "상호 나운명리연구소 · 대표 김순자<br/>"
+        "사업자등록번호·통신판매업 신고번호: 준비 중 (표시 준비가 끝나면 이곳에 공개합니다)<br/>"
+        "상담·주문 문의 " + RESERVATION_PHONE + " · 환불 기준은 상담예약·총운 PDF 페이지 안내를 따릅니다.</div>",
+        unsafe_allow_html=True)
+
+
 def page_daily():
     nav_bar()
     if is_current_member() and not st.session_state.profile_pillars:
@@ -6050,8 +5648,6 @@ def page_daily():
         if st.button("⭐ 무료 회원가입하고 명식 저장하기", type="primary", use_container_width=True, key="daily_member_join"):
             go("member")
     render_daily_hero(fort)
-    # 무료 오늘 운세를 다 본 뒤 유료 상담·총운 PDF로 이어지는 버튼
-    _render_upsell_cta("daily")
 
 
 def page_birth():
@@ -6086,14 +5682,7 @@ def page_birth():
         h1, h2 = st.columns(2)
         hour = h1.number_input("출생 시 (0~23시)", 0, 23, default_hour)
         minute = h2.number_input("출생 분 (0~59분)", 0, 59, default_minute)
-        yaja_birth = st.checkbox(
-            "야자시 적용 (보정 후 23시대: 당일 일주 유지 + 다음날 자시 천간)",
-            value=(cur_meta.get("jasi") == "yaja"),
-            key="birth_yaja",
-            help="기본값은 조자시(표준)입니다.",
-        )
-        st.caption("한국 출생 기준으로 태양시(−30분, 1954~1961년 동경 127.5° 표준시 기간은 0분)와 "
-                   "역사적 서머타임(−60분)을 자동 보정해 만세력과 같게 계산합니다.")
+        st.caption("한국 출생 기준, 시주는 태양시 보정(-30분)을 적용해 만세력과 같게 계산합니다.")
         auto_email = auto_pw = auto_pw2 = auto_name = auto_phone = ""
         auto_age14 = auto_terms = auto_privacy = auto_m_email = auto_m_sms = False
         if is_current_member():
@@ -6128,12 +5717,10 @@ def page_birth():
         submitted = st.form_submit_button("사주 저장하고 오늘 운세 보기", type="primary", use_container_width=True)
 
     if submitted:
-        _jasi_birth = "yaja" if yaja_birth else "joja"
-        row, pillars = calculate_chart(birth, time(int(hour), int(minute)), jasi=_jasi_birth)
+        row, pillars = calculate_chart(birth, time(int(hour), int(minute)))
         row["gender"] = gender
         row["birth_hour"] = int(hour)
         row["birth_minute"] = int(minute)
-        row["jasi"] = _jasi_birth
         dayun, forward = compute_dayun(row, birth.year, gender, birth_hour=int(hour), birth_minute=int(minute))
         st.session_state.profile_pillars = pillars
         st.session_state.profile_row = row
@@ -6143,8 +5730,6 @@ def page_birth():
             "birth_year": birth.year,
             "birth_hour": int(hour),
             "birth_minute": int(minute),
-            "jasi": _jasi_birth,
-            "time_correction": row.get("time_correction"),
         }
         st.session_state.chat = []
         _save_saju_persistence()
@@ -6189,22 +5774,14 @@ def page_result():
         f"<p style='margin:6px 0 0; color:#b5bfd3; font-size:12.5px;'>{analyze_saju(row)}</p></div>"
     )
     st.markdown(result_banner, unsafe_allow_html=True)
-    _render_time_correction_badge(row, meta, meta.get("has_hour", True))
 
     render_myeongshik_simple(row)
     render_dayun_simple(meta.get("dayun", []), meta.get("forward", True), show_detail=False)
     _render_seun_card("📅 세운 (연도별 흐름)")
 
     st.markdown("### 📜 전통 간명지(看命紙) 리포트")
-    st.markdown(
-        "<div style='color:#dbe4f5; font-size:15.5px; line-height:1.7; margin-bottom:10px;'>"
-        "전통 간명지(看命紙) 리포트 · <b style='color:#f7dc9c;'>무료</b> "
-        "(사주를 등록한 상태라면 바로 받아볼 수 있고, AI 상담 이용 횟수도 차감되지 않습니다)<br/>"
-        "더 길고 깊은 풀이는 1:1 상담 예약(10분 12,000원~)이나 2027년 신년 총운 PDF(20,000원)로 이어집니다.</div>",
-        unsafe_allow_html=True,
-    )
 
-    if st.button("간명지 받기 (무료)", type="primary", use_container_width=True):
+    if st.button("간명지 받기", type="primary", use_container_width=True):
         with st.spinner("붓을 들어 간명지를 작성하고 있습니다..."):
             saju_context = f"사주팔자: {pillars}, 일간: {row.get('day_stem', '')}, 월지: {row.get('month_branch', '')}"
             result_text, is_fallback = chat_like_human("사주 종합 분석", saju_context, mode="report", row=row)
@@ -6392,9 +5969,6 @@ def page_chat():
         st.session_state["last_qa"] = (q, reply)
         st.rerun()
 
-    # AI 챗봇 대화 아래: 1:1 상담 예약·2027년 신년 총운 PDF 로 이어지는 버튼
-    _render_upsell_cta("chat")
-
 
 def _render_purchase_notice_card(notice_info):
     if not notice_info:
@@ -6409,10 +5983,6 @@ def _render_purchase_notice_card(notice_info):
         f"<div style='font-size:11.5px; color:#f7dc9c; font-weight:700; margin-bottom:4px;'>💳 {item_type} 결제 및 구매 안내</div>"
         f"<div style='font-family:var(--font-serif); font-size:1.15rem; font-weight:800; color:#fff; margin-bottom:6px;'>{title} · {price}</div>"
         f"<div style='font-size:13px; color:#f3efe6; line-height:1.6;'>{desc}</div>"
-        f"{bank_account_box_html()}"
-        f"<div style='font-size:15px; color:#fff6df; font-weight:700; line-height:1.6; text-align:center; margin-bottom:10px;'>"
-        f"입금 후 <b>카카오톡 ‘{KAKAO_CHANNEL_ID}’</b> 또는 <b>문자 {RESERVATION_PHONE}</b>로 <b>입금자명·신청 내용</b>을 남겨 주세요."
-        f"</div>"
         f"<div class='purchase-email-box'>📩 구매 의사 발송 메일: {PURCHASE_CONTACT_EMAIL}</div>"
         f"<div style='font-size:12px; color:#b5bfd3; line-height:1.55;'>"
         f"• 메일 제목에 <b>[{title}]</b> 구매 의사를 적어 <b>{PURCHASE_CONTACT_EMAIL}</b>으로 보내주시면 결제 및 이용 안내를 드립니다.<br/>"
@@ -6475,7 +6045,7 @@ def render_free_member_signup_form(prefix="reg", show_heading=True):
     if show_heading:
         st.markdown("#### ⭐ 무료 회원가입 (0원)")
     st.caption("무료 회원가입은 유료 구독(PLUS·PRO)과 별개입니다. 가입하면 명식 저장·개인화 오늘운세·"
-               "상담예약 10% 할인/우선·전자책 회원 맛보기 혜택이 적용됩니다.")
+               "상담예약 10% 할인/우선·전자책 10쪽 맛보기 혜택이 적용됩니다.")
     with st.form(f"{prefix}_member_register_form"):
         reg_email = st.text_input("이메일 *", value=st.session_state.get("email", ""),
                                   placeholder="예: customer@example.com", key=f"{prefix}_email")
@@ -6535,7 +6105,7 @@ def page_member():
         "① <b>명식 저장</b> — 계정에 저장해 다시 로그인해도 이어보기<br>"
         "② <b>오늘운세 개인화</b> — 저장 명식·일간 기준 바이오리듬과 생활 지침<br>"
         "③ <b>상담예약 할인·우선</b> — 상담료 10% 할인과 회원 우선 확인 표시<br>"
-        "④ <b>전자책 회원 맛보기</b> — 미구매 전자책을 회원 한도(최대 10쪽·분량 적은 책은 전권)까지 열람<br><br>"
+        "④ <b>전자책 맛보기</b> — 미구매 전자책 최대 10쪽 열람<br><br>"
         "PLUS·PRO 구독은 회원가입과 별개인 유료 플랜입니다."
         "</div></div>", unsafe_allow_html=True)
 
@@ -6566,7 +6136,7 @@ def page_member():
             go("daily" if st.session_state.profile_pillars else "birth")
         if b2.button("📞 회원 상담예약", use_container_width=True, key="member_reserve"):
             go("reserve")
-        if b3.button("📖 전자책 맛보기", use_container_width=True, key="member_ebook"):
+        if b3.button("📖 전자책 10쪽 맛보기", use_container_width=True, key="member_ebook"):
             go("ebook")
 
         st.divider()
@@ -6627,13 +6197,13 @@ def page_premium():
         "<div class='saju-card'><div class='saju-title'><span>무료 회원가입 ≠ 유료 구독</span>"
         "<span class='nawoon-badge'>구분 안내</span></div>"
         "<div style='color:#dbe4f5;font-size:14px;line-height:1.8;'>"
-        "<b>① 무료 회원가입</b> — 0원. 명식 저장·개인화 오늘운세·상담 10% 할인/우선·전자책 회원 맛보기.<br>"
+        "<b>① 무료 회원가입</b> — 0원. 명식 저장·개인화 오늘운세·상담 10% 할인/우선·전자책 10쪽 맛보기.<br>"
         "<b>② 유료 구독 PLUS·PRO</b> — 회원가입과 별개로 신청·결제하는 유료 플랜입니다. "
         "구독 요청만으로 자동 결제·자동 갱신되지 않으며, 결제·입금 확인 후 적용됩니다.<br>"
         "개인정보 필수 동의와 마케팅 선택 동의는 각각 따로 받으며, 마케팅에 동의하지 않아도 가입·구독에 불이익이 없습니다."
         "</div></div>", unsafe_allow_html=True)
     if is_current_member():
-        st.success("⭐ 무료 가입 완료 회원 혜택이 적용 중입니다. 명식 저장·개인화 오늘운세·상담 10% 할인/우선·전자책 회원 맛보기")
+        st.success("⭐ 무료 가입 완료 회원 혜택이 적용 중입니다. 명식 저장·개인화 오늘운세·상담 10% 할인/우선·전자책 10쪽 맛보기")
         if st.button("⭐ 회원 혜택·마케팅 동의 관리", use_container_width=True, key="premium_member_manage"):
             go("member")
     else:
@@ -6766,7 +6336,7 @@ def page_premium():
 
 
     st.markdown("#### 💳 자동 결제 (토스페이먼츠)")
-    st.caption("결제 완료 후 플랜이 자동 전환되고 전자책 열람이 열립니다.")
+    st.caption("결제 완료 후 플랜이 자동 전환되고 전자책 열람이 열립니다. 실제 결제 키는 Render 환경변수 TOSS_CLIENT_KEY / TOSS_SECRET_KEY 에 등록하세요.")
     pay_plan = st.selectbox("결제 상품", ["PLUS · 월 9,900원", "PRO · 연 79,000원", "전자책 1,000원", "개운법 전자책 5,000원"], key="pay_plan")
     pay_terms_ok = st.checkbox("(필수) 유료 구독·구매 약관에 동의합니다. 가격·기간과 자동 갱신 없음을 확인했습니다.",
                                value=False, key="pay_terms")
@@ -6802,17 +6372,7 @@ def page_premium():
         </script>
         """, height=70)
     else:
-        # 온라인 카드 결제가 준비되지 않은 상태: 개발자 문구 대신 카톡·문자 안내로 대체
-        st.markdown(
-            payment_guide_html(
-                "💳 결제 안내",
-                note=f"{pay_plan} · {amount:,}원",
-                body=("온라인 카드 결제를 준비하고 있으며, 지금은 <b>구매·입금 계좌 보기</b>를 눌러 "
-                      "확인하신 계좌로 입금해 주시면 확인 후 플랜을 적용해 드립니다."),
-            ),
-            unsafe_allow_html=True,
-        )
-        render_account_expander()
+        st.warning("결제 버튼을 눌러 바로 결제하세요.")
     # success callback handling
     try:
         qp = st.query_params
@@ -6909,49 +6469,22 @@ def page_ebook():
     email = st.session_state.get("email", "")
     rec = get_user_record(email)
     member_now = is_current_member(email)
-    existing_pdfs = [f for f in PDF_FILES if os.path.exists(f)]
-    pdf_labels = {"전자책.pdf": "나운명리 비전 전자책 (1,000원)", "전자책-1.pdf": "2027년 개운법 전자책 (5,000원)"}
-    pdf_names = {"전자책.pdf": "나운명리 비전 전자책", "전자책-1.pdf": "2027년 개운법 전자책"}
-    # 책마다 실제 페이지 수를 읽어 맛보기 안내를 책 분량에 맞춘다.
-    # (예: 전체 7쪽뿐인 책에 ‘회원 맛보기 최대 10쪽 … 전체 7쪽’처럼 모순되게 쓰지 않는다)
-    ebook_page_counts = {}
-    for _pdf in existing_pdfs:
-        try:
-            _r = PdfReader(_pdf)
-            if _r.is_encrypted:
-                _r.decrypt("")
-            ebook_page_counts[_pdf] = max(1, len(_r.pages))
-        except Exception:
-            ebook_page_counts[_pdf] = 0
-    _preview_lines = ""
-    for _pdf in existing_pdfs:
-        _tp = ebook_page_counts.get(_pdf, 0)
-        if _tp <= 0:
-            continue
-        _mlim = min(MEMBER_EBOOK_PREVIEW_PAGES, _tp)
-        _glim = min(3, _tp)
-        _full_note = " (분량이 맛보기 한도보다 적어 회원은 전권 열람)" if _mlim >= _tp else ""
-        _preview_lines += (
-            f"• <b>{pdf_names.get(_pdf, _pdf)}</b> · 전체 {_tp}쪽<br/>"
-            f"&nbsp;&nbsp;미구매 시: 비회원 최대 {_glim}쪽 · 가입 완료 회원 최대 {_mlim}쪽{_full_note}<br/>"
-        )
     if member_now:
-        st.success("⭐ 가입 완료 회원 혜택: 미구매 전자책도 회원 맛보기 한도(최대 10쪽)까지 열람할 수 있습니다. 책 분량이 10쪽보다 적으면 전권이 열립니다.")
+        st.success("⭐ 가입 완료 회원 혜택: 미구매 전자책도 최대 10쪽까지 맛보기로 열람할 수 있습니다.")
     else:
-        st.info("비회원은 전자책 최대 3쪽, 무료 회원가입 완료 회원은 최대 10쪽(분량이 더 적은 책은 전권)까지 맛보기로 열람할 수 있습니다.")
-        if st.button("⭐ 무료 회원가입하고 맛보기 늘리기", type="primary", use_container_width=True, key="ebook_member_join"):
+        st.info("비회원은 전자책 최대 3쪽, 무료 회원가입 완료 회원은 최대 10쪽까지 맛보기로 열람할 수 있습니다.")
+        if st.button("⭐ 무료 회원가입하고 10쪽 맛보기", type="primary", use_container_width=True, key="ebook_member_join"):
             go("member")
     if email and rec["has_password"] and not is_user_unlocked(email):
         st.warning("🔒 비밀번호 보호 중입니다. '회원' 탭에서 로그인하시면 구매한 전자책 전페이지와 회원 맛보기 혜택을 이용할 수 있습니다.")
 
     st.markdown(
         f"<div class='saju-card'>"
-        f"<div class='saju-title'><span>🛒 전자책 구매 안내</span><span class='nawoon-badge'>{'회원 맛보기' if member_now else '비회원 최대 3쪽 · 회원 맛보기'}</span></div>"
+        f"<div class='saju-title'><span>🛒 전자책 구매 안내</span><span class='nawoon-badge'>{'회원 맛보기 최대 10쪽' if member_now else '비회원 최대 3쪽 · 회원 10쪽'}</span></div>"
         f"<div style='font-size:13px; color:#f3efe6; line-height:1.65; margin-bottom:10px;'>"
         f"• <b>나운명리 비전 전자책</b> : <b>1,000원</b><br/>"
         f"• <b>2027년 타고난 사주팔자 내편으로 만드는 개운법</b> : <b>5,000원</b><br/>"
-        f"{_preview_lines}"
-        f"• 맛보기 범위를 넘는 전체 페이지는 구매 후 열람하거나 <b>카카오톡 ‘nawoon’</b>·문자 {RESERVATION_PHONE}·<b>{PURCHASE_CONTACT_EMAIL}</b> 로 구매 의사를 보내주세요."
+        f"미구매 상태에서는 비회원 <b>최대 3페이지</b>, 가입 완료 회원 <b>최대 10페이지</b>까지 맛보기로 열람됩니다. 전체 페이지 열람을 원하시면 <b>{PURCHASE_CONTACT_EMAIL}</b> 로 구매 의사를 보내주세요."
         f"</div></div>",
         unsafe_allow_html=True,
     )
@@ -6975,8 +6508,6 @@ def page_ebook():
         }
         st.rerun()
 
-    # 2026-12-25 전자책 안내 흐름 신뢰 섹션: 실제 후기·CTA (간단형)
-    st.markdown(_lounge.review_trust_html(compact=True), unsafe_allow_html=True)
 
     st.markdown("#### 💳 전자책 자동 결제")
     eb_pay_email = st.session_state.get("email", "") or "guest@nawoon.onrender.com"
@@ -6995,21 +6526,14 @@ def page_ebook():
         }};
         </script>""", height=70)
     else:
-        st.markdown(
-            payment_guide_html(
-                "💳 전자책 결제 안내",
-                note=eb_product,
-                body=("온라인 카드 결제를 준비하고 있으며, 지금은 <b>구매·입금 계좌 보기</b>를 눌러 "
-                      "확인하신 계좌로 입금해 주시면 확인 후 전자책 열람을 열어 드립니다."),
-            ),
-            unsafe_allow_html=True,
-        )
-        render_account_expander()
+        st.warning("결제 버튼을 눌러 바로 결제하세요.")
 
     if st.session_state.get("selected_ebook_notice"):
         _render_purchase_notice_card(st.session_state.selected_ebook_notice)
 
+    existing_pdfs = [f for f in PDF_FILES if os.path.exists(f)]
     if existing_pdfs:
+        pdf_labels = {"전자책.pdf": "나운명리 비전 전자책 (1,000원)", "전자책-1.pdf": "2027년 개운법 전자책 (5,000원)"}
         selected_pdf = st.selectbox("열람할 전자책 선택", existing_pdfs, format_func=lambda x: pdf_labels.get(x, x))
         try:
             reader = PdfReader(selected_pdf)
@@ -7024,12 +6548,10 @@ def page_ebook():
             else:
                 preview_limit = MEMBER_EBOOK_PREVIEW_PAGES if member_now else 3
                 max_viewable_page = min(preview_limit, total_pages)
-                if member_now and max_viewable_page >= total_pages:
-                    status_badge = f"회원 맛보기 · 전체 {total_pages}쪽 열람 가능"
-                elif member_now:
-                    status_badge = f"회원 맛보기 (최대 {max_viewable_page}쪽 / 전체 {total_pages}쪽)"
-                else:
-                    status_badge = f"미구매 미리보기 ({max_viewable_page}/{total_pages}쪽)"
+                status_badge = (
+                    f"회원 맛보기 (최대 {max_viewable_page}쪽)"
+                    if member_now else f"미구매 미리보기 (최대 {max_viewable_page}쪽)"
+                )
 
             page_num = st.number_input(
                 f"페이지 선택 (열람 가능: 1 ~ {max_viewable_page}페이지 / 전체 {total_pages}쪽)",
@@ -7066,7 +6588,7 @@ def page_ebook():
 
             if not purchased and total_pages > max_viewable_page:
                 if member_now:
-                    st.warning(f"🔒 회원 맛보기는 최대 {max_viewable_page}페이지까지 표시됩니다. 전체 {total_pages}쪽 열람을 원하시면 {PURCHASE_CONTACT_EMAIL} 로 구매 의사를 보내주세요.")
+                    st.warning(f"🔒 회원 맛보기는 최대 {MEMBER_EBOOK_PREVIEW_PAGES}페이지까지 표시됩니다. 전체 {total_pages}쪽 열람을 원하시면 {PURCHASE_CONTACT_EMAIL} 로 구매 의사를 보내주세요.")
                 else:
                     st.warning(f"🔒 비회원은 최대 3페이지까지만 표시됩니다. 무료 회원가입을 완료하면 최대 {MEMBER_EBOOK_PREVIEW_PAGES}쪽까지 맛볼 수 있고, 전체 {total_pages}쪽 열람은 {PURCHASE_CONTACT_EMAIL} 로 구매 의사를 보내주세요.")
         except Exception as exc:
@@ -7364,14 +6886,6 @@ def page_reserve():
         "예약은 **입금 순으로 확정**됩니다. 아래 폼으로 접수하시거나, 문자·메일로 예약해 주세요. "
         "입금이 확인되면 예약 확정 메일과 문자가 발송됩니다."
     )
-    st.markdown(
-        payment_guide_html(
-            "💳 입금 안내 · 입금 순 확정",
-            note="10분 12,000원 · 30분 30,000원 · 60분 50,000원",
-        ),
-        unsafe_allow_html=True,
-    )
-    render_account_expander()
     member_now = is_current_member()
     if member_now:
         st.success("⭐ 가입 완료 회원 혜택 적용: 상담료 10% 할인과 회원 우선 확인 표시가 예약에 함께 접수됩니다. 예약 이메일은 가입 이메일과 같아야 합니다.")
@@ -7388,20 +6902,16 @@ def page_reserve():
     mail_subject = urllib.parse.quote("[나운명리 상담예약]")
     mail_body = urllib.parse.quote("이름:\n연락처:\n희망 일시:\n상담 종류:\n메모:")
     c1, c2 = st.columns(2)
-    _btn_style = "width:100%;padding:14px 10px;background:#101a30;color:#f5ecd7;border:1px solid rgba(230,193,122,.55);border-radius:10px;font-weight:700;font-size:16px;cursor:pointer;"
+    _btn_style = "width:100%;padding:10px;background:#101a30;color:#f5ecd7;border:1px solid rgba(230,193,122,.55);border-radius:10px;font-weight:700;cursor:pointer;"
     c1.markdown(f'<a href="sms:{RESERVATION_PHONE.replace("-", "")}?body={sms_body}"><button style="{_btn_style}">💬 문자 예약 {RESERVATION_PHONE}</button></a>', unsafe_allow_html=True)
     c2.markdown(f'<a href="mailto:{PURCHASE_CONTACT_EMAIL}?subject={mail_subject}&body={mail_body}"><button style="{_btn_style}">✉️ 메일 예약</button></a>', unsafe_allow_html=True)
-
-    # 2026-12-25 상담 안내 흐름 신뢰 섹션: 실제 후기·CTA (간단형)
-    st.markdown(_lounge.review_trust_html(compact=True), unsafe_allow_html=True)
 
     st.divider()
     with st.form("reservation_form"):
         name = st.text_input("이름 *")
         phone = st.text_input("연락처 (휴대폰) *", placeholder="010-0000-0000")
         email = st.text_input("이메일 (확정 메일 수신) *", value=st.session_state.get("email", "") if member_now else "")
-        consult_type = st.selectbox("상담 종류 *", RESERVATION_CONSULT_CHOICES)
-        st.caption("※ 총운 PDF(20,000원) 주문은 위 ‘총운 PDF 20,000원’ 링크의 별도 주문 페이지에서 접수합니다.")
+        consult_type = st.selectbox("상담 종류 *", list(RESERVATION_TYPES.keys()))
         col_d, col_t = st.columns(2)
         rdate = col_d.date_input("희망 날짜 *", value=_now_kst().date())
         rtime = col_t.time_input("희망 시간 *", value=time(10, 0))
@@ -7421,9 +6931,8 @@ def page_reserve():
             st.session_state["last_reservation_id"] = rid
             st.success(
                 f"예약 접수 완료! 예약번호 **{rid}** · 주문번호 {order_id}\n\n"
-                f"{BANK_NAME} {BANK_ACCOUNT_NUMBER} (예금주 {BANK_ACCOUNT_HOLDER})로 입금하시고, 입금 후 "
-                f"카카오톡 ‘{KAKAO_CHANNEL_ID}’ 또는 문자({RESERVATION_PHONE})로 입금자명·신청 내용을 남겨 주세요. "
-                "입금 순으로 확정되며, 입금 확인 후 확정 메일과 문자가 발송됩니다."
+                f"입금 안내를 문자({RESERVATION_PHONE})로 문의해 주세요. 입금 순으로 확정되며, "
+                "입금 확인 후 확정 메일과 문자가 발송됩니다."
                 + ("\n\n⭐ 회원 10% 할인과 우선 확인이 적용됐습니다." if member_now and not consult_type.startswith("총운 PDF") else "")
             )
 
@@ -7539,9 +7048,6 @@ def build_pdf_report_text(order):
     lines.append("")
     lines.append("1. 사주 명식")
     lines.append(f"생년월일시: {bdate} {btime.strftime('%H:%M')} ({gender})")
-    _tc_pdf = row.get("time_correction") or {}
-    if _tc_pdf.get("badge"):
-        lines.append(f"시각 보정: {_tc_pdf['badge']}")
     lines.append(f"사주팔자: {pillars}")
     lines.append(f"일간: {dm}({dm_elem}) — 나를 나타내는 중심 기운입니다.")
     lines.append("")
@@ -7703,11 +7209,6 @@ def page_pdf_order():
         "사주 명식, 원국 분석, 대운·세운 흐름과 고민 안내를 담은 총운 PDF를 이메일로 보내드립니다. "
         "**입금이 확인되면** PDF가 제작되어 발송되고, 문자 알림이 함께 갑니다."
     )
-    st.markdown(
-        payment_guide_html("💳 입금 안내 · 입금이 확인되면 PDF 제작", note=f"{PDF_PRODUCT_NAME} · {PDF_PRICE:,}원"),
-        unsafe_allow_html=True,
-    )
-    render_account_expander()
     with st.form("pdf_order_form"):
         name = st.text_input("이름 *")
         phone = st.text_input("연락처 (휴대폰) *", placeholder="010-0000-0000")
@@ -7728,9 +7229,8 @@ def page_pdf_order():
             st.session_state["last_pdf_order_id"] = oid
             st.success(
                 f"주문 접수 완료! 주문번호 **{oid}** · {order_id}\n\n"
-                f"{BANK_NAME} {BANK_ACCOUNT_NUMBER} (예금주 {BANK_ACCOUNT_HOLDER})로 입금하시고, 입금 후 "
-                f"카카오톡 ‘{KAKAO_CHANNEL_ID}’ 또는 문자({RESERVATION_PHONE})로 입금자명·신청 내용을 남겨 주세요. "
-                "입금자명은 주문자 이름과 같게 해 주시면 확인이 빠릅니다. 입금 확인 후 총운 PDF가 이메일로 발송되고 문자 알림이 갑니다."
+                f"입금 안내를 문자({RESERVATION_PHONE})로 문의해 주세요. 입금자명은 주문자 이름과 같게 해 주시면 "
+                "확인이 빠릅니다. 입금 확인 후 총운 PDF가 이메일로 발송되고 문자 알림이 갑니다."
             )
     st.divider()
     st.markdown("#### 🔎 내 주문 조회")
@@ -8127,10 +7627,7 @@ def main():
         "reserve": page_reserve,
         "pdf": page_pdf_order,
         "top7": page_top7,
-        "5way": page_5way,
-        "games": page_games,
-        "theater": page_theater,
-        "diary": page_diary,
+        "tti2027": page_tti2027,
     }
     # 토스페이먼츠 결제 성공 콜백으로 예약 자동 확정 (orderId=RES-...)
     try:
@@ -8144,9 +7641,6 @@ def main():
         pass
     track_page_view(st.session_state.page)
     routes.get(st.session_state.page, page_home)()
-    # 전 페이지 공통 고지 푸터 (관리자 화면은 제외)
-    if st.session_state.page != "admin":
-        render_site_footer()
 
 
 if __name__ == "__main__":
