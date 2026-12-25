@@ -18,6 +18,11 @@ from __future__ import annotations
 import math
 from datetime import date
 
+try:  # 나운명리 정통 고전 심층 풀이(1차) — Drive 고전 17편 + 오행의 특징-목 원고
+    import nawoon_classic_v2 as _cv2
+except Exception:  # pragma: no cover
+    _cv2 = None
+
 THEMES = ["재물", "일·커리어", "관계·연애", "건강·활력", "학습·성장"]
 SYSTEM_ORDER = ["classic", "modern", "astro", "numero", "mulsang"]
 SYSTEM_META = {
@@ -438,6 +443,16 @@ def build_classic(wrow, G):
     }.get(johu, "")
     sections.append(("고전의 눈", (principle + " " + johu_principle).strip()))
 
+    # ---- 1차 업그레이드: 조후 20셀 · 팔정격 · 용신 3원칙 · 십이운성 120셀 · 고전 한 줄 평 ----
+    cv = None
+    if _cv2 is not None:
+        try:
+            cv = _cv2.compute(wrow, G)
+            for _t, _b in _cv2.classic_sections(cv):
+                sections.append((_t, _b))
+        except Exception:
+            cv = None
+
     # --- 주제별 점수 ---
     th = _base_themes(62)
     jae, sik, gwan, in_ = gods.get("재성", 0), gods.get("식상", 0), gods.get("관성", 0), gods.get("인성", 0)
@@ -492,11 +507,19 @@ def build_classic(wrow, G):
         strengths.append(f"합({', '.join(dict.fromkeys(r[0] for r in rels if r[3] in ('천간합', '육합', '삼합', '반합')))})이 있어 인연과 기회가 묶여 들어옴")
     if not strengths:
         strengths.append("격국의 흐름이 담백해 꾸준함으로 쌓는 힘이 강점")
-    strengths = list(dict.fromkeys(strengths))[:4]
+    strengths = list(dict.fromkeys(strengths))
 
-    cautions = list(dict.fromkeys(cautions_base))[:3]
+    cautions = list(dict.fromkeys(cautions_base))
+    if cv and cv["gyeokguk"]["sang_ok"] and not cv["gyeokguk"]["pa_hit"]:
+        strengths.append(f"{cv['gyeokguk']['name']} 성격(成格) — 상신({', '.join(cv['gyeokguk']['sang'])})이 받쳐 주는 구조")
+    if cv and cv["johu"]["primary"] and not cv["johu"]["count"]:
+        cautions.append(f"조후 보완: {cv['johu']['season']}생 {cv['johu']['pair_hangul']}에 필요한 {cv['johu']['primary']} 기운이 원국에 없어요. {cv['johu']['make']} — 일상에서 {cv['johu']['primary']} 기운을 채우세요.")
+    if cv and cv["gyeokguk"]["pa_hit"] and not cv["gyeokguk"]["gu_ok"]:
+        cautions.append(f"격국 파격 주의: {cv['gyeokguk']['name']}에 ‘{cv['gyeokguk']['pa_name']}’ 조건이 있어요. {', '.join(cv['gyeokguk']['gu'])} 기운으로 구제하면 좋아요.")
+    strengths = strengths[:4]
     if not cautions:
         cautions = ["원국의 합충이 크지 않아 급격한 변화보다 완만한 흐름에 맞춘 계획이 좋습니다."]
+    cautions = cautions[:4]
 
     overall = _clamp(sum(th.values()) / len(th))
     return {
@@ -505,7 +528,7 @@ def build_classic(wrow, G):
         "keyword": f"{gyeok} · 용신 {yong}",
         "pillar_note": f"일주 {day_h}{br_h}({day_elem})",
         "score": overall, "themes": th, "sections": sections,
-        "strengths": strengths, "cautions": cautions,
+        "strengths": strengths, "cautions": cautions, "v2": cv,
     }
 
 
@@ -780,13 +803,23 @@ def build_mulsang(wrow, G):
             cautions.append(f"{e} 기운이 비어 {ec}의 물상이 약합니다. {lucky['space']}처럼 {yong} 기운으로 보완하세요.")
     cautions.append(f"기신 {layers.get('기신', '')} 기운의 공간·색은 과하게 쓰지 말고, {lucky['dir']} 방향과 {lucky['color']}을 활용하세요.")
 
+    ms_v2 = None
+    if _cv2 is not None:
+        try:
+            _cv = _cv2.compute(wrow, G)
+            ms_v2 = _cv["mulsang"]
+            for _t, _b in _cv2.mulsang_sections(_cv):
+                sections.append((_t, _b))
+        except Exception:
+            ms_v2 = None
+
     overall = _clamp(sum(th.values()) / len(th))
     return {
         "key": "mulsang", "emoji": emoji, "name": name, "tagline": tagline,
         "headline": f"{stem_classic} · {season}의 {br_classic}",
         "keyword": f"{stem_classic} · 용신 {yong}",
         "score": overall, "themes": th, "sections": sections,
-        "strengths": strengths[:3], "cautions": cautions[:3],
+        "strengths": strengths[:3], "cautions": cautions[:3], "v2": ms_v2,
     }
 
 
@@ -1049,6 +1082,7 @@ def build_report(row, G, pillars=None, has_hour=True, birth_label=None):
     report["day_branch_hangul"] = BRANCH_HANGUL.get(day_branch, day_branch)
     report["has_hour"] = bool(has_hour)
     report["systems"] = [report[k] for k in SYSTEM_ORDER]
+    report["classic_v2"] = report["classic"].get("v2")
     return report
 
 
