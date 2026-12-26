@@ -5445,6 +5445,32 @@ def page_5way():
         st.markdown(_lounge.fiveway_integrated_html(report), unsafe_allow_html=True)
         st.markdown("**📤 공유하기** — 아래 버튼으로 결과 문구를 복사하거나 카톡·문자로 바로 보내세요.")
         _render_html_frame(_lounge.share_button_html(report["integrated"]["share_text"]), height=118, auto=False)
+        # 2026-12-26 바이럴 좋아요·공유 엔진: 단톡방 공유 문구 + 1080 카드 + ❤️ 복 받아가기
+        _int5 = report["integrated"]
+        _y27 = _int5.get("year2027") or {}
+        _common5 = _int5.get("common") or []
+        _caut5 = _int5.get("cautions") or []
+        _share5 = _int5["share_text"] + "\n👉 3초 무료 내 띠 확인: " + _lounge.PWA_URL
+        _c_theme5 = _common5[0].get("theme", "") if _common5 else ""
+        _c_theme5b = _common5[1].get("theme", "") if len(_common5) > 1 else ""
+        _caution5 = _caut5[0].get("theme", "") if _caut5 else ""
+        _three5 = (_y27.get("three_lines") or [""])[0]
+        _render_html_frame(
+            _lounge.viral_share_html(
+                _share5,
+                share_title="나운명리 5대 통합 사주풀이",
+                card_eyebrow="5대 통합 사주풀이 · 2027 정미년",
+                card_title=f"2027 정미년 · {_y27.get('grade', '')}",
+                card_sub=f"5대 통합 종합 {_int5.get('overall', '')}점 · 2027 {_y27.get('score', '')}점",
+                card_body=f"공통 강점 ① {_c_theme5} ② {_c_theme5b} · 주의 {_caution5}",
+                card_body2=str(_three5).split(".")[0],
+                card_kind="fiveway",
+                heading="내 5대 통합 풀이, 가족·친구에게 보여 주세요",
+                desc="카톡 단톡방·밴드·문자로 한 번에 보내세요. 보낸 사람도 복 받아 가세요.",
+                invite_line="💛 가족·친구도 무료로 5대 통합 풀이를 볼 수 있어요",
+            ),
+            height=900,
+        )
     for _i, _key in enumerate(["classic", "modern", "astro", "numero", "mulsang"], start=1):
         with tabs[_i]:
             st.markdown(_lounge.fiveway_system_html(report[_key]), unsafe_allow_html=True)
@@ -5663,6 +5689,25 @@ def page_home():
         go("top7")
     if st.button("🐑 2027년 내 띠 운세 · 합일까 주의일까? 무료로 보기", type="primary", use_container_width=True, key="stay_tti2027"):
         go("tti2027")
+
+    # 2026-12-26 바이럴 좋아요·공유 엔진: 홈에서 바로 가족·친구 단톡방 공유 + ❤️ 복 받아가기
+    _render_html_frame(
+        _lounge.viral_share_html(
+            "2027 정미년, 내 띠는 합일까 주의일까? 3초 무료 확인 👉 " + _lounge.PWA_URL
+            + "\n오늘의 운세·내 사주 풀이도 무료 — 29년 명리 나운명리",
+            share_title="나운명리 · 2027 무료 운세",
+            card_eyebrow="2027 정미년 · 무료 운세",
+            card_title="2027 내 띠, 합일까 주의일까?",
+            card_sub="3초 무료 확인 · 오늘의 운세 · 사주 풀이",
+            card_body="29년 경력 나운명리가 2027 정미년 띠별 흐름과 오늘의 운세를 무료로 풀어 드려요.",
+            card_body2="가입 없이 3초, 가족·친구 띠도 함께 확인해 보세요.",
+            card_kind="home",
+            heading="가족·친구 단톡방에 나운명리를 전해 주세요",
+            desc="카톡 단톡방·밴드·문자로 한 번에 보내세요. 보낸 사람도 복 받아 가세요.",
+            invite_line="💛 친구·가족 초대 문구: “2027년 내 띠 운세 무료로 봐. 3초면 돼 — 나운명리”",
+        ),
+        height=900,
+    )
 
     # 회원 기준·혜택 안내: 가입 완료 계정만 회원 혜택을 받는다.
     if is_current_member():
@@ -6165,6 +6210,19 @@ def _branch_relation(a, b):
         return ("파", 3)
     return ("무난한 흐름", 3)
 
+
+def _tti2027_relation_label(reason):
+    """띠별 2027 관계 근거 문구를 55+ 단톡방 공유용 짧은 말로 바꾼다."""
+    r = str(reason or "")
+    if any(k in r for k in ("육합", "삼합", "방합", "상생", "비화")):
+        return "합이 드는 띠"
+    if any(k in r for k in ("충", "해", "파", "형", "원진")):
+        return "한 번 살펴볼 띠"
+    if "본명년" in r or "본인" in r:
+        return "내 띠의 해"
+    return "무난한 띠"
+
+
 def page_tti2027():
     nav_bar()
     st.markdown(
@@ -6194,6 +6252,28 @@ def page_tti2027():
         "1월이나 2월 초에 태어났다면 앞 해 띠일 수 있어요.</div>"
         f"<div style='color:#e5e7eb;font-size:14.5px;line-height:1.75;margin-top:12px;text-align:left;'>{cur[5]}</div></div>",
         unsafe_allow_html=True)
+    # 2026-12-26 바이럴 좋아요·공유 엔진: 55+ 카톡 단톡방 원탭 공유 + 1080 카드 + ❤️ 복 받아가기
+    _tti_rel = _tti2027_relation_label(cur[3])
+    _tti_share = (
+        f"2027 정미년, 나는 {cur[0]} · {_tti_rel}래요! 2027 키워드 — {cur[4]}. "
+        f"너는 어떤 띠야? 3초 무료 확인 👉 {_lounge.PWA_URL}"
+    )
+    _render_html_frame(
+        _lounge.viral_share_html(
+            _tti_share,
+            share_title=f"나운명리 · 2027 {cur[0]} 운세",
+            card_eyebrow="2027 정미년 · 띠별 운세",
+            card_title=f"{cur[0]} · {_tti_rel}",
+            card_sub=f"2027 정미년 · {cur[3]}",
+            card_body=cur[4],
+            card_body2=cur[5],
+            card_kind="zodiac2027",
+            heading=f"{cur[0]} 2027 결과, 가족·친구 단톡방에 보여 주세요",
+            desc="카톡 단톡방·밴드·문자로 한 번에 보내세요. 보낸 사람도 복 받아 가세요.",
+            invite_line="💛 가족·친구 띠도 3초면 확인돼요 — 단톡방에 한 번 눌러 보내 보세요",
+        ),
+        height=900,
+    )
     st.markdown("### 🐍 내 띠 한눈에 고르기 — 12띠")
     cols = st.columns(4)
     for i, item in enumerate(TTI2027):

@@ -621,6 +621,196 @@ window.addEventListener('load', postHeight); setTimeout(postHeight,200); setInte
 
 
 # ==========================================================
+# 2026-12-26 바이럴 좋아요·공유 카드 엔진 (단톡방 공유 + 1080 카드 이미지 + ❤️ 복 받아가기)
+# - 55세 이상 모바일 사용자를 위한 큰 글씨·고대비 원탭 공유 컴포넌트
+# - 타인 수를 지어내지 않는다: localStorage 누적값만 "내가 담은 복 N번"으로 표시
+# - 전화·계좌·실명·이메일 등 개인정보는 넣지 않는다 (공개 URL만 사용)
+# ==========================================================
+def viral_share_html(share_text, share_title="나운명리 · 2027 무료 운세",
+                     card_eyebrow="2027 정미년 · 나운명리",
+                     card_title="", card_sub="", card_body="", card_body2="", card_kind="share",
+                     heading="이 결과, 가족·친구에게 보여 주세요",
+                     desc="카톡 단톡방·밴드·문자로 한 번에 보내세요. 3초면 확인돼요.",
+                     invite_line="", pwa_url=PWA_URL):
+    """원탭 공유(공유 문구 복사·공유 시트·1080 카드 PNG·링크 복사·❤️ 복 받아가기) HTML 컴포넌트."""
+    tx = _esc(share_text)
+    heading_h = _esc(heading)
+    desc_h = _esc(desc)
+    invite_h = ("<p class='nv-invite'>" + _esc(invite_line) + "</p>") if invite_line else ""
+    js_text = _json.dumps(share_text, ensure_ascii=False).replace("</", "<\\/")
+    js_title = _json.dumps(share_title, ensure_ascii=False).replace("</", "<\\/")
+    js_pwa = _json.dumps(pwa_url, ensure_ascii=False).replace("</", "<\\/")
+    card = {
+        "eyebrow": card_eyebrow, "title": card_title, "sub": card_sub,
+        "body": card_body, "body2": card_body2, "kind": card_kind,
+    }
+    js_card = _json.dumps(card, ensure_ascii=False).replace("</", "<\\/")
+    return r"""<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  *{box-sizing:border-box} html,body{margin:0;padding:0;background:transparent;font-family:'Pretendard','Noto Sans KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif;color:#f8f1e0}
+  .nv-wrap{padding:4px 0 6px}
+  .nv-card{position:relative;border-radius:20px;padding:18px 15px 16px;border:1.6px solid rgba(244,217,152,.7);background:radial-gradient(circle at 50% 0%,rgba(230,193,122,.18),transparent 62%),linear-gradient(165deg,#1b2d5e,#0b1530 70%);box-shadow:0 12px 30px rgba(0,0,0,.5);text-align:center}
+  .nv-eyebrow{display:inline-block;margin:0 0 8px;padding:5px 13px;border-radius:999px;border:1px solid #f472b6;background:rgba(244,114,182,.12);color:#ffd6e4;font-size:14.5px;font-weight:900;line-height:1.4}
+  .nv-title{margin:0 0 6px;font-family:'Hahmlet','Nanum Myeongjo','Noto Serif KR',Georgia,serif;font-weight:800;font-size:clamp(21px,5.6vw,25px);line-height:1.38;color:#fff;letter-spacing:-.01em;word-break:keep-all}
+  .nv-desc{margin:0 0 12px;font-size:15.5px;line-height:1.6;font-weight:700;color:#e6dcc5;word-break:keep-all}
+  .nv-preview{margin:0 0 12px;padding:12px;border-radius:14px;background:linear-gradient(180deg,#fdf9ef,#f7efdd);border:1.5px solid #d6bf8f;color:#17233c;font-size:15.5px;line-height:1.62;font-weight:700;text-align:left;word-break:keep-all;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text;white-space:pre-wrap}
+  .nv-btns{display:grid;gap:8px}
+  .nv-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .nv-btn{display:flex;align-items:center;justify-content:center;min-height:56px;padding:8px 10px;border-radius:14px;font-family:inherit;font-weight:800;font-size:17px;line-height:1.3;cursor:pointer;text-align:center;border:1.5px solid #c79a45;background:linear-gradient(180deg,#16305a,#0f2240);color:#f8f1e0}
+  .nv-btn.nv-primary{min-height:62px;font-size:19.5px;background:linear-gradient(180deg,#f8e0a6,#e9c678 46%,#d4a94e);color:#1a2338;border:2px solid #fbe9bd}
+  .nv-btn:active,.nv-heart:active{transform:scale(.97)}
+  .nv-status{min-height:1.35em;margin:8px 0 0;font-size:14.5px;font-weight:800;color:#9ff0c4;line-height:1.5}
+  .nv-imgwrap{margin:10px 0 0}
+  .nv-img{display:block;width:100%;max-width:330px;margin:0 auto;border-radius:14px;border:1.5px solid #e6c17a}
+  .nv-imghint{margin:6px 0 0;font-size:13.5px;font-weight:700;color:#c9d4ea;line-height:1.5}
+  .nv-invite{margin:10px 0 0;padding:10px 12px;border-radius:14px;border:1.5px dashed rgba(230,193,112,.55);background:rgba(230,193,112,.08);color:#ffe9b8;font-size:15px;font-weight:800;line-height:1.6;word-break:keep-all}
+  .nv-heart{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;width:100%;min-height:76px;margin:10px 0 0;padding:8px 12px;border-radius:18px;border:2px solid #ff9ab5;background:radial-gradient(circle at 50% 0%,rgba(255,126,165,.18),transparent 65%),linear-gradient(180deg,#4a1731,#2a0f22);color:#fff;cursor:pointer;font-family:inherit}
+  .nv-heart-icon{font-size:26px;line-height:1.1}
+  .nv-heart-main{font-size:19px;font-weight:900;color:#ffd9e4;line-height:1.25}
+  .nv-heart-n{font-size:14px;font-weight:800;color:#ffc4d4}
+  .nv-heart.pop .nv-heart-icon{animation:nvHeartBeat .55s ease}
+  @keyframes nvHeartBeat{0%{transform:scale(1)}35%{transform:scale(1.5)}70%{transform:scale(.9)}100%{transform:scale(1)}}
+  .nv-pops{position:absolute;left:50%;bottom:96px;width:1px;height:1px;pointer-events:none}
+  .nv-pop{position:absolute;left:0;bottom:0;font-size:24px;animation:nvPop 1.1s ease-out forwards}
+  @keyframes nvPop{0%{opacity:0;transform:translate(-50%,0) scale(.6)}20%{opacity:1}100%{opacity:0;transform:translate(calc(-50% + var(--dx,0px)),-110px) scale(1.25)}}
+  .nv-toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%) translateY(16px);z-index:80;max-width:calc(100% - 24px);padding:12px 16px;border-radius:14px;background:#07101ff7;border:1.5px solid #f4d998;color:#ffe9b8;font-weight:800;font-size:15.5px;line-height:1.45;text-align:center;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s}
+  .nv-toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+  @media (max-width:359px){.nv-row{grid-template-columns:1fr}.nv-btn{font-size:16px}.nv-heart-main{font-size:18px}}
+  @media (prefers-reduced-motion:reduce){.nv-pop{display:none}.nv-heart.pop .nv-heart-icon{animation:none}}
+</style></head>
+<body>
+<div class="nv-wrap">
+<section class="nv-card" id="nvcard" data-nv-card="nv1" aria-label="공유와 공감">
+  <p class="nv-eyebrow">❤️ 공감 · 복 나눔</p>
+  <h3 class="nv-title">__HEADING__</h3>
+  <p class="nv-desc">__DESC__</p>
+  <p class="nv-preview" id="nvPreview">__TX__</p>
+  <div class="nv-btns">
+    <button type="button" class="nv-btn nv-primary" id="bShare">📤 단톡방 공유하기</button>
+    <div class="nv-row">
+      <button type="button" class="nv-btn" id="bSave">🖼️ 결과 카드 이미지 저장</button>
+      <button type="button" class="nv-btn" id="bCopy">📋 링크 복사</button>
+    </div>
+  </div>
+  <p class="nv-status" id="nvStatus" role="status" aria-live="polite"></p>
+  <div class="nv-imgwrap" id="nvImgWrap" hidden><img class="nv-img" id="nvImg" alt="공유 카드 미리보기"><p class="nv-imghint">↑ 이미지를 길게 눌러 저장하거나, 단톡방에 사진으로 보내 보세요.</p></div>
+  __INVITE__
+  <button type="button" class="nv-heart" id="bHeart" aria-pressed="false">
+    <span class="nv-heart-icon" aria-hidden="true">❤️</span>
+    <span class="nv-heart-main">복 받아가기</span>
+    <span class="nv-heart-n" id="nvHeartN">내가 담은 복 0번</span>
+  </button>
+  <div class="nv-pops" id="nvPops" aria-hidden="true"></div>
+</section>
+</div>
+<div class="nv-toast" id="nvToast" role="status" aria-live="polite"></div>
+<script>
+var TXT=__JS_TEXT__, TITLE=__JS_TITLE__, CARD=__JS_CARD__, PWA=__JS_PWA__;
+var HEART_KEY='nawoon_viral_hearts_v1';
+var SAN='"Pretendard","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR","Noto Sans CJK KR",sans-serif';
+var SER='"Hahmlet","Nanum Myeongjo","Noto Serif KR","Noto Serif CJK KR",Georgia,serif';
+var card=document.getElementById('nvcard'), st=document.getElementById('nvStatus'), toastEl=document.getElementById('nvToast');
+function say(msg){ st.textContent=msg; toastEl.textContent=msg; toastEl.classList.add('on'); if(window.__nvT)clearTimeout(window.__nvT); window.__nvT=setTimeout(function(){toastEl.classList.remove('on');},2800); }
+function heartCount(){ var n=0; try{ n=parseInt(window.localStorage.getItem(HEART_KEY)||'0',10)||0; }catch(e){ n=window.__nvMem||0; } return n>0?n:0; }
+function setHearts(n){ window.__nvMem=n; try{ window.localStorage.setItem(HEART_KEY,String(n)); }catch(e){} document.getElementById('nvHeartN').textContent='내가 담은 복 '+n+'번'; }
+setHearts(heartCount());
+function copyText(txt){
+  var ok=false;
+  try{ var ta=document.createElement('textarea'); ta.value=txt; ta.setAttribute('readonly',''); ta.style.position='fixed'; ta.style.top='0'; ta.style.left='0'; ta.style.width='1px'; ta.style.height='1px'; ta.style.opacity='0';
+    document.body.appendChild(ta); ta.focus(); ta.select(); ta.setSelectionRange(0,txt.length); ok=document.execCommand('copy'); if(ta.parentNode)ta.parentNode.removeChild(ta); }catch(e){ ok=false; }
+  if(!ok&&navigator.clipboard&&navigator.clipboard.writeText){ try{ navigator.clipboard.writeText(txt); return true; }catch(e2){} }
+  return ok;
+}
+function downloadBlob(blob,name){
+  try{ var url=URL.createObjectURL(blob); var a=document.createElement('a'); a.href=url; a.download=name; a.rel='noopener'; a.style.display='none'; document.body.appendChild(a); a.click(); setTimeout(function(){ if(a.parentNode)a.parentNode.removeChild(a); URL.revokeObjectURL(url); },1500); return true; }catch(e){ return false; }
+}
+function rr(x,cx,y,w,h,r){ var rd=Math.min(r,w/2,h/2); x.beginPath(); x.moveTo(cx+rd,y); x.lineTo(cx+w-rd,y); x.quadraticCurveTo(cx+w,y,cx+w,y+rd); x.lineTo(cx+w,y+h-rd); x.quadraticCurveTo(cx+w,y+h,cx+w-rd,y+h); x.lineTo(cx+rd,y+h); x.quadraticCurveTo(cx,y+h,cx,y+h-rd); x.lineTo(cx,y+rd); x.quadraticCurveTo(cx,y,cx+rd,y); x.closePath(); }
+function wrapText(x,text,maxW){
+  text=String(text==null?'':text).replace(/\s+/g,' ').trim(); if(!text)return [];
+  var tokens=text.split(' '),lines=[],cur='';
+  function pushChars(w){ for(var i=0;i<w.length;i++){ var ch=w.charAt(i),t=cur+ch; if(cur&&x.measureText(t).width>maxW){ lines.push(cur); cur=ch; } else cur=t; } if(cur){ lines.push(cur); cur=''; } }
+  for(var k=0;k<tokens.length;k++){ var w=tokens[k],t2=cur?cur+' '+w:w; if(x.measureText(t2).width<=maxW){ cur=t2; } else { if(cur){ lines.push(cur); cur=''; } if(x.measureText(w).width>maxW)pushChars(w); else cur=w; } }
+  if(cur)lines.push(cur); return lines;
+}
+function fitBlock(x,text,maxW,maxLines,maxSize,minSize,fontFn){
+  var size=maxSize,lines=[];
+  for(;size>=minSize;size-=4){ x.font=fontFn(size); lines=wrapText(x,text,maxW); if(lines.length<=maxLines)break; }
+  if(size<minSize){ size=minSize; x.font=fontFn(size); lines=wrapText(x,text,maxW); }
+  if(lines.length>maxLines){ lines=lines.slice(0,maxLines); var last=lines[maxLines-1]; x.font=fontFn(size); while(last.length>1&&x.measureText(last+'…').width>maxW){ last=last.slice(0,-1); } lines[maxLines-1]=last+'…'; }
+  return {size:size,lines:lines};
+}
+function drawSeal(x,cx,cy,r){
+  x.save(); x.beginPath(); x.arc(cx,cy,r+8,0,Math.PI*2); x.fillStyle='#b9463a'; x.fill();
+  var g=x.createLinearGradient(cx-r,cy-r,cx+r,cy+r); g.addColorStop(0,'#fbe9bd'); g.addColorStop(.5,'#e6c17a'); g.addColorStop(1,'#c79a45');
+  x.beginPath(); x.arc(cx,cy,r,0,Math.PI*2); x.fillStyle=g; x.fill(); x.lineWidth=3; x.strokeStyle='#fff1cf'; x.beginPath(); x.arc(cx,cy,r-11,0,Math.PI*2); x.stroke();
+  x.fillStyle='#7a1b12'; x.font='900 '+Math.round(r*1.02)+'px '+SER; x.textAlign='center'; x.textBaseline='middle'; x.fillText('복',cx,cy+3); x.restore();
+}
+function drawCard(o){
+  var W=1080,H=1080,c=document.createElement('canvas'); c.width=W; c.height=H; var x=c.getContext('2d');
+  var g=x.createLinearGradient(0,0,0,H); g.addColorStop(0,'#0e1f44'); g.addColorStop(.5,'#0b1530'); g.addColorStop(1,'#1c1028'); x.fillStyle=g; x.fillRect(0,0,W,H);
+  x.strokeStyle='rgba(230,193,112,0.07)'; x.lineWidth=2;
+  for(var i=0;i<=15;i++){ var p=i*72; x.beginPath(); x.moveTo(p,0); x.lineTo(p,H); x.stroke(); x.beginPath(); x.moveTo(0,p); x.lineTo(W,p); x.stroke(); }
+  var rg=x.createRadialGradient(W/2,40,10,W/2,40,780); rg.addColorStop(0,'rgba(230,193,112,0.30)'); rg.addColorStop(1,'rgba(230,193,112,0)'); x.fillStyle=rg; x.fillRect(0,0,W,H);
+  x.strokeStyle='#e6c17a'; x.lineWidth=4; rr(x,30,30,W-60,H-60,38); x.stroke(); x.strokeStyle='rgba(230,193,112,0.42)'; x.lineWidth=2; rr(x,48,48,W-96,H-96,28); x.stroke();
+  x.textBaseline='alphabetic'; x.textAlign='left'; x.fillStyle='#f4d998'; x.font='900 54px '+SER; x.fillText('나운명리',86,146);
+  x.fillStyle='#c9d4ea'; x.font='700 27px '+SAN; x.fillText('29년 명리 · 무료 사주 앱',86,190);
+  drawSeal(x,W-92-64,112,64);
+  var eb=String(o.eyebrow||'').trim(), ey=282;
+  if(eb){ var fs=34; x.font='800 '+fs+'px '+SAN; while(fs>20&&x.measureText(eb).width>W-260){ fs-=2; x.font='800 '+fs+'px '+SAN; } var tw=x.measureText(eb).width, pw=Math.min(W-168,tw+60); rr(x,84,ey-48,pw,70,35); x.fillStyle='rgba(230,193,112,0.16)'; x.fill(); x.lineWidth=2; x.strokeStyle='#e6c17a'; x.stroke(); x.fillStyle='#ffe9b8'; x.textAlign='left'; x.textBaseline='middle'; x.fillText(eb,114,ey-12); }
+  var top=ey+46, bottomLimit=878;
+  var bT=fitBlock(x,o.title||'',W-170,2,104,52,function(s){return '900 '+s+'px '+SER;});
+  var bS=o.sub?fitBlock(x,o.sub,W-170,2,48,28,function(s){return '800 '+s+'px '+SAN;}):null;
+  var bB=o.body?fitBlock(x,o.body,W-170,3,42,26,function(s){return '700 '+s+'px '+SAN;}):null;
+  var bB2=o.body2?fitBlock(x,o.body2,W-170,2,34,22,function(s){return '600 '+s+'px '+SAN;}):null;
+  var hT=bT.lines.length*bT.size*1.22, hS=bS?bS.lines.length*bS.size*1.36:0, hB=bB?bB.lines.length*bB.size*1.5:0, hB2=bB2?bB2.lines.length*bB2.size*1.44:0;
+  var total=hT+(bS?26+hS:0)+(bB?28+hB:0)+(bB2?22+hB2:0);
+  var y=top+Math.max(0,Math.floor((bottomLimit-top-total)/2));
+  x.textAlign='center'; x.textBaseline='alphabetic';
+  x.fillStyle='#ffffff'; x.font='900 '+bT.size+'px '+SER; for(i=0;i<bT.lines.length;i++){ x.fillText(bT.lines[i],W/2,y+bT.size*1.02); y+=bT.size*1.22; }
+  if(bS){ y+=26; x.fillStyle='#ffd166'; x.font='800 '+bS.size+'px '+SAN; for(i=0;i<bS.lines.length;i++){ x.fillText(bS.lines[i],W/2,y+bS.size*1.05); y+=bS.size*1.36; } }
+  if(bB){ y+=28; x.fillStyle='#f6f0e2'; x.font='700 '+bB.size+'px '+SAN; for(i=0;i<bB.lines.length;i++){ x.fillText(bB.lines[i],W/2,y+bB.size*1.14); y+=bB.size*1.5; } }
+  if(bB2){ y+=22; x.fillStyle='#c9d4ea'; x.font='600 '+bB2.size+'px '+SAN; for(i=0;i<bB2.lines.length;i++){ x.fillText(bB2.lines[i],W/2,y+bB2.size*1.1); y+=bB2.size*1.44; } }
+  x.strokeStyle='rgba(230,193,112,0.65)'; x.lineWidth=3; x.beginPath(); x.moveTo(110,906); x.lineTo(W-110,906); x.stroke(); x.textAlign='center';
+  var bU=fitBlock(x,'3초 무료 확인 · nawoonone.github.io/nawoon-app',W-110,1,42,24,function(s){return '900 '+s+'px '+SAN;}); x.fillStyle='#ffd166'; x.font='900 '+bU.size+'px '+SAN; x.fillText(bU.lines[0]||'',W/2,974);
+  x.fillStyle='#9fb0cc'; x.font='600 25px '+SAN; x.fillText('운세는 참고와 재미로 보는 정보예요 · AI 생성 콘텐츠 포함',W/2,1024);
+  return c;
+}
+document.getElementById('bShare').addEventListener('click',function(){
+  if(navigator.share){ try{ navigator.share({title:TITLE,text:TXT}).then(function(){ say('공유 창을 열었어요. 보낼 곳을 골라 주세요.'); },function(err){ if(err&&err.name==='AbortError')return; say(copyText(TXT)?'공유 문구와 링크를 복사했어요. 카톡 단톡방에 붙여 넣어 주세요.':'아래 공유 문구를 길게 눌러 복사해 주세요.'); }); return; }catch(e){} }
+  say(copyText(TXT)?'공유 문구와 링크를 복사했어요. 카톡 단톡방에 붙여 넣어 주세요.':'아래 공유 문구를 길게 눌러 복사해 주세요.');
+});
+document.getElementById('bCopy').addEventListener('click',function(){
+  say(copyText(PWA)?'링크가 복사되었어요. 카톡 대화창에 붙여 넣어 보세요.':'아래 공유 문구의 주소를 길게 눌러 복사해 주세요.');
+});
+document.getElementById('bSave').addEventListener('click',function(){
+  var img=document.getElementById('nvImg'), wrap=document.getElementById('nvImgWrap');
+  try{
+    var c=drawCard(CARD), dataUrl=c.toDataURL('image/png'); img.src=dataUrl; wrap.hidden=false;
+    var fname='nawoon-2027-card-'+String(CARD.kind||'share')+'.png';
+    if(c.toBlob){ c.toBlob(function(blob){
+      if(!blob){ say('결과 카드 이미지를 만들었어요. 위 이미지를 길게 눌러 저장해 주세요.'); return; }
+      var file=null; try{ file=new File([blob],fname,{type:'image/png'}); }catch(e){ file=null; }
+      if(file&&navigator.canShare&&navigator.canShare({files:[file]})&&navigator.share){
+        navigator.share({files:[file],title:'나운명리 결과 카드',text:TXT}).then(function(){ say('결과 카드를 공유 창에 담았어요.'); },function(err){ if(err&&err.name==='AbortError')return; downloadBlob(blob,fname); say('결과 카드 이미지를 저장했어요! 단톡방에 사진으로 보내 보세요.'); });
+      } else { downloadBlob(blob,fname); say('결과 카드 이미지를 저장했어요! 단톡방에 사진으로 보내 보세요.'); }
+    },'image/png'); } else { say('결과 카드 이미지를 만들었어요. 위 이미지를 길게 눌러 저장해 주세요.'); }
+  }catch(err){ say('카드 만들기에 실패했어요. 위 공유하기 버튼을 눌러 주세요.'); }
+});
+document.getElementById('bHeart').addEventListener('click',function(){
+  var btn=this, n=heartCount()+1; setHearts(n); btn.classList.remove('pop'); void btn.offsetWidth; btn.classList.add('pop'); btn.setAttribute('aria-pressed','true');
+  var wrap=document.getElementById('nvPops'), icons=['❤️','💖','💗','✨','🍀'];
+  for(var i=0;i<6;i++){ (function(i){ var s=document.createElement('span'); s.className='nv-pop'; s.textContent=icons[i%icons.length]; s.style.setProperty('--dx',(Math.round(Math.random()*120-60))+'px'); s.style.animationDelay=(i*60)+'ms'; wrap.appendChild(s); s.addEventListener('animationend',function(){ if(s.parentNode)s.parentNode.removeChild(s); }); })(i); }
+  say('복을 담아 드렸어요! 가족분께도 전해 주세요');
+});
+function postHeight(){ try{ parent.postMessage({isStreamlitMessage:true, type:"streamlit:setFrameHeight", height: Math.ceil(document.documentElement.scrollHeight)+14}, "*"); }catch(e){} }
+window.addEventListener('load',postHeight); setTimeout(postHeight,250); setInterval(postHeight,700);
+</script>
+</body></html>""".replace("__HEADING__", heading_h).replace("__DESC__", desc_h).replace("__INVITE__", invite_h).replace("__TX__", tx).replace("__JS_TEXT__", js_text).replace("__JS_TITLE__", js_title).replace("__JS_CARD__", js_card).replace("__JS_PWA__", js_pwa)
+
+
+
+# ==========================================================
 # 출석 스탬프 · 오늘의 해피 미션 (localStorage)
 # ==========================================================
 def stamps_html():
