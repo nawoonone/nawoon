@@ -5207,10 +5207,8 @@ def render_site_footer():
     """전 페이지 공통 고지 푸터 (AI 생성 참고/재미 안내, 확정 예언 아님)."""
     st.markdown(
         "<div class='nawoon-footer'>"
-        "<div class='footer-line'>☯ <b>나운명리</b> · 사주 풀이와 오늘의 운세는 <b>AI가 생성한 참고·재미 콘텐츠</b>이며, "
-        "확정된 예언이나 미래를 보장하지 않습니다.</div>"
-        "<div class='footer-line'>건강·투자·법률·재산 등 중요한 결정은 전문가 상담과 본인의 판단으로 결정해 주세요.</div>"
-        "<div class='footer-line'>전통 명리·풍수 기반 생활 참고 팁이며 의료·재무 효능을 보장하지 않습니다.</div>"
+        "<div class='footer-line'>☯ <b>나운명리</b> · 사주 풀이와 오늘의 운세는 29년 실전 사례와 AI가 정리한 참고·재미 콘텐츠이며, "
+        "확정된 미래나 결과를 보장하지 않습니다. 중요한 결정은 본인의 판단과 전문가 상담을 함께 하세요.</div>"
         f"<div class='footer-line'>문의: 카카오톡 ‘{KAKAO_CHANNEL_ID}’ · 무료 앱 https://nawoonone.github.io/nawoon-app/</div>"
         "</div>",
         unsafe_allow_html=True,
