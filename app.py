@@ -5439,6 +5439,12 @@ def page_5way():
             st.rerun()
         return
 
+    # 2026-12-26 엔진 v3: 첫 화면 히어로 — 그림으로 보는 내 사주(물상·핵심 신살·4주 십이운성·개운 처방전)
+    _v3 = report.get("v3")
+    if _v3:
+        st.markdown(_lounge.fiveway_v3_html(_v3), unsafe_allow_html=True)
+        st.markdown(_lounge.fiveway_gaewoon_html(_v3), unsafe_allow_html=True)
+
     _tab_labels = ["💎 종합 통합 해석", "📜 고전 명리", "🧭 현대 심리", "✨ 점성학", "🔢 수리학", "🌿 물상(物象)"]
     tabs = st.tabs(_tab_labels, default=_tab_labels[0])
     with tabs[0]:
@@ -5455,13 +5461,15 @@ def page_5way():
         _c_theme5b = _common5[1].get("theme", "") if len(_common5) > 1 else ""
         _caution5 = _caut5[0].get("theme", "") if _caut5 else ""
         _three5 = (_y27.get("three_lines") or [""])[0]
+        _v3top = (_v3.get("top") or [""])[0] if _v3 else ""
+        _v3nick = (_v3.get("ilju") or {}).get("nick", "") if _v3 else ""
         _render_html_frame(
             _lounge.viral_share_html(
                 _share5,
                 share_title="나운명리 5대 통합 사주풀이",
-                card_eyebrow="5대 통합 사주풀이 · 2027 정미년",
-                card_title=f"2027 정미년 · {_y27.get('grade', '')}",
-                card_sub=f"5대 통합 종합 {_int5.get('overall', '')}점 · 2027 {_y27.get('score', '')}점",
+                card_eyebrow=(_v3top + " · 2027 정미년") if _v3top else "5대 통합 사주풀이 · 2027 정미년",
+                card_title=(_v3nick or f"2027 정미년 · {_y27.get('grade', '')}"),
+                card_sub=f"2027 {_y27.get('grade', '')} · {_y27.get('score', '')}점 · 종합 {_int5.get('overall', '')}점",
                 card_body=f"공통 강점 ① {_c_theme5} ② {_c_theme5b} · 주의 {_caution5}",
                 card_body2=str(_three5).split(".")[0],
                 card_kind="fiveway",

@@ -165,6 +165,70 @@ ACCENT_CSS = """<style>
 .rv-write .rv-links a{background:#0b1530;color:#f7dc9c!important;border:1px solid var(--border-gold)}
 @media (min-width:700px){.rv-cta .rv-btns{grid-template-columns:1fr 1fr}}
 @media (max-width:360px){.rv-stats{grid-template-columns:repeat(2,1fr)}.rv-cta a{font-size:17.5px}}
+/* ===== 2026-12-26 엔진 v3 — 물상론(60갑자)·신살 47종·4주 십이운성·개운/비방/풍수 처방전 ===== */
+.v3-hero{position:relative;border-radius:22px;padding:18px 15px 16px;margin:6px 0 12px;text-align:center;background:radial-gradient(circle at 50% 0%,rgba(255,215,130,.26),transparent 62%),linear-gradient(165deg,#1b3068 0%,#0b1530 82%);border:2px solid #f2d089;box-shadow:0 16px 40px rgba(0,0,0,.55)}
+.v3-kick{display:inline-block;font-size:14px;font-weight:900;color:#14213d;background:linear-gradient(180deg,#ffe9b8,#e6c17a);border-radius:999px;padding:5px 14px;letter-spacing:.01em}
+.v3-pillar{font-size:15px;font-weight:800;color:#c9d4ea;margin:12px 0 2px}
+.v3-pillar b{font-family:var(--font-serif);font-size:20px;color:#f7dc9c;letter-spacing:.05em}
+.v3-nick{font-family:var(--font-serif);font-size:24px;font-weight:900;line-height:1.42;color:#fff;margin:6px 2px 6px;word-break:keep-all;text-shadow:0 2px 10px rgba(0,0,0,.45)}
+.v3-scene{font-size:16px;line-height:1.7;color:#ece7db;word-break:keep-all}
+.v3-char{margin:12px 0 4px;padding:10px 12px;border-radius:14px;background:rgba(230,193,122,.12);border:1px dashed rgba(230,193,122,.55);font-size:16px;font-weight:900;color:#ffe9b8;line-height:1.55;word-break:keep-all}
+.v3-badges{display:flex;flex-wrap:wrap;justify-content:center;gap:7px;margin-top:10px}
+.v3-badge{display:inline-block;font-size:14.5px;font-weight:900;color:#ffe9b8;background:rgba(11,21,48,.7);border:1.5px solid #e6c17a;border-radius:999px;padding:5px 12px;line-height:1.35}
+.v3-sec-t{display:flex;align-items:center;gap:8px;font-family:var(--font-serif);font-size:18px;font-weight:900;color:#f7dc9c;margin:16px 2px 8px}
+.v3-sec-t::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,rgba(230,193,122,.6),transparent)}
+.v3-grid2{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.v3-scene-card{border-radius:16px;padding:12px 11px;background:linear-gradient(168deg,rgba(22,39,78,.96),rgba(9,17,35,.98));border:1.5px solid rgba(230,193,122,.55);box-shadow:0 8px 20px rgba(0,0,0,.35)}
+.v3-scene-card span{display:block;font-size:14px;font-weight:900;color:#f7dc9c;margin-bottom:4px}
+.v3-scene-card p{font-size:15px;line-height:1.68;color:#ece7db;margin:0;word-break:keep-all}
+.v3-bal{margin-top:4px}
+.v3-bal-row{display:flex;align-items:center;gap:8px;margin:6px 0}
+.v3-bal-e{flex:none;width:26px;font-size:16px;font-weight:900;color:#f7dc9c;text-align:center}
+.v3-bal-bar{flex:1;height:16px;border-radius:999px;background:rgba(230,193,122,.12);border:1px solid rgba(230,193,122,.3);overflow:hidden}
+.v3-bal-bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#e6c17a,#ffe9b8)}
+.v3-bal-bar i.low{background:linear-gradient(90deg,#7a5a66,#c98a9a)}
+.v3-bal-n{flex:none;width:34px;font-size:14px;font-weight:800;color:#c9d4ea;text-align:right}
+.v3-bal-notes{margin:8px 0 0;padding:0;list-style:none}
+.v3-bal-notes li{font-size:15px;line-height:1.65;color:#ece7db;padding:6px 10px 6px 12px;margin-bottom:5px;border-left:4px solid #e6c17a;background:rgba(230,193,122,.08);border-radius:0 10px 10px 0;word-break:keep-all}
+.v3-tw-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.v3-tw-card{border-radius:14px;background:linear-gradient(170deg,rgba(26,45,99,.95),rgba(9,17,35,.98));border:1.5px solid rgba(230,193,122,.55);padding:10px 11px}
+.v3-tw-card summary{cursor:pointer;list-style:none;font-size:15px;font-weight:900;color:#ffe9b8;line-height:1.45;word-break:keep-all}
+.v3-tw-card summary::-webkit-details-marker{display:none}
+.v3-tw-card summary b{font-family:var(--font-serif);font-size:17px;color:#fff}
+.v3-tw-card summary em{font-style:normal;display:inline-block;margin-left:4px;color:#14213d;background:linear-gradient(180deg,#ffe9b8,#e6c17a);border-radius:999px;padding:1px 9px;font-size:14.5px}
+.v3-tw-card .v3-tw-energy{display:block;font-size:13px;color:#c9d4ea;margin-top:3px}
+.v3-tw-card p{font-size:14.5px;line-height:1.62;color:#ece7db;margin:6px 0 0;word-break:keep-all}
+.v3-tw-geo{font-size:14px;color:#b5bfd3;line-height:1.6;margin-top:8px}
+.v3-sal{border-radius:14px;background:linear-gradient(170deg,rgba(26,45,99,.95),rgba(9,17,35,.98));border:1.5px solid rgba(230,193,122,.5);margin:6px 0;padding:11px 12px}
+.v3-sal summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:16px;font-weight:900;color:#ffe9b8;line-height:1.45}
+.v3-sal summary::-webkit-details-marker{display:none}
+.v3-sal summary b{font-family:var(--font-serif);font-size:18px;color:#fff}
+.v3-sal summary small{font-size:13px;color:#b5bfd3;font-weight:700}
+.v3-sal summary .v3-pos{margin-left:auto;font-size:13px;font-weight:900;color:#14213d;background:linear-gradient(180deg,#ffe9b8,#e6c17a);border-radius:999px;padding:2px 9px}
+.v3-sal summary::after{content:"＋";color:#e6c17a;font-size:18px;font-weight:900}
+.v3-sal[open] summary::after{content:"－"}
+.v3-sal p{font-size:15px;line-height:1.68;color:#ece7db;margin:6px 0 0;word-break:keep-all}
+.v3-sal p b{color:#f7dc9c}
+.v3-all-sal{border-radius:16px;border:1.5px dashed rgba(230,193,122,.6);padding:12px 12px 6px;margin:10px 0 2px;background:rgba(230,193,122,.06)}
+.v3-all-sal>summary{cursor:pointer;list-style:none;font-size:16.5px;font-weight:900;color:#ffe9b8;line-height:1.5;text-align:center}
+.v3-all-sal>summary::-webkit-details-marker{display:none}
+.v3-cat{font-family:var(--font-serif);font-size:16px;font-weight:900;color:#f7dc9c;margin:12px 2px 4px}
+.v3-gw{border:2px solid #e6c17a;border-radius:22px;padding:16px 14px 14px;margin:12px 0}
+.v3-gw-sub{font-size:15px;color:#c9d4ea;margin:8px 0 2px;font-weight:800}
+.v3-gw-sub b{color:#ffe9b8}
+.v3-kv{display:flex;gap:8px;padding:8px 2px;border-bottom:1px dashed rgba(230,193,122,.25);font-size:15.5px;line-height:1.65;color:#ece7db;word-break:keep-all}
+.v3-kv span{flex:none;width:78px;font-weight:900;color:#f7dc9c;font-size:14.5px}
+.v3-kv b{color:#fff}
+.v3-ul{margin:4px 0 0;padding:0;list-style:none}
+.v3-ul li{position:relative;padding:7px 10px 7px 26px;margin-bottom:6px;border-radius:10px;background:rgba(230,193,122,.08);font-size:15.5px;line-height:1.65;color:#ece7db;word-break:keep-all}
+.v3-ul li::before{content:"✦";position:absolute;left:8px;top:7px;color:#e6c17a;font-weight:900}
+.v3-notice{font-size:13px;color:#9fb0cf;line-height:1.55;margin:8px 0 2px}
+.fw-expert{border-radius:16px;border:1.5px solid rgba(230,193,122,.5);background:rgba(11,21,48,.55);padding:10px 13px;margin:10px 0 2px}
+.fw-expert>summary{cursor:pointer;list-style:none;font-size:16px;font-weight:900;color:#ffe9b8;line-height:1.5}
+.fw-expert>summary::-webkit-details-marker{display:none}
+.fw-expert>summary::after{content:" ＋";color:#e6c17a}
+.fw-expert[open]>summary::after{content:" －"}
+@media (max-width:360px){.v3-nick{font-size:21px}.v3-grid2{grid-template-columns:1fr}.v3-tw-grid{grid-template-columns:1fr}.v3-kv span{width:68px}}
 </style>"""
 
 
@@ -443,11 +507,32 @@ _SYS_SHORT = {"classic": "고전", "modern": "현대", "astro": "점성", "numer
 _SYS_LABEL_KO = {"classic": "📜 고전 명리", "modern": "🧭 현대 심리", "astro": "✨ 점성학", "numero": "🔢 수리학", "mulsang": "🌿 물상"}
 
 
+_V3_EXPERT_PREFIX = ("①", "②", "③", "④", "⑤", "목(木)", "물상 확장",
+                     "격국과 강약", "오행 생극과 조후", "십성과 구조", "합충형·신살",
+                     "용신과 개운", "고전의 눈")
+
+
+def _is_expert_section(t):
+    return str(t).startswith(_V3_EXPERT_PREFIX)
+
+
 def fiveway_system_html(s):
-    secs = "".join(
-        f'<div class="fw-sec"><div class="fw-sec-title">{_esc(t)}</div><div class="fw-sec-body">{b}</div></div>'
-        for t, b in s.get("sections", [])
-    )
+    simple, expert = [], []
+    for t, b in s.get("sections", []):
+        if _is_expert_section(t):
+            expert.append(
+                f'<div class="fw-sec"><div class="fw-sec-title">{_esc(t)}</div><div class="fw-sec-body">{b}</div></div>'
+            )
+        else:
+            simple.append(
+                f'<div class="fw-sec"><div class="fw-sec-title">{_esc(t)}</div><div class="fw-sec-body">{b}</div></div>'
+            )
+    secs = "".join(simple)
+    if expert:
+        secs += (
+            '<details class="fw-expert"><summary>📖 전문가용 고전 근거 펼치기 (심화) — 궁통보감·자평진전·적천수·십이운성</summary>'
+            + "".join(expert) + '</details>'
+        )
     strengths = "".join(f"<li>{_esc(x)}</li>" for x in s.get("strengths", []))
     cautions = "".join(f"<li>{_esc(x)}</li>" for x in s.get("cautions", []))
     mini = "".join(
@@ -574,6 +659,157 @@ def fiveway_integrated_html(rep):
         '<div class="fw-card">'
         '<div class="fw-sec-title" style="font-size:18px;">📊 5대 체계 × 5대 영역 교차 점수표</div>'
         f'{table_html}</div>'
+    )
+
+
+def fiveway_v3_html(v3):
+    """엔진 v3 첫 화면 — 그림으로 보는 내 사주(60갑자 물상) · 4대 장면 · 오행 균형 · 4주 십이운성 · 신살 47종."""
+    if not v3:
+        return ""
+    il = v3.get("ilju") or {}
+    sal = v3.get("shinsal") or []
+    by_id = {x["id"]: x for x in sal}
+    top_ids = v3.get("top") or []
+    top_full = [by_id[i] for i in top_ids if i in by_id]
+    badges = "".join(f'<span class="v3-badge">✦ {_esc(x["name"])}</span>' for x in top_full[:5])
+
+    scenes = v3.get("scenes") or {}
+    sc = ("<div class='v3-grid2'>"
+          f'<div class="v3-scene-card"><span>💼 직업 물상</span><p>{_esc(scenes.get("job", ""))}</p></div>'
+          f'<div class="v3-scene-card"><span>💰 재물 물상</span><p>{_esc(scenes.get("money", ""))}</p></div>'
+          f'<div class="v3-scene-card"><span>💞 인연 물상</span><p>{_esc(scenes.get("love", ""))}</p></div>'
+          f'<div class="v3-scene-card"><span>🗓️ 2027 정미년 물상</span><p>{_esc(scenes.get("y2027", ""))}</p></div>'
+          '</div>')
+
+    counts = v3.get("counts") or {}
+    bal_rows = []
+    for e in ("목", "화", "토", "금", "수"):
+        c = int(counts.get(e, 0) or 0)
+        pct = 0 if c == 0 else max(10, min(100, int(c / 8 * 100)))
+        cls = ' class="low"' if c <= 1 else ""
+        bal_rows.append(
+            f'<div class="v3-bal-row"><span class="v3-bal-e">{e}</span>'
+            f'<span class="v3-bal-bar"><i{cls} style="width:{pct}%"></i></span>'
+            f'<span class="v3-bal-n">{c}개</span></div>'
+        )
+    bal_notes = "".join(f"<li>{_esc(x.get('text', ''))}</li>" for x in (v3.get("balance") or []))
+
+    tw = v3.get("twelve") or {}
+    bong = tw.get("bong") or []
+    tw_cards = []
+    for r in bong:
+        short_pos = str(r.get("pos", ""))[:1]
+        tw_cards.append(
+            f'<details class="v3-tw-card"><summary><b>{_esc(short_pos)}주</b> {_esc(r.get("branch", ""))} · '
+            f'<em>{_esc(r.get("stage", ""))}</em><span class="v3-tw-energy">{r.get("energy", 0)}점 · 탭해서 펼치기</span></summary>'
+            f'<p>🖼️ {_esc(r.get("analogy", ""))}</p>'
+            f'<p>💪 <b>강점</b> {_esc(r.get("strength", ""))}</p>'
+            f'<p>⚠️ <b>조심</b> {_esc(r.get("caution", ""))}</p></details>'
+        )
+    rhy = " → ".join(f'{str(r.get("pos", ""))[:1]}({_esc(r.get("stage", ""))})' for r in bong)
+    geo = " · ".join(f'{str(g.get("pos", ""))[:1]} {_esc(g.get("stage", ""))}' for g in (tw.get("geo") or []) if g.get("stage"))
+
+    def sal_detail(x, open_=False):
+        pos = " · ".join(x.get("pos") or [])
+        return (
+            f'<details class="v3-sal"{" open" if open_ else ""}><summary><b>{_esc(x["name"])}</b> '
+            f'<small>{_esc(x.get("hanja", ""))}</small><span class="v3-pos">{_esc(pos)}</span></summary>'
+            f'<p>📍 <b>위치</b> {_esc(pos)}</p>'
+            f'<p>💡 <b>한 줄 뜻</b> {_esc(x.get("short", ""))}</p>'
+            f'<p>💪 <b>실생활 강점</b> {_esc(x.get("strength", ""))}</p>'
+            f'<p>⚠️ <b>조심할 점</b> {_esc(x.get("caution", ""))}</p>'
+            f'<p>🗓️ <b>2027 활용법</b> {_esc(x.get("use2027", ""))}</p></details>'
+        )
+
+    top_html = "".join(sal_detail(x) for x in top_full)
+    cats = ["귀인·길신", "록·재물·명예", "매력·예술·카리스마", "변동·이동·돌파", "관계·주의·성찰"]
+    cat_html = []
+    for cat in cats:
+        items = [x for x in sal if x.get("cat") == cat]
+        if not items:
+            continue
+        cat_html.append(f'<div class="v3-cat">{_esc(cat)} · {len(items)}개</div>' + "".join(sal_detail(x) for x in items))
+    all_html = (
+        f'<details class="v3-all-sal"><summary>🗂️ 전체 신살 {len(sal)}개 모두 보기 (카테고리별 · 위치·뜻·강점·주의·2027)</summary>'
+        + "".join(cat_html) + '</details>'
+    )
+
+    return (
+        '<div class="v3-hero">'
+        '<div class="v3-kick">🖼️ 그림으로 보는 내 사주 · 물상 & 핵심 신살</div>'
+        f'<div class="v3-pillar">일주 <b>{_esc(il.get("pillar", ""))}({_esc(il.get("hangul", ""))})</b></div>'
+        f'<div class="v3-nick">{_esc(il.get("nick", ""))}</div>'
+        f'<div class="v3-scene">{_esc(il.get("scene", ""))}</div>'
+        f'<div class="v3-char">✨ 나만의 신살 캐릭터 — {_esc(v3.get("character", ""))}</div>'
+        f'<div class="v3-badges">{badges}</div>'
+        '</div>'
+
+        '<div class="fw-card">'
+        '<div class="v3-sec-t">🎬 4대 물상 장면 — 직업 · 재물 · 인연 · 2027</div>'
+        f'{sc}'
+        '</div>'
+
+        '<div class="fw-card">'
+        '<div class="v3-sec-t">🌡️ 오행 물상 균형 — 넘치면 덜어 내고, 비면 채우고</div>'
+        f'<div class="v3-bal">{"".join(bal_rows)}</div>'
+        f'<ul class="v3-bal-notes">{bal_notes}</ul>'
+        '</div>'
+
+        '<div class="fw-card">'
+        '<div class="v3-sec-t">🌱 4주 십이운성 — 인생 리듬 4단계 (일간 기준 봉법)</div>'
+        f'<div class="v3-tw-grid">{"".join(tw_cards)}</div>'
+        f'<div class="v3-tw-geo">🧭 리듬: {_esc(rhy)}</div>'
+        f'<div class="v3-tw-geo">🔁 거법(일지 기준 보조): {_esc(geo)}</div>'
+        '</div>'
+
+        '<div class="fw-card">'
+        f'<div class="v3-sec-t">✨ 핵심 신살 — 내 명식에서 찾은 {len(sal)}개 중 으뜸 {len(top_full)}개</div>'
+        f'{top_html}'
+        f'{all_html}'
+        '<p class="v3-notice">※ 신살은 사주를 이해하는 참고 창이에요. 어떤 신살도 나쁜 운을 확정하지 않습니다.</p>'
+        '</div>'
+    )
+
+
+def fiveway_gaewoon_html(v3):
+    """엔진 v3 — 오늘 바로 쓰는 개운 · 생활 비방 · 풍수 처방전."""
+    if not v3:
+        return ""
+    g = v3.get("gaewoon") or {}
+    el = g.get("el") or {}
+    fs = g.get("fengshui") or {}
+    kv = lambda k, v: f'<div class="v3-kv"><span>{_esc(k)}</span><div>{_esc(v)}</div></div>'
+    gw_rows = (
+        kv("색·패션", f'{el.get("color", "")} · {el.get("fashion", "")}')
+        + kv("음식·차", el.get("food", ""))
+        + kv("시간·계절", el.get("time", ""))
+        + kv("운동·취미", el.get("exercise", ""))
+        + kv("마음 습관", el.get("habit", ""))
+        + kv("피할 것", g.get("gi_avoid", ""))
+        + kv("조후 팁", g.get("johu_tip", ""))
+    )
+    bubang = "".join(f"<li>{_esc(x)}</li>" for x in (g.get("bubang") or []))
+    fs_rows = (
+        kv("길방위", fs.get("good", "")) + kv("주의 방위", fs.get("bad", ""))
+        + kv("현관", fs.get("entry", "")) + kv("침실", fs.get("bed", ""))
+        + kv("책상·일터", fs.get("desk", "")) + kv("부엌·거실", fs.get("kitchen", ""))
+        + kv("2027 특별", fs.get("p2027", ""))
+    )
+    rx = "".join(f'<li><b>{_esc(x.get("name", ""))}</b> — {_esc(x.get("text", ""))}</li>' for x in (g.get("rx") or []))
+    return (
+        '<div class="v3-hero v3-gw">'
+        '<div class="v3-kick">🧭 오늘 바로 쓰는 개운 · 생활 비방 · 풍수 처방전</div>'
+        f'<div class="v3-gw-sub">내 용신 <b>{_esc(g.get("yong", ""))}</b> · 희신 <b>{_esc(g.get("hee", ""))}</b> · 기신 <b>{_esc(g.get("gi", ""))}</b> · 조후 <b>{_esc(g.get("johu", ""))}</b></div>'
+        '<div class="v3-sec-t">① 실질 개운 — 생활·습관·타이밍</div>'
+        f'{gw_rows}'
+        '<div class="v3-sec-t">② 전통 생활 비방 — 집에서 바로 실천</div>'
+        f'<ul class="v3-ul">{bubang}</ul>'
+        f'<p class="v3-notice">{_esc(g.get("notice", ""))}</p>'
+        '<div class="v3-sec-t">③ 풍수 대안 — 집·방·사무실 배치</div>'
+        f'{fs_rows}'
+        '<div class="v3-sec-t">④ 신살별 맞춤 처방 — 이 기운을 이렇게 풀면 복이 돼요</div>'
+        f'<ul class="v3-ul">{rx}</ul>'
+        '</div>'
     )
 
 

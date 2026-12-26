@@ -23,6 +23,11 @@ try:  # 나운명리 정통 고전 심층 풀이(1차) — Drive 고전 17편 + 
 except Exception:  # pragma: no cover
     _cv2 = None
 
+try:  # 나운명리 엔진 v3 — 물상론(60갑자) · 신살 47종 · 4주 십이운성 · 개운/비방/풍수 처방전
+    import nawoon_v3 as _v3
+except Exception:  # pragma: no cover
+    _v3 = None
+
 THEMES = ["재물", "일·커리어", "관계·연애", "건강·활력", "학습·성장"]
 SYSTEM_ORDER = ["classic", "modern", "astro", "numero", "mulsang"]
 SYSTEM_META = {
@@ -1083,6 +1088,19 @@ def build_report(row, G, pillars=None, has_hour=True, birth_label=None):
     report["has_hour"] = bool(has_hour)
     report["systems"] = [report[k] for k in SYSTEM_ORDER]
     report["classic_v2"] = report["classic"].get("v2")
+
+    # 나운명리 엔진 v3 — 물상론 × 신살 × 12운성 × 개운 처방전 (첫 화면 히어로)
+    v3 = None
+    if _v3 is not None:
+        try:
+            v3 = _v3.compute(wrow, G)
+        except Exception:
+            v3 = None
+    report["v3"] = v3
+    if v3:
+        _line = v3["share"]["line"]
+        report["integrated"]["share_text"] = _line + "\n" + report["integrated"]["share_text"]
+        report["share_line"] = _line
     return report
 
 
