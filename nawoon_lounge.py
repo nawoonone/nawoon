@@ -168,7 +168,7 @@ ACCENT_CSS = """<style>
 /* ===== 2026-12-26 엔진 v3 — 물상론(60갑자)·신살 47종·4주 십이운성·개운/비방/풍수 처방전 ===== */
 .v3-hero{position:relative;border-radius:22px;padding:18px 15px 16px;margin:6px 0 12px;text-align:center;background:radial-gradient(circle at 50% 0%,rgba(255,215,130,.26),transparent 62%),linear-gradient(165deg,#1b3068 0%,#0b1530 82%);border:2px solid #f2d089;box-shadow:0 16px 40px rgba(0,0,0,.55)}
 .v3-kick{display:inline-block;font-size:14px;font-weight:900;color:#14213d;background:linear-gradient(180deg,#ffe9b8,#e6c17a);border-radius:999px;padding:5px 14px;letter-spacing:.01em}
-.v3-pillar{font-size:15px;font-weight:800;color:#c9d4ea;margin:12px 0 2px}
+.v3-pillar{font-size:15px;font-weight:800;color:#e6ecf7;margin:12px 0 2px}
 .v3-pillar b{font-family:var(--font-serif);font-size:20px;color:#f7dc9c;letter-spacing:.05em}
 .v3-nick{font-family:var(--font-serif);font-size:24px;font-weight:900;line-height:1.42;color:#fff;margin:6px 2px 6px;word-break:keep-all;text-shadow:0 2px 10px rgba(0,0,0,.45)}
 .v3-scene{font-size:16px;line-height:1.7;color:#ece7db;word-break:keep-all}
@@ -214,7 +214,7 @@ ACCENT_CSS = """<style>
 .v3-all-sal>summary::-webkit-details-marker{display:none}
 .v3-cat{font-family:var(--font-serif);font-size:16px;font-weight:900;color:#f7dc9c;margin:12px 2px 4px}
 .v3-gw{border:2px solid #e6c17a;border-radius:22px;padding:16px 14px 14px;margin:12px 0}
-.v3-gw-sub{font-size:15px;color:#c9d4ea;margin:8px 0 2px;font-weight:800}
+.v3-gw-sub{font-size:15px;color:#e6ecf7;margin:8px 0 2px;font-weight:800}
 .v3-gw-sub b{color:#ffe9b8}
 .v3-kv{display:flex;gap:8px;padding:8px 2px;border-bottom:1px dashed rgba(230,193,122,.25);font-size:15.5px;line-height:1.65;color:#ece7db;word-break:keep-all}
 .v3-kv span{flex:none;width:78px;font-weight:900;color:#f7dc9c;font-size:14.5px}
@@ -222,7 +222,7 @@ ACCENT_CSS = """<style>
 .v3-ul{margin:4px 0 0;padding:0;list-style:none}
 .v3-ul li{position:relative;padding:7px 10px 7px 26px;margin-bottom:6px;border-radius:10px;background:rgba(230,193,122,.08);font-size:15.5px;line-height:1.65;color:#ece7db;word-break:keep-all}
 .v3-ul li::before{content:"✦";position:absolute;left:8px;top:7px;color:#e6c17a;font-weight:900}
-.v3-notice{font-size:13px;color:#9fb0cf;line-height:1.55;margin:8px 0 2px}
+.v3-notice{font-size:13px;color:#d6dfef;line-height:1.55;margin:8px 0 2px}
 .fw-expert{border-radius:16px;border:1.5px solid rgba(230,193,122,.5);background:rgba(11,21,48,.55);padding:10px 13px;margin:10px 0 2px}
 .fw-expert>summary{cursor:pointer;list-style:none;font-size:16px;font-weight:900;color:#ffe9b8;line-height:1.5}
 .fw-expert>summary::-webkit-details-marker{display:none}

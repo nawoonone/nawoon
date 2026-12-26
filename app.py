@@ -1277,6 +1277,130 @@ st.markdown(
 # 2026-12-24 전면 개편: 프리미엄 딥네이비 + 금빛 + 따뜻한 아이보리 라운지 스타일 (기존 테마 위에 얹음)
 st.markdown(_lounge.ACCENT_CSS, unsafe_allow_html=True)
 
+# 2026-12-26 긴급 가독성·가림 수정: 5대 통합 탭(비활성 탭이 어두운 글씨로 사라지던 문제) +
+# 하단 고정 배너 슬림화(46px) · 하단 내비 대비 상향 · 본문 가림 방지 자동 숨김.
+# ACCENT_CSS 뒤에 와야 같은 !important 규칙에서 우선한다.
+FIX_CSS_20261226 = """<style>
+  /* ===== 5대 통합 풀이 탭: 비활성도 초고대비 크림색, 줄바꿈으로 6개 탭이 한눈에 (가로 스크롤 > 화살표 제거) ===== */
+  div[data-testid="stTabs"] [role="tablist"]{
+    flex-wrap:wrap !important; overflow:visible !important; height:auto !important;
+    gap:8px !important; padding:0 0 4px !important; border-bottom:none !important;
+  }
+  div[data-testid="stTabs"] [role="tab"]{
+    flex:1 1 calc(33.333% - 8px) !important; width:auto !important; min-width:0 !important;
+    height:auto !important; min-height:52px !important;
+    align-items:center !important; justify-content:center !important;
+    margin:0 !important; padding:7px 6px !important; border-radius:13px !important;
+    border:1.5px solid rgba(244,217,152,.70) !important;
+    background:linear-gradient(180deg,#17294f 0%,#0e1a34 100%) !important;
+    color:#f7efdc !important; white-space:normal !important; text-align:center !important;
+    box-shadow:0 2px 8px rgba(0,0,0,.35) !important; opacity:1 !important;
+  }
+  div[data-testid="stTabs"] [role="tab"] [data-testid="stMarkdownContainer"],
+  div[data-testid="stTabs"] [role="tab"] [data-testid="stMarkdownContainer"] p{
+    color:#f7efdc !important; font-size:15.5px !important; font-weight:800 !important;
+    line-height:1.3 !important; margin:0 !important; white-space:normal !important; word-break:keep-all;
+  }
+  div[data-testid="stTabs"] [role="tab"][aria-selected="true"]{
+    background:linear-gradient(180deg,#ffe9b8 0%,#e6c17a 100%) !important;
+    border-color:#fbe9bd !important; color:#14213d !important;
+    box-shadow:0 4px 14px rgba(230,193,122,.40) !important;
+  }
+  div[data-testid="stTabs"] [role="tab"][aria-selected="true"] [data-testid="stMarkdownContainer"],
+  div[data-testid="stTabs"] [role="tab"][aria-selected="true"] [data-testid="stMarkdownContainer"] p{
+    color:#14213d !important;
+  }
+  div[data-testid="stTabs"] [role="tab"]:hover{ border-color:#ffe9b8 !important; }
+  div[data-testid="stTabs"] .react-aria-SelectionIndicator{ display:none !important; }
+  div[data-testid="stTabs"] [data-testid="stTabPanel"]{ padding-top:12px !important; }
+  @media (max-width:520px){
+    div[data-testid="stTabs"] [role="tab"]{ flex:1 1 calc(50% - 8px) !important; }
+  }
+
+  /* ===== 하단 내비게이션: 비활성 라벨도 4.5:1 이상(연한 크림), 높이 슬림 ===== */
+  .nawoon-bottom-nav{ min-height:66px !important; padding:4px 2px calc(4px + env(safe-area-inset-bottom,0px)) !important; }
+  .nawoon-nav-link{ color:#d6dfef !important; }
+  .nawoon-nav-link span{ font-size:13px !important; font-weight:700 !important; }
+  .nawoon-nav-link svg{ width:21px !important; height:21px !important; }
+  .nawoon-nav-link.active{ color:#ffe9b8 !important; }
+
+  /* ===== 하단 고정 CTA: 64px → 46px 슬림 바 ===== */
+  .nawoon-sticky-cta{
+    min-height:46px !important; height:46px !important;
+    bottom:calc(70px + env(safe-area-inset-bottom,0px)) !important;
+    padding:3px 46px 3px 12px !important; border-radius:13px !important; gap:6px !important;
+    transition:transform .22s ease, opacity .22s ease !important;
+  }
+  .nawoon-sticky-cta-copy small{ display:none !important; }
+  .nawoon-sticky-cta-copy strong{
+    font-size:14.5px !important; line-height:1.25 !important;
+    white-space:nowrap !important; overflow:hidden !important; text-overflow:ellipsis !important;
+  }
+  .nawoon-sticky-cta-main{
+    min-height:36px !important; height:36px !important; padding:0 11px !important;
+    font-size:14.5px !important; border-radius:10px !important;
+  }
+  .st-key-nawoon_cta_close{ bottom:calc(76px + env(safe-area-inset-bottom,0px)) !important; width:38px !important; }
+  .st-key-nawoon_cta_close button{
+    width:34px !important; height:34px !important; min-height:34px !important;
+    font-size:15px !important; padding:0 !important;
+  }
+  /* 본문을 내려 읽는 동안에는 배너가 텍스트를 덮지 않도록 아래로 숨긴다 */
+  html.nw-cta-hidden .nawoon-sticky-cta{
+    opacity:0 !important; pointer-events:none !important;
+    transform:translateX(-50%) translateY(26px) !important;
+  }
+  html.nw-cta-hidden .st-key-nawoon_cta_close{ opacity:0 !important; pointer-events:none !important; }
+  /* 본문 끝이 배너·내비에 가리지 않도록 넉넉한 하단 여백 */
+  .block-container{ padding-bottom:calc(196px + env(safe-area-inset-bottom,0px)) !important; }
+</style>"""
+st.markdown(FIX_CSS_20261226, unsafe_allow_html=True)
+
+# 하단 CTA 자동 숨김 컨트롤러 (같은 출처 srcdoc iframe → 부모 문서의 스크롤을 감시)
+# - 아래로 내려 읽을 때: 숨김 / 위로 올릴 때: 잠시 표시(2.5초 뒤 자동 숨김) / 페이지 끝 근처: 표시
+CTA_SCROLL_JS = """<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="margin:0"><script>
+(function(){
+  try{
+    var doc = window.parent.document;
+    var root = doc.documentElement;
+  }catch(e){ return; }
+  var lastY = 0, bound = null, upTimer = null;
+  function scroller(){
+    return doc.querySelector('section.stMain') || doc.querySelector('[data-testid="stMain"]') || doc.scrollingElement || doc.documentElement;
+  }
+  function setHidden(h){
+    if (root.classList.contains('nw-cta-hidden') !== h) root.classList.toggle('nw-cta-hidden', h);
+  }
+  function clearUp(){ if (upTimer) { clearTimeout(upTimer); upTimer = null; } }
+  function onScroll(){
+    var sc = scroller(); if (!sc) return;
+    var y = sc.scrollTop || 0;
+    var max = (sc.scrollHeight || 0) - (sc.clientHeight || 0);
+    var nearEnd = max > 0 && (max - y) < 420;
+    if (nearEnd) { clearUp(); setHidden(false); lastY = y; return; }
+    if (y <= 24) { clearUp(); setHidden(true); lastY = y; return; }
+    if (y > lastY + 8) { clearUp(); setHidden(true); }
+    else if (y < lastY - 8) {
+      setHidden(false); clearUp();
+      upTimer = setTimeout(function(){ setHidden(true); }, 2500);
+    }
+    lastY = y;
+  }
+  function bind(){
+    var sc = scroller();
+    if (sc && sc !== bound){
+      if (bound) { try{ bound.removeEventListener('scroll', onScroll); }catch(e){} }
+      bound = sc;
+      bound.addEventListener('scroll', onScroll, {passive:true});
+      lastY = bound.scrollTop || 0;
+      onScroll();
+    }
+  }
+  bind();
+  setInterval(function(){ bind(); onScroll(); }, 800);
+})();
+</script></body></html>"""
+
 
 def _render_html_frame(html_str, height=1200, auto=True):
     """순수 HTML5/CSS/JS 컴포넌트를 iframe으로 렌더링한다.
@@ -4918,6 +5042,11 @@ def _render_bottom_cta():
     if st.button("✕", key="nawoon_cta_close", help="이 배너 닫기"):
         st.session_state["hide_nawoon_cta"] = True
         st.rerun()
+    # 스크롤 방향 감지 → 본문 열람 중 배너 자동 숨김 (높이 0 iframe, 화면에는 보이지 않음)
+    try:
+        components.html(CTA_SCROLL_JS, height=0, scrolling=False)
+    except Exception:
+        pass
 
 
 def nav_bar():
