@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0f17">
+<title>나운명리 투자 봇 · 스마트폰</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='42' fill='%2322c55e'/></svg>">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b0f17;color:#e8edf5;font-family:-apple-system,'Malgun Gothic',sans-serif;padding:12px;max-width:900px;margin:auto}
+.card{background:#121826;border:1px solid #232c40;border-radius:14px;padding:14px;margin-top:12px}
+.big{font-size:42px;font-weight:900;line-height:1.1}.muted{color:#93a1b8;font-size:13px}
+.up{color:#22c55e}.down{color:#f43f5e}.side{color:#facc15}
+.light{width:64px;height:64px;border-radius:50%;flex:none;box-shadow:0 0 28px currentColor}
+.row{display:flex;gap:14px;align-items:center}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.stat{background:#0e131d;border-radius:10px;padding:10px}.stat b{display:block;font-size:20px;margin-top:4px}
+.bar{height:10px;background:#1c2536;border-radius:99px;overflow:hidden;margin-top:14px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,#f43f5e,#facc15,#22c55e);transition:width .5s}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:8px 4px;border-bottom:1px solid #1c2536;text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}tbody tr{cursor:pointer}tbody tr:active{background:#1a2336}
+.pill{padding:2px 8px;border-radius:99px;font-weight:700}.pill.up{background:#052e16}.pill.down{background:#3b0a14}.pill.side{background:#332a05}
+.scanwrap{overflow-x:auto}canvas{width:100%;height:auto;display:block}
+button{background:#1c2536;color:#e8edf5;border:1px solid #33415e;border-radius:10px;padding:10px 14px;font-size:15px;font-weight:700}
+button.on{background:#14532d;border-color:#22c55e}button.kill{background:#3b0a14;border-color:#f43f5e}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.pos{display:flex;justify-content:space-between;gap:8px;background:#0e131d;border-radius:10px;padding:10px;margin-top:8px;cursor:pointer}
+.ob{display:grid;grid-template-columns:1fr 1fr;gap:2px 18px;font-size:13px}.ob div{display:flex;justify-content:space-between}
+#status{font-size:14px;margin-top:8px}
+</style></head><body>
+<h2 style="margin:4px 0">투자 봇 <span class="muted">전체 스캔 · 모의매매 · 실주문 없음</span></h2>
+<div class="muted">스마트폰에서 이 페이지를 열어 둔 동안 스캔·자동 모의매매가 돌아요. 화면을 닫으면 멈추고, 다시 열면 이어서 해요.</div>
+
+<div class="card"><div class="row"><div id="light" class="light side" style="background:#facc15"></div>
+<div><div class="muted">종목 국면 신호등 (스캔 종목 상승/하락 비율 · 진입은 종목별 국면)</div>
+<div id="regime" class="big side">-</div><div id="score" class="muted">스캔 준비 중…</div></div></div>
+<div class="bar"><i id="scorebar" style="width:50%"></i></div>
+<div id="status">시작 중…</div>
+<div class="grid">
+<div class="stat">총자산<b id="asset">-</b></div><div class="stat">수익률<b id="ret">-</b></div>
+<div class="stat">보유 종목<b id="posCount">-</b></div><div class="stat">선택 종목 점수 / RSI<b id="selScore">-</b></div></div>
+<div id="positions"></div>
+<div class="btns"><button id="autoBtn" class="on">자동매매 ON</button>
+<button id="scanBtn">지금 스캔</button><button id="killBtn" class="kill">킬 스위치</button>
+<button id="resetBtn">초기화</button></div></div>
+
+<div class="card"><b>상승 예측 스캔 목록</b> <span class="muted">KRW 전체 중 거래대금 상위 50, 20종목 5분봉 점수 · 행 클릭 시 차트 · 3분마다 재스캔</span>
+<div class="scanwrap"><table><thead><tr><th>종목</th><th>신호</th><th>점수</th><th>가격</th><th>24h</th><th>1h</th><th>RSI</th><th>거래량비</th><th>상태</th></tr></thead>
+<tbody id="scan"><tr><td colspan="9">스캔 중…</td></tr></tbody></table></div></div>
+
+<div class="card"><b id="chartTitle">5분봉 차트</b> <span class="muted">MA5 · MA10 · MA15 · MA30 · 보유 시 진입/손절/목표 점선</span>
+<canvas id="chart" width="1100" height="420"></canvas>
+<b>호가창</b> <span class="muted" id="obTitle"></span><div class="ob" id="orderbook"></div></div>
+
+<div class="card"><b>거래 기록</b><div class="scanwrap"><table><thead><tr><th>시간</th><th>구분</th><th>종목</th><th>가격</th><th>손익</th><th>이유</th></tr></thead>
+<tbody id="trades"></tbody></table></div>
+<div class="muted" style="margin-top:10px">진입: 종목 자체 상승 국면 · 점수 55 이상 · RSI 68 이하 · 거래량비 0.7 이상 (BTC 하락이어도 종목이 상승이면 진입)<br>
+청산: 손절 -1.8% · 목표 +6% · 하락 신호 · 일일 -2% 닿으면 전량 청산 후 그날 중단 · 최대 3종목 · 종목당 10% · 쿨다운 30분 · 수수료·슬리피지 반영<br>
+모의매매 전용이라 실주문은 나가지 않고, 수익 보장은 아니에요.</div></div>
+
+<script>
+"use strict";
+const API="https://api.upbit.com/v1",FEE=.0005,SLIP=.0005,STOP=-.018,TARGET=.06,DAILY=-.02,
+RATIO=.10,MAXP=3,ENTRY=55,RSIMAX=68,COOLDOWN=1800e3,EXCLUDE=new Set(["KRW-USDT","KRW-USDC","KRW-DAI","KRW-TUSD"]);
+const $=id=>document.getElementById(id),sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const fmt=n=>n==null?"-":(+n).toLocaleString("ko-KR",{maximumFractionDigits:n<10?4:n<100?2:0});
+const pct=n=>n==null?"-":(n>=0?"+":"")+n.toFixed(2)+"%";
+let S=JSON.parse(localStorage.getItem("nawoon-bot-v1")||"null")||
+ {cash:100000,positions:{},trades:[],cooldown:{},auto:true,killed:false,day:"",dayStart:100000,selected:"KRW-BTC"};
+let scanRows=[],candles={},names={},prices={},scanning=false,lastScan=0,overall={code:"side",label:"횡보",score:0,up:0,down:0},btc={label:"-",score:0};
+const save=()=>localStorage.setItem("nawoon-bot-v1",JSON.stringify(S));
+const asset=()=>S.cash+Object.entries(S.positions).reduce((a,[m,p])=>a+p.qty*(prices[m]||p.entry),0);
+function ma(v,n){return v.length>=n?v.slice(-n).reduce((a,b)=>a+b,0)/n:null}
+function rsi(v,p=14){if(v.length<p+1)return null;let g=0,l=0;for(let i=v.length-p;i<v.length;i++){const d=v[i]-v[i-1];g+=Math.max(d,0);l+=Math.max(-d,0)}
+ if(!l)return g>0?100:50;return 100-100/(1+(g/p)/(l/p))}
+function scoreCandles(cs){const cl=cs.map(c=>c.c),vo=cs.map(c=>c.v);let score=0;
+ if(cl.length>=30){const m5=ma(cl,5),m10=ma(cl,10),m15=ma(cl,15),m30=ma(cl,30),cmp=(a,b,w)=>a>b?w:a<b?-w:0;
+  score=cmp(cl.at(-1),m30,30)+cmp(m5,m10,25)+cmp(m10,m15,20)+cmp(m15,m30,15);
+  const prev=ma(cl.slice(0,-1),5);if(prev)score+=Math.max(-10,Math.min(10,(m5-prev)/m5*10000));
+  const r=rsi(cl);if(r!=null)score+=r>=50&&r<=65?5:r<40?-5:0;}
+ const r=rsi(cl);let vr=null;if(vo.length>=23){const rec=vo.slice(-3).reduce((a,b)=>a+b,0)/3,base=vo.slice(-23,-3).reduce((a,b)=>a+b,0)/20;vr=base>0?rec/base:null}
+ if(vr!=null)score+=vr>=1.5?10:vr>=1?5:vr<.5?-5:0;
+ let mom=null;if(cl.length>=13&&cl.at(-13)>0){mom=(cl.at(-1)/cl.at(-13)-1)*100;score+=Math.max(-10,Math.min(10,mom*2))}
+ if(r!=null&&r>75)score-=15;score=Math.max(-100,Math.min(100,Math.round(score)));
+ const code=score>=35?"up":score<=-35?"down":"side";
+ return{code,label:code==="up"?"상승":code==="down"?"하락":"횡보",score,rsi:r,vol_ratio:vr,momentum_1h:mom}}
+function block(r){if(S.killed)return"일일 한도 중단";if(!S.auto)return"자동매매 OFF";
+ if(S.positions[r.market])return"보유 중";if(Object.keys(S.positions).length>=MAXP)return"최대 3종목 보유";
+ if((S.cooldown[r.market]||0)>Date.now())return"쿨다운 중";
+ if(r.code!=="up")return`종목 국면 ${r.label} (상승만 진입)`;
+ if(r.score<ENTRY)return`점수 부족 (${r.score}<${ENTRY})`;
+ if(r.rsi!=null&&r.rsi>RSIMAX)return`RSI 과열 (${r.rsi.toFixed(0)})`;
+ if(r.vol_ratio!=null&&r.vol_ratio<.7)return"거래량 부족";
+ if(r.change_rate>25)return"24h 급등 추격 주의";return null}
+let lastReq=0;
+async function fetchJson(url){for(let a=0;a<5;a++){const wait=450-(Date.now()-lastReq);if(wait>0)await sleep(wait);lastReq=Date.now();
+  let res;try{res=await fetch(url)}catch(e){if(a===4)throw e;await sleep(2000*(a+1));continue}
+  if(res.status===429){const d=Math.min(90,5*2**a);$("status").textContent=`요청 제한(429) - ${d}초 기다린 뒤 자동으로 다시 시도합니다`;await sleep(d*1000);continue}
+  if(!res.ok)throw new Error("HTTP "+res.status);return res.json()}
+ throw new Error("요청 제한(429) - 잠시 뒤 자동으로 다시 시도합니다")}
+function rollDay(){const d=new Date().toLocaleDateString("sv-SE",{timeZone:"Asia/Seoul"});
+ if(S.day!==d){S.day=d;S.dayStart=asset();S.killed=false;save()}}
+function buy(r){const budget=Math.min(asset()*RATIO,S.cash);if(budget<1000)return;
+ const price=r.price*(1+SLIP),qty=budget*(1-FEE)/price;S.cash-=budget;
+ S.positions[r.market]={entry:price,qty,name:r.name,at:Date.now()};
+ S.trades.unshift({t:Date.now(),side:"매수",market:r.market,name:r.name,price,pnl:null,reason:`종목 상승 국면 · 점수 ${r.score}`});save()}
+function sell(m,price,reason){const p=S.positions[m];if(!p)return;const fill=price*(1-SLIP);
+ const proceeds=p.qty*fill*(1-FEE),cost=p.qty*p.entry/(1-FEE),pnl=(proceeds/cost-1)*100;
+ S.cash+=proceeds;delete S.positions[m];S.cooldown[m]=Date.now()+COOLDOWN;
+ S.trades.unshift({t:Date.now(),side:"매도",market:m,name:p.name,price:fill,pnl,reason});save()}
+function checkExits(scores={}){rollDay();
+ for(const[m,p]of Object.entries({...S.positions})){const price=prices[m];if(!price)continue;const pnl=price/p.entry-1;
+  if(pnl<=STOP)sell(m,price,"손절 -1.8%");else if(pnl>=TARGET)sell(m,price,"목표 +6%");
+  else if(scores[m]!=null&&scores[m]<=-35)sell(m,price,"하락 신호")}
+ if(!S.killed&&S.dayStart>0&&asset()/S.dayStart-1<=DAILY){for(const m of Object.keys({...S.positions}))if(prices[m])sell(m,prices[m],"일일 한도 -2%");
+  S.killed=true;save()}}
+async function scan(){if(scanning)return;scanning=true;$("status").textContent="전체 종목 스캔 중…";
+ try{rollDay();
+  let markets=JSON.parse(localStorage.getItem("nawoon-markets")||"null");
+  if(!markets||Date.now()-markets.at>3600e3){const all=await fetchJson(API+"/market/all?isDetails=false");
+   markets={at:Date.now(),rows:all.filter(m=>m.market.startsWith("KRW-"))};localStorage.setItem("nawoon-markets",JSON.stringify(markets))}
+  names={};markets.rows.forEach(m=>names[m.market]=m.korean_name);
+  const codes=markets.rows.map(m=>m.market).filter(c=>!EXCLUDE.has(c));let tickers=[];
+  for(let i=0;i<codes.length;i+=100)tickers=tickers.concat(await fetchJson(API+"/ticker?markets="+codes.slice(i,i+100).join(",")));
+  tickers.forEach(t=>prices[t.market]=t.trade_price);
+  const ranked=tickers.sort((a,b)=>b.acc_trade_price_24h-a.acc_trade_price_24h).slice(0,50);
+  const rows=[];
+  for(const t of ranked.slice(0,20)){try{const raw=await fetchJson(`${API}/candles/minutes/5?market=${t.market}&count=80`);
+    const cs=raw.slice().reverse().map(c=>({o:c.opening_price,h:c.high_price,l:c.low_price,c:c.trade_price,v:c.candle_acc_trade_volume}));
+    candles[t.market]=cs;const s=scoreCandles(cs);
+    rows.push({market:t.market,name:names[t.market]||t.market,price:t.trade_price,change_rate:t.signed_change_rate*100,...s});
+   }catch(e){/* 종목 하나 실패해도 스캔 계속 */}}
+  rows.sort((a,b)=>b.score-a.score);scanRows=rows;lastScan=Date.now();
+  const up=rows.filter(r=>r.code==="up").length,down=rows.filter(r=>r.code==="down").length;
+  const sc=rows.length?Math.round(rows.reduce((a,r)=>a+r.score,0)/rows.length):0;
+  overall={code:sc>=20?"up":sc<=-20?"down":"side",label:sc>=20?"상승":sc<=-20?"하락":"횡보",score:sc,up,down};
+  const b=rows.find(r=>r.market==="KRW-BTC");if(b)btc=b;
+  checkExits(Object.fromEntries(rows.map(r=>[r.market,r.score])));
+  if(S.auto&&!S.killed)for(const r of rows){if(!block(r)){buy(r);if(Object.keys(S.positions).length>=MAXP)break}}
+  if(!candles[S.selected]&&rows[0])S.selected=rows[0].market;
+  $("status").textContent=`스캔 완료 ${new Date().toLocaleTimeString("ko-KR")} · 전체 ${codes.length}종목 중 거래대금 상위 50, ${rows.length}종목 점수 계산 · 다음 스캔 3분 뒤`;
+  await refreshSelected();render();
+ }catch(e){$("status").textContent="스캔 실패: "+e.message+" (자동으로 다시 시도해요)"}
+ scanning=false}
+async function refreshSelected(){const m=S.selected;try{
+  if(!candles[m]){const raw=await fetchJson(`${API}/candles/minutes/5?market=${m}&count=80`);
+   candles[m]=raw.slice().reverse().map(c=>({o:c.opening_price,h:c.high_price,l:c.low_price,c:c.trade_price,v:c.candle_acc_trade_volume}))}
+  const ob=await fetchJson(API+"/orderbook?markets="+m);renderOrderbook(ob[0]);
+ }catch(e){}}
+function renderOrderbook(ob){if(!ob)return;$("obTitle").textContent=(names[ob.market]||ob.market);
+ const u=ob.orderbook_units.slice(0,8);
+ $("orderbook").innerHTML=u.slice().reverse().map(x=>`<div><span class="down">매도 ${fmt(x.ask_price)}</span><span>${fmt(x.ask_size)}</span></div>`).join("")
+ +u.map(x=>`<div><span class="up">매수 ${fmt(x.bid_price)}</span><span>${fmt(x.bid_size)}</span></div>`).join("")}
+function drawChart(){const cs=candles[S.selected];const cv=$("chart"),ctx=cv.getContext("2d");
+ ctx.clearRect(0,0,cv.width,cv.height);if(!cs||!cs.length)return;
+ const hi=Math.max(...cs.map(c=>c.h)),lo=Math.min(...cs.map(c=>c.l)),pad=(hi-lo)*.08||1;
+ const X=i=>30+i*(cv.width-60)/(cs.length-1),Y=v=>20+(hi+pad-v)/(hi-lo+2*pad)*(cv.height-50),w=Math.max(3,(cv.width-60)/cs.length*.6);
+ cs.forEach((c,i)=>{ctx.strokeStyle=ctx.fillStyle=c.c>=c.o?"#22c55e":"#f43f5e";
+  ctx.beginPath();ctx.moveTo(X(i),Y(c.h));ctx.lineTo(X(i),Y(c.l));ctx.stroke();
+  ctx.fillRect(X(i)-w/2,Y(Math.max(c.o,c.c)),w,Math.max(1,Math.abs(Y(c.o)-Y(c.c))))});
+ [5,10,15,30].forEach((n,k)=>{ctx.strokeStyle=["#facc15","#38bdf8","#c084fc","#fb923c"][k];ctx.beginPath();
+  cs.forEach((c,i)=>{if(i<n-1)return;const v=ma(cs.slice(0,i+1).map(x=>x.c),n);i===n-1?ctx.moveTo(X(i),Y(v)):ctx.lineTo(X(i),Y(v))});ctx.stroke()});
+ const p=S.positions[S.selected];
+ if(p){[[p.entry,"#e8edf5","진입"],[p.entry*(1+STOP),"#f43f5e","손절"],[p.entry*(1+TARGET),"#22c55e","목표"]].forEach(([v,col,lab])=>{
+  ctx.strokeStyle=col;ctx.setLineDash([6,5]);ctx.beginPath();ctx.moveTo(30,Y(v));ctx.lineTo(cv.width-30,Y(v));ctx.stroke();ctx.setLineDash([]);
+  ctx.fillStyle=col;ctx.font="20px sans-serif";ctx.fillText(lab+" "+fmt(v),36,Y(v)-6)})}}
+function render(){const a=asset(),o=overall;
+ $("regime").textContent=o.label;$("regime").className="big "+o.code;
+ $("light").style.background=o.code==="up"?"#22c55e":o.code==="down"?"#f43f5e":"#facc15";$("light").className="light "+o.code;
+ $("score").textContent=`종목 국면 점수 ${o.score} / 100 · 상승 ${o.up}종목 / 하락 ${o.down}종목 · BTC(참고) ${btc.label} ${btc.score}`;
+ $("scorebar").style.width=((o.score+100)/2)+"%";
+ $("asset").textContent=fmt(a)+"원";const r=(a/100000-1)*100;$("ret").textContent=pct(r);$("ret").className=r>=0?"up":"down";
+ $("posCount").textContent=Object.keys(S.positions).length+" / 3";
+ const sel=scanRows.find(x=>x.market===S.selected);
+ $("selScore").textContent=sel?sel.score+" / "+(sel.rsi==null?"-":sel.rsi.toFixed(0)):"-";
+ $("autoBtn").textContent=S.killed?"일일 한도 중단":S.auto?"자동매매 ON":"자동매매 OFF";
+ $("autoBtn").className=S.auto&&!S.killed?"on":"";
+ $("positions").innerHTML=Object.entries(S.positions).map(([m,p])=>{const pr=prices[m]||p.entry,pnl=(pr/p.entry-1)*100;
+  return`<div class="pos" data-m="${m}"><span><b>${p.name}</b> <span class="muted">${m}</span><br><span class="muted">진입 ${fmt(p.entry)} · 손절 ${fmt(p.entry*(1+STOP))} · 목표 ${fmt(p.entry*(1+TARGET))}</span></span>
+  <b class="${pnl>=0?"up":"down"}">${pct(pnl)}</b></div>`}).join("")||'<div class="muted" style="margin-top:8px">보유 종목 없음 - 상승 점수 높은 종목을 자동으로 삽니다.</div>';
+ $("scan").innerHTML=scanRows.map(r=>`<tr data-m="${r.market}"><td><b>${r.name}</b><br><span class="muted">${r.market}</span></td>
+  <td><span class="pill ${r.code}">${r.label}</span></td><td><b>${r.score}</b></td><td>${fmt(r.price)}</td>
+  <td class="${r.change_rate>=0?"up":"down"}">${pct(r.change_rate)}</td><td>${pct(r.momentum_1h)}</td>
+  <td>${r.rsi==null?"-":r.rsi.toFixed(0)}</td><td>${r.vol_ratio==null?"-":r.vol_ratio.toFixed(2)+"x"}</td>
+  <td>${block(r)||'<span class="up">진입 가능</span>'}</td></tr>`).join("");
+ $("trades").innerHTML=S.trades.slice(0,30).map(t=>`<tr><td>${new Date(t.t).toLocaleString("ko-KR",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"})}</td>
+  <td class="${t.side==="매수"?"up":"down"}">${t.side}</td><td>${t.name}</td><td>${fmt(t.price)}</td>
+  <td>${t.pnl==null?"-":pct(t.pnl)}</td><td style="white-space:normal">${t.reason}</td></tr>`).join("");
+ $("chartTitle").textContent=(names[S.selected]||S.selected)+" 5분봉 차트";
+ document.querySelectorAll("[data-m]").forEach(el=>el.onclick=async()=>{S.selected=el.dataset.m;save();await refreshSelected();render()});
+ drawChart()}
+$("autoBtn").onclick=()=>{S.auto=!S.auto;save();render()};
+$("scanBtn").onclick=()=>scan();
+$("killBtn").onclick=()=>{S.auto=false;save();render();$("status").textContent="킬 스위치: 신규 진입 중단 (보유 종목 손절·목표 체크는 계속해요)"};
+$("resetBtn").onclick=()=>{if(confirm("모의 자산과 기록을 초기화할까요?")){localStorage.removeItem("nawoon-bot-v1");location.reload()}};
+async function checkLoop(){const ms=[...new Set([...Object.keys(S.positions),S.selected])];
+ try{const ts=await fetchJson(API+"/ticker?markets="+ms.join(","));ts.forEach(t=>prices[t.market]=t.trade_price);
+  checkExits();render()}catch(e){}}
+render();scan();setInterval(scan,180000);setInterval(checkLoop,15000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&Date.now()-lastScan>180000)scan()});
+</script></body></html>
