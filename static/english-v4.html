@@ -77,8 +77,8 @@ input{width:100%;border:1px solid #3a5a7d;background:#0a1624;color:#fff;border-r
     <source src="https://nawoon.onrender.com/app/static/english_media/mia_idle.mp4" type="video/mp4">
   </video>
 </section>
-<div class="status" id="status">💬 미아는 질문도 답도 한국어로 먼저 말해요. 소리가 안 나면 화면을 한 번 눌러 주세요</div>
-<div class="bubble"><div class="en" id="miaEn">안녕하세요! 저는 미아예요. 오늘 하루 어땠어요?</div><div class="ko" id="miaKo">한국어로 편하게 답해 주세요. 영어로 바꿔 드릴게요. (How was your day today?)</div><div class="hint" id="guide">👉 한국어로 편하게 답해 보세요. 그다음 영어 문장을 따라 말하면 정확도를 체크하고 다음 대화로 넘어가요.</div></div>
+<div class="status" id="status">💬 질문 → 한국어 모범 대답 → 영어 따라 말하기 순서예요. 소리가 안 나면 화면을 한 번 눌러 주세요</div>
+<div class="bubble"><div class="en" id="miaEn">안녕하세요! 저는 미아예요. 오늘 하루 어땠어요?</div><div class="ko" id="miaKo">How was your day today?</div><div class="hint" id="guide">👉 미아가 질문에 딱 맞는 대답을 한국어로 먼저 말해요. 그다음 영어 대답을 따라 말하세요. 정확히 말할 때까지 같은 문장을 반복해요.</div></div>
 
 <main>
   <section class="goal">
@@ -114,9 +114,9 @@ input{width:100%;border:1px solid #3a5a7d;background:#0a1624;color:#fff;border-r
   <div class="dockRow">
     <button class="smallBtn" id="listenBtn">🔊 다시 듣기</button>
     <button class="mic" id="micBtn" aria-label="말하기">🎙️</button>
-    <button class="smallBtn" id="autoBtn">자동 대화 켜기</button>
+    <button class="smallBtn" id="autoBtn">처음부터 다시</button>
   </div>
-  <div class="inputRow"><input id="textInput" placeholder="한국어로 답해도 돼요 (영어로 바꿔 드려요)" autocomplete="off"><button class="send" id="sendBtn">보내기</button></div>
+  <div class="inputRow"><input id="textInput" placeholder="영어로 따라 말한 문장을 써도 돼요" autocomplete="off"><button class="send" id="sendBtn">보내기</button></div>
 </div>
 <div class="toast" id="toast"></div>
 
@@ -144,6 +144,40 @@ const TOPICS={
   cards:[["Where is the station?","역이 어디예요?","Where is = 어디예요"],["I need a ticket.","표가 필요해요.","need = 필요하다"],["How long does it take?","얼마나 걸려요?","시간을 물을 때"],["Thank you for your help.","도와주셔서 감사해요.","여행 필수 인사"]],
   q:["Where do you want to travel?","어디로 여행 가고 싶으세요?"]}
 };
+
+const DIALOGUES={
+ daily:[
+  ["오늘 하루 어땠어요?","How was your day today?","저는 오늘 바빴지만 좋은 하루였어요.","I was busy today, but it was a good day."],
+  ["오늘 일찍 일어났어요?","Did you wake up early today?","네, 오늘 일찍 일어났어요.","Yes, I woke up early today."],
+  ["어제 뭐 했어요?","What did you do yesterday?","어제 일을 많이 했어요.","I worked a lot yesterday."],
+  ["내일은 뭐 할 거예요?","What will you do tomorrow?","내일은 집에서 쉴 거예요.","I will rest at home tomorrow."]],
+ food:[
+  ["가장 좋아하는 음식이 뭐예요?","What is your favorite food?","저는 매운 음식을 가장 좋아해요.","I like spicy food the most."],
+  ["배고프세요?","Are you hungry?","네, 지금 배고파요.","Yes, I am hungry now."],
+  ["이 음식 맛있어요?","Is this food delicious?","네, 이 음식은 정말 맛있어요.","Yes, this food is really delicious."],
+  ["뭐 마시고 싶으세요?","What would you like to drink?","물 한 잔 마시고 싶어요.","I would like a glass of water."]],
+ family:[
+  ["가족 이야기를 해 주세요.","Tell me about your family.","저는 가족을 정말 사랑해요.","I really love my family."],
+  ["딸은 어떤 사람이에요?","What is your daughter like?","제 딸은 친절한 사람이에요.","My daughter is a kind person."],
+  ["가족과 함께 식사해요?","Do you eat with your family?","네, 우리는 함께 식사해요.","Yes, we eat together."],
+  ["누가 그리우세요?","Who do you miss?","저는 어머니가 그리워요.","I miss my mother."]],
+ money:[
+  ["무엇을 파세요?","What do you sell?","저는 온라인으로 전자책을 팔아요.","I sell e-books online."],
+  ["이거 얼마예요?","How much is this?","이것은 만 원이에요.","This is ten thousand won."],
+  ["손님이 중요해요?","Are customers important?","네, 손님은 정말 중요해요.","Yes, customers are really important."],
+  ["올해 목표가 뭐예요?","What is your goal this year?","저는 올해 돈을 더 벌고 싶어요.","I want to earn more money this year."]],
+ health:[
+  ["오늘 몸 상태 어때요?","How do you feel today?","오늘은 조금 피곤해요.","I feel a little tired today."],
+  ["매일 걸으세요?","Do you walk every day?","네, 저는 매일 걸어요.","Yes, I walk every day."],
+  ["어젯밤 잘 주무셨어요?","Did you sleep well last night?","네, 어젯밤 잘 잤어요.","Yes, I slept well last night."],
+  ["건강을 위해 뭐 하세요?","What do you do for your health?","저는 매일 걷고 충분히 쉬어요.","I walk every day and rest enough."]],
+ travel:[
+  ["어디로 여행 가고 싶으세요?","Where do you want to travel?","저는 제주도로 여행 가고 싶어요.","I want to travel to Jeju Island."],
+  ["역이 어디예요?","Where is the station?","역은 저쪽에 있어요.","The station is over there."],
+  ["표가 필요하세요?","Do you need a ticket?","네, 표 한 장이 필요해요.","Yes, I need one ticket."],
+  ["얼마나 걸려요?","How long does it take?","한 시간쯤 걸려요.","It takes about one hour."]]
+};
+const PASS_SCORE=80;
 const FIXES=[
  [/\bi am go\b/i,"I am going / I go","go 앞에는 am을 붙이지 않아요."],
  [/\bi very tired\b/i,"I am very tired.","피곤하다는 am이 필요해요."],
@@ -155,7 +189,7 @@ const FIXES=[
  [/\bmy family is love\b/i,"I love my family.","사랑한다는 I love로 시작해요."]
 ];
 const KO_MAP={"안녕":"Hello.","감사합니다":"Thank you.","배고파요":"I am hungry.","피곤해요":"I am tired.","좋아요":"I like it.","몰라요":"I don't know.","도와주세요":"Please help me.","천천히 말해 주세요":"Please speak slowly.","다시 말해 주세요":"Please say that again.","오늘 바빴어요":"I was busy today.","돈 벌고 싶어요":"I want to earn more money."};
-let topic="daily", auto=false, listening=false, stepIdx=0, pending=null, lastMia=["How was your day today?","안녕하세요! 저는 미아예요. 오늘 하루 어땠어요? 한국어로 편하게 답해 주세요."];let greetingStarted=false,greetingDone=false;
+let topic="daily", auto=false, listening=false, stepIdx=0, pending=null, dialogueIdx=0, currentDialogue=null, attempts=0, flowStarted=false, lastMia=["How was your day today?","안녕하세요! 저는 미아예요. 오늘 하루 어땠어요? 한국어로 편하게 답해 주세요."];let greetingStarted=false,greetingDone=false;
 let state=JSON.parse(localStorage.getItem("miaV4")||"{}");
 const today=new Date().toISOString().slice(0,10);
 if(state.date!==today){state={date:today,speak:0,fix:0,best:0,xp:state.xp||0,streak:(state.lastDay&&((new Date(today)-new Date(state.lastDay))/864e5===1))?(state.streak||0)+1:1,lastDay:today};}
@@ -206,6 +240,93 @@ function miaAsksKorean(en,ko,opts){
  $("status").textContent="💬 미아가 한국어로 말하고 있어요… 끝나면 한국어로 답해 보세요";
  speak(en,ko,false,Object.assign({},opts,{onDone:()=>{$("status").textContent="🎙️ 이제 한국어로 답해 보세요 (빨간 버튼)";if(opts.onDone)opts.onDone();}}));
 }
+
+function speakSeq(parts,onDone){
+ setVideo("mia_speak_loop.mp4");
+ try{
+  speechSynthesis.cancel();
+  let finished=false;
+  const done=()=>{if(finished)return;finished=true;setVideo("mia_idle.mp4");if(onDone)onDone();};
+  parts.forEach((part,i)=>{
+   const u=new SpeechSynthesisUtterance(part.text);u.lang=part.lang;u.rate=part.rate||0.92;u.pitch=1.05;
+   const v=pickVoice(part.lang);if(v)u.voice=v;
+   if(i===parts.length-1){u.onend=done;u.onerror=done;}
+   speechSynthesis.speak(u);
+  });
+  if(!parts.length)done();
+  // 일부 브라우저에서 onend가 오지 않아도 흐름이 멈추지 않게 한다.
+  setTimeout(()=>{if(!speechSynthesis.speaking)done();},Math.max(4000,parts.reduce((n,p)=>n+p.text.length*260,0)));
+ }catch(e){setVideo("mia_idle.mp4");if(onDone)onDone();}
+}
+function showBubble(main,sub){$("miaEn").textContent=main;$("miaKo").textContent=sub||"";}
+function startDialogue(idx){
+ const list=DIALOGUES[topic];
+ dialogueIdx=((idx===undefined?dialogueIdx:idx)%list.length+list.length)%list.length;
+ const d=list[dialogueIdx];currentDialogue=d;attempts=0;flowStarted=true;
+ pending={en:d[3],ko:d[2],kind:"dialogue"};
+ lastMia=[d[3],d[2]];
+ showBubble(d[0],d[1]);
+ guide("1️⃣ 질문을 들어 보세요. 다음에 미아가 딱 맞는 대답을 한국어로 말해요.");
+ $("status").textContent="❓ 미아가 한국어로 먼저 묻고, 영어로도 물어요";
+ addMsg("mia",d[0],d[1]);
+ speakSeq([
+  {text:d[0],lang:"ko-KR",rate:0.95},
+  {text:d[1],lang:"en-US",rate:0.88}
+ ],()=>giveModelAnswer());
+}
+function giveModelAnswer(){
+ if(!currentDialogue)return;
+ const d=currentDialogue;
+ showBubble(d[2],d[3]);
+ guide("2️⃣ 한국어 모범 대답을 들었어요. 3️⃣ 이제 영어 대답을 똑같이 따라 말하세요. "+PASS_SCORE+"점 이상이면 다음 질문으로 넘어가요.");
+ $("status").textContent="🇰🇷 한국어 대답 → 🇺🇸 영어 따라 말하기";
+ addMsg("mia","딱 맞는 대답은 한국어로 “"+d[2]+"”예요.",d[3]);
+ speakSeq([
+  {text:"딱 맞는 대답은 한국어로, "+d[2],lang:"ko-KR",rate:0.95},
+  {text:"이제 영어로 따라 말해 보세요.",lang:"ko-KR",rate:0.95},
+  {text:d[3],lang:"en-US",rate:0.72}
+ ],()=>{setTimeout(()=>startListen(d[3],null,true),500);});
+}
+function repeatModelAnswer(reason){
+ if(!pending)return;
+ const en=pending.en,ko=pending.ko;
+ showBubble(ko,en);
+ guide("🔁 "+(reason||"아직 정확하지 않아요.")+" 한국어 대답을 다시 듣고, 영어 문장을 정확히 따라 말하세요. ("+(attempts+1)+"번째 도전)");
+ $("status").textContent="🔁 정확히 말할 때까지 같은 문장 반복";
+ speakSeq([
+  {text:"다시 해 볼게요. 한국어로, "+ko,lang:"ko-KR",rate:0.95},
+  {text:"영어로 따라 말해 보세요.",lang:"ko-KR",rate:0.95},
+  {text:en,lang:"en-US",rate:0.62}
+ ],()=>{setTimeout(()=>startListen(en,pending?pending.scoreEl:null,true),500);});
+}
+function evaluateAttempt(final,scoreEl){
+ if(!pending)return;
+ const target=pending.en,ko=pending.ko,kind=pending.kind;
+ attempts++;
+ const sc=similarity(target,final);
+ const norm=s=>s.toLowerCase().replace(/[^a-z0-9 ]/g,"").split(/\s+/).filter(Boolean);
+ const heard=norm(final),want=norm(target);
+ const missed=want.filter(w=>!heard.includes(w));
+ state.speak++;state.xp+=sc>=PASS_SCORE?20:10;if(sc>state.best)state.best=sc;save();
+ if(scoreEl){scoreEl.textContent=(sc>=PASS_SCORE?"🎉 ":"💪 ")+sc+"점 · 들은 말: "+final+(missed.length?" · 빠진 단어: "+missed.join(", "):"");
+  scoreEl.className="score "+(sc>=PASS_SCORE?"ok":"no");}
+ addMsg("me",final,"정확도 "+sc+"점"+(missed.length?" · 빠진 단어: "+missed.join(", "):""));
+ if(sc>=PASS_SCORE){
+  toast("✅ 정확도 "+sc+"점! 정확히 말했어요.");
+  guide("✅ "+sc+"점 통과! 다음 질문으로 넘어가요.");
+  $("status").textContent="✅ 통과! 다음 질문 준비 중";
+  const wasDialogue=(kind==="dialogue");
+  pending=null;
+  speakSeq([
+   {text:"정확히 말했어요. 잘했어요!",lang:"ko-KR",rate:0.95},
+   {text:"Great job!",lang:"en-US",rate:0.88}
+  ],()=>{if(wasDialogue)setTimeout(()=>startDialogue(dialogueIdx+1),600);});
+ }else{
+  toast("💪 정확도 "+sc+"점. 정확히 말할 때까지 반복해요.");
+  const reason=missed.length?sc+"점이에요. 빠진 단어는 "+missed.join(", ")+"예요.":sc+"점이에요.";
+  setTimeout(()=>repeatModelAnswer(reason),500);
+ }
+}
 function addMsg(who,text,sub){
  const d=document.createElement("div");d.className="msg "+who;d.textContent=text;
  if(sub){const s=document.createElement("small");s.textContent=sub;d.appendChild(s);}
@@ -218,16 +339,11 @@ function addFix(title,right,why){
  $("chat").appendChild(d);
 }
 function guide(t){const g=$("guide");if(g)g.textContent=t;}
-function nextDialogue(){
- const t=TOPICS[topic];const c=t.cards[stepIdx%t.cards.length];stepIdx++;
- pending=null;
- miaAsksKorean(c[0],"다음 대화예요. "+c[1]+" 한국어로 답해 보세요.");
-}
+function nextDialogue(){startDialogue(dialogueIdx+1);}
 function checkAndNext(en,ko){
- pending={en:en,ko:ko||""};
- guide("🎯 정확도 체크: 아래 빨간 버튼을 누르고 이 영어 문장을 따라 말하세요 → "+en);
- speak(en,"따라 말해 보세요. 60점 이상이면 다음 대화로 넘어가요.",true);
- setTimeout(()=>startListen(en,null,true),1600);
+ pending={en:en,ko:ko||"",kind:"card"};attempts=0;
+ guide("🎯 한국어 대답을 듣고 영어 문장을 따라 말하세요. "+PASS_SCORE+"점 이상이면 통과예요 → "+en);
+ repeatModelAnswer("시작해 볼게요.");
 }
 function replyFor(text){
  const t=text.toLowerCase();
@@ -245,7 +361,11 @@ function replyFor(text){
 }
 function handleUser(raw){
  const text=(raw||"").trim();if(!text)return;
- addMsg("me",text);state.speak++;state.xp+=10;
+ if(pending){
+   if(/[가-힣]/.test(text)){addMsg("me",text);toast("영어 문장을 따라 말해 주세요.");repeatModelAnswer("영어로 말해야 해요.");return;}
+   evaluateAttempt(text,pending.scoreEl);return;
+ }
+ startDialogue(dialogueIdx);return;
  let fixed=false;
  for(const [re,right,why] of FIXES){
    if(re.test(text)){state.fix++;state.xp+=5;addFix("이렇게 말하면 더 자연스러워요",right,why);
@@ -277,35 +397,27 @@ function startListen(target,scoreEl,isCheck){
  shadowTarget=target||null;shadowScoreEl=scoreEl||null;
  rec=new SR();rec.lang=target?"en-US":"ko-KR";rec.interimResults=true;rec.maxAlternatives=1;
  listening=true;$("micBtn").classList.add("live");
- $("status").textContent=target?"🎙️ 영어 문장을 따라 말하세요 (정확도 체크)":"🎙️ 듣고 있어요… 한국어로 편하게 답하세요";
+ $("status").textContent=target?"🎙️ 지금 영어 대답을 따라 말하세요":"🎙️ 듣고 있어요…";
  try{speechSynthesis.cancel();}catch(e){}
  rec.onresult=e=>{
    let final="";for(const r of e.results)if(r.isFinal)final+=r[0].transcript;
    if(final){
      if(shadowTarget){
-       const sc=similarity(shadowTarget,final);
-       state.speak++;state.xp+=sc>=80?20:10;if(sc>state.best)state.best=sc;save();
-       if(shadowScoreEl){shadowScoreEl.textContent=(sc>=80?"🎉 ":"💪 ")+sc+"점 · 들은 말: "+final;
-       shadowScoreEl.className="score "+(sc>=60?"ok":"no");}
-       addMsg("me",final,"정확도 "+sc+"점");
-       if(sc>=60){toast("✅ 정확도 "+sc+"점 통과! 다음 대화로 넘어가요.");guide("✅ "+sc+"점 통과! 다음 대화예요.");
-         speak("Great job! Next one.","잘했어요! 다음 대화로 넘어가요.");
-         setTimeout(nextDialogue,1800);}
-       else{toast("💪 정확도 "+sc+"점. 한 번 더 따라 말해 보세요.");guide("💪 "+sc+"점 — 60점 이상이면 다음으로 넘어가요. 다시 따라 말해 보세요.");
-         speak(shadowTarget,"다시 듣고 따라 말해 보세요.",true);
-         setTimeout(()=>startListen(shadowTarget,shadowScoreEl,true),2200);}
+       if(!pending||pending.en!==shadowTarget)pending={en:shadowTarget,ko:"",kind:"card",scoreEl:shadowScoreEl};
+       else pending.scoreEl=shadowScoreEl;
+       evaluateAttempt(final,shadowScoreEl);
      }else handleUser(final);
    }
  };
- rec.onerror=e=>{toast(e.error==="not-allowed"?"마이크 허용을 눌러 주세요.":"잘 못 들었어요. 다시 눌러 말해 주세요.");};
- rec.onend=()=>{listening=false;$("micBtn").classList.remove("live");$("status").textContent="🎙️ 아래 빨간 버튼을 누르고 한국어로 답해 보세요";};
+ rec.onerror=e=>{toast(e.error==="not-allowed"?"마이크 허용을 눌러 주세요.":"잘 못 들었어요. 빨간 버튼을 눌러 같은 문장을 다시 말해 주세요.");if(pending)guide("🔁 잘 못 들었어요. 빨간 버튼을 누르고 같은 영어 문장을 다시 따라 말하세요 → "+pending.en);};
+ rec.onend=()=>{listening=false;$("micBtn").classList.remove("live");if(pending)$("status").textContent="🎙️ 빨간 버튼을 누르면 같은 영어 문장을 다시 따라 말할 수 있어요";};
  try{rec.start();}catch(e){listening=false;$("micBtn").classList.remove("live");}
 }
 function renderTopics(){
  $("topics").innerHTML="";
  Object.entries(TOPICS).forEach(([key,t])=>{
    const b=document.createElement("button");b.className="chip"+(key===topic?" on":"");b.textContent=t.label;
-   b.onclick=()=>{topic=key;renderTopics();renderFeed();miaAsksKorean(t.q[0],t.q[1]+" 한국어로 답해 보세요.");};
+   b.onclick=()=>{topic=key;dialogueIdx=0;renderTopics();renderFeed();startDialogue(0);};
    $("topics").appendChild(b);
  });
 }
@@ -319,22 +431,30 @@ function renderFeed(){
    d.querySelector(".sent").textContent=c[0];d.querySelector(".mean").textContent=c[1];d.querySelector(".tip").textContent="💡 "+c[2];
    const [b1,b2,b3]=d.querySelectorAll("button");const sc=d.querySelector(".score");
    b1.onclick=()=>speak(c[0],c[1]);b2.onclick=()=>speak(c[0],c[1],true);
-   b3.onclick=()=>startListen(c[0],sc);
+   b3.onclick=()=>{pending={en:c[0],ko:c[1],kind:"card",scoreEl:sc};attempts=0;repeatModelAnswer("카드 문장이에요.");};
    $("feed").appendChild(d);
  });
 }
-$("micBtn").onclick=()=>listening?(rec&&rec.stop()):startListen();
-$("listenBtn").onclick=()=>miaAsksKorean(lastMia[0],lastMia[1]);
-$("autoBtn").onclick=()=>{auto=!auto;$("autoBtn").textContent=auto?"자동 대화 끄기":"자동 대화 켜기";
- toast(auto?"자동 대화 켰어요. 미아가 말한 뒤 자동으로 들어요.":"자동 대화를 껐어요.");
- if(auto)miaAsksKorean(TOPICS[topic].q[0],TOPICS[topic].q[1]+" 한국어로 답해 보세요.");};
+$("micBtn").onclick=()=>{if(listening){rec&&rec.stop();return;}if(pending)startListen(pending.en,pending.scoreEl,true);else startDialogue(dialogueIdx);};
+$("listenBtn").onclick=()=>{if(pending)repeatModelAnswer("다시 들어 보세요.");else startDialogue(dialogueIdx);};
+$("autoBtn").onclick=()=>{toast("질문부터 다시 시작해요.");startDialogue(0);};
 $("sendBtn").onclick=()=>{handleUser($("textInput").value);$("textInput").value="";};
 $("textInput").addEventListener("keydown",e=>{if(e.key==="Enter")$("sendBtn").click();});
 renderTopics();renderFeed();renderStats();
 function greetKorean(noMsg){
- miaAsksKorean(lastMia[0],lastMia[1],{noMsg:!!noMsg,autoListen:false,
-  onStart:()=>{greetingStarted=true;},
-  onDone:()=>{greetingDone=true;$("status").textContent="🎙️ 이제 아래 빨간 버튼을 누르고 한국어로 답해 보세요";}});
+ greetingStarted=true;
+ showBubble("안녕하세요! 저는 미아예요. 오늘 하루 어땠어요?","How was your day today?");
+ if(!noMsg)addMsg("mia","안녕하세요! 저는 미아예요. 오늘 하루 어땠어요?","How was your day today?");
+ speakSeq([
+  {text:"안녕하세요! 저는 미아예요.",lang:"ko-KR",rate:0.95},
+  {text:"오늘 하루 어땠어요?",lang:"ko-KR",rate:0.95},
+  {text:"How was your day today?",lang:"en-US",rate:0.88}
+ ],()=>{
+   greetingDone=true;
+   currentDialogue=DIALOGUES.daily[0];dialogueIdx=0;attempts=0;flowStarted=true;
+   pending={en:currentDialogue[3],ko:currentDialogue[2],kind:"dialogue"};
+   giveModelAnswer();
+ });
 }
 setTimeout(()=>greetKorean(false),600);
 ["pointerdown","keydown"].forEach(ev=>document.addEventListener(ev,()=>{
