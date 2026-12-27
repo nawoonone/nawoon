@@ -269,6 +269,7 @@ def home_top_html(date_label, line, has_profile=False, pillars=""):
         f'<div class="lt-line">{_esc(line)}</div>'
         f'<div class="lt-sub">{personal}</div>'
         '</div>'
+        '<a href="/app/static/bigday.html" target="_self" style="display:flex;align-items:center;justify-content:center;min-height:52px;margin:12px 0;padding:14px 16px;border:1px solid #d4af37;border-radius:14px;background:#0d1b2a;color:#fff;font-weight:700;text-align:center;text-decoration:none;line-height:1.45">📅 큰일 날짜 3개 비교 — 이사·개업·계약·결혼 날짜 후보 비교하기 →</a>'
         '<div class="lounge-sec-label">🚪 오늘의 4대 빠른 입장</div>'
         '<div class="lounge-quick-grid">'
         '<a class="lq-card" href="?tab=5way" target="_self"><span class="lq-ico">🔮</span><b>5대 통합<br/>사주풀이</b>'
