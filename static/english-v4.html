@@ -77,8 +77,8 @@ input{width:100%;border:1px solid #3a5a7d;background:#0a1624;color:#fff;border-r
     <source src="https://nawoon.onrender.com/app/static/english_media/mia_idle.mp4" type="video/mp4">
   </video>
 </section>
-<div class="status" id="status">🎙️ 아래 빨간 버튼을 누르고 한국어로 답해 보세요</div>
-<div class="bubble"><div class="en" id="miaEn">Hi! I'm Mia. Let's speak English together.</div><div class="ko" id="miaKo">안녕하세요! 미아예요. 먼저 한국어로 답하면 영어로 바꿔 드릴게요.</div><div class="hint" id="guide">👉 한국어로 편하게 답해 보세요. 그다음 영어 문장을 따라 말하면 정확도를 체크하고 다음 대화로 넘어가요.</div></div>
+<div class="status" id="status">💬 미아가 먼저 한국어로 말해요. 소리가 안 나면 화면을 한 번 눌러 주세요</div>
+<div class="bubble"><div class="en" id="miaEn">안녕하세요! 저는 미아예요. 오늘 하루 어땠어요?</div><div class="ko" id="miaKo">한국어로 편하게 답해 주세요. 영어로 바꿔 드릴게요. (How was your day today?)</div><div class="hint" id="guide">👉 한국어로 편하게 답해 보세요. 그다음 영어 문장을 따라 말하면 정확도를 체크하고 다음 대화로 넘어가요.</div></div>
 
 <main>
   <section class="goal">
@@ -155,7 +155,7 @@ const FIXES=[
  [/\bmy family is love\b/i,"I love my family.","사랑한다는 I love로 시작해요."]
 ];
 const KO_MAP={"안녕":"Hello.","감사합니다":"Thank you.","배고파요":"I am hungry.","피곤해요":"I am tired.","좋아요":"I like it.","몰라요":"I don't know.","도와주세요":"Please help me.","천천히 말해 주세요":"Please speak slowly.","다시 말해 주세요":"Please say that again.","오늘 바빴어요":"I was busy today.","돈 벌고 싶어요":"I want to earn more money."};
-let topic="daily", auto=false, listening=false, stepIdx=0, pending=null, lastMia=["Hi! I'm Mia. Let's speak English together.","안녕하세요! 미아예요. 같이 영어로 말해 봐요."];
+let topic="daily", auto=false, listening=false, stepIdx=0, pending=null, lastMia=["How was your day today?","안녕하세요! 저는 미아예요. 오늘 하루 어땠어요? 한국어로 편하게 답해 주세요."];let greetingStarted=false,greetingDone=false;
 let state=JSON.parse(localStorage.getItem("miaV4")||"{}");
 const today=new Date().toISOString().slice(0,10);
 if(state.date!==today){state={date:today,speak:0,fix:0,best:0,xp:state.xp||0,streak:(state.lastDay&&((new Date(today)-new Date(state.lastDay))/864e5===1))?(state.streak||0)+1:1,lastDay:today};}
@@ -168,18 +168,41 @@ function renderStats(){
  $("statSpeak").textContent=state.speak;$("statFix").textContent=state.fix;$("statBest").textContent=state.best+"%";$("statDay").textContent=state.streak+"일째";
 }
 function setVideo(name){const v=$("miaVideo");v.src=MEDIA+name;v.play().catch(()=>{});}
-function speak(en,ko,slow){
- lastMia=[en,ko||""]; $("miaEn").textContent=en;$("miaKo").textContent=ko||"";
- addMsg("mia",en,ko); setVideo("mia_speak_loop.mp4");
+function pickVoice(lang){
+ const vs=speechSynthesis.getVoices();
+ if(lang==="ko-KR")return vs.find(x=>/^ko/i.test(x.lang)&&/female|yuna|seoyeon|sunhi|heami/i.test(x.name))||vs.find(x=>/^ko/i.test(x.lang));
+ return vs.find(x=>/^en[-_]US/i.test(x.lang)&&/female|samantha|zira|aria|jenny/i.test(x.name))||vs.find(x=>/^en/i.test(x.lang));
+}
+function speak(en,ko,slow,opts){
+ opts=opts||{};
+ lastMia=[en,ko||""];
+ if(opts.koFirst&&ko){$("miaEn").textContent=ko;$("miaKo").textContent=en;}
+ else{$("miaEn").textContent=en;$("miaKo").textContent=ko||"";}
+ if(!opts.noMsg)addMsg("mia",opts.koFirst&&ko?ko:en,opts.koFirst&&ko?en:ko);
+ setVideo("mia_speak_loop.mp4");
+ const parts=[];
+ if(opts.koFirst&&ko)parts.push({text:ko.replace(/[👉🎯✅💪🎙️🔊]/g,""),lang:"ko-KR",rate:0.95});
+ if(en)parts.push({text:en,lang:"en-US",rate:slow?0.62:0.88});
  try{
   speechSynthesis.cancel();
-  const u=new SpeechSynthesisUtterance(en);u.lang="en-US";u.rate=slow?0.62:0.88;
-  const vs=speechSynthesis.getVoices();const v=vs.find(x=>/^en[-_]US/i.test(x.lang)&&/female|samantha|zira|aria|jenny/i.test(x.name))||vs.find(x=>/^en/i.test(x.lang));
-  if(v)u.voice=v;
-  u.onend=()=>{setVideo("mia_idle.mp4");if(auto)setTimeout(startListen,700);};
-  u.onerror=()=>setVideo("mia_idle.mp4");
-  speechSynthesis.speak(u);
+  parts.forEach((part,i)=>{
+   const u=new SpeechSynthesisUtterance(part.text);u.lang=part.lang;u.rate=part.rate;u.pitch=1.05;
+   const v=pickVoice(part.lang);if(v)u.voice=v;
+   if(i===0)u.onstart=()=>{if(opts.onStart)opts.onStart();};
+   if(i===parts.length-1){
+     u.onend=()=>{setVideo("mia_idle.mp4");if(opts.onDone)opts.onDone();if(auto&&opts.autoListen!==false)setTimeout(()=>startListen(),700);};
+     u.onerror=()=>{setVideo("mia_idle.mp4");if(opts.onDone)opts.onDone();};
+   }
+   speechSynthesis.speak(u);
+  });
+  if(!parts.length)setVideo("mia_idle.mp4");
  }catch(e){setVideo("mia_idle.mp4");}
+}
+function miaAsksKorean(en,ko,opts){
+ opts=opts||{};opts.koFirst=true;
+ guide("👉 미아가 먼저 한국어로 물었어요. 아래 빨간 버튼을 누르고 한국어로 답해 보세요.");
+ $("status").textContent="💬 미아가 한국어로 말하고 있어요… 끝나면 한국어로 답해 보세요";
+ speak(en,ko,false,Object.assign({},opts,{onDone:()=>{$("status").textContent="🎙️ 이제 한국어로 답해 보세요 (빨간 버튼)";if(opts.onDone)opts.onDone();}}));
 }
 function addMsg(who,text,sub){
  const d=document.createElement("div");d.className="msg "+who;d.textContent=text;
@@ -195,8 +218,8 @@ function addFix(title,right,why){
 function guide(t){const g=$("guide");if(g)g.textContent=t;}
 function nextDialogue(){
  const t=TOPICS[topic];const c=t.cards[stepIdx%t.cards.length];stepIdx++;
- pending=null;guide("👉 한국어로 답해 보세요: "+c[1]+"  (영어로는: "+c[0]+")");
- speak(c[0],c[1]+" — 한국어로 답해 보세요.");
+ pending=null;
+ miaAsksKorean(c[0],"다음 대화예요. "+c[1]+" 한국어로 답해 보세요.");
 }
 function checkAndNext(en,ko){
  pending={en:en,ko:ko||""};
@@ -235,7 +258,7 @@ function handleUser(raw){
    const c=TOPICS[topic].cards[stepIdx%TOPICS[topic].cards.length];
    addFix("좋아요! 영어로 이렇게 말해요",c[0],c[1]);
    setTimeout(()=>checkAndNext(c[0],c[1]),500);
- }else if(!fixed){const r=replyFor(text);guide("👉 한국어로 답해도 돼요. 영어로 답하면 정확도를 체크해요.");setTimeout(()=>speak(r[0],r[1]),450);}
+ }else if(!fixed){const r=replyFor(text);setTimeout(()=>miaAsksKorean(r[0],r[1]),450);}
  save();
 }
 function similarity(a,b){
@@ -280,7 +303,7 @@ function renderTopics(){
  $("topics").innerHTML="";
  Object.entries(TOPICS).forEach(([key,t])=>{
    const b=document.createElement("button");b.className="chip"+(key===topic?" on":"");b.textContent=t.label;
-   b.onclick=()=>{topic=key;renderTopics();renderFeed();speak(t.q[0],t.q[1]);};
+   b.onclick=()=>{topic=key;renderTopics();renderFeed();miaAsksKorean(t.q[0],t.q[1]+" 한국어로 답해 보세요.");};
    $("topics").appendChild(b);
  });
 }
@@ -299,15 +322,23 @@ function renderFeed(){
  });
 }
 $("micBtn").onclick=()=>listening?(rec&&rec.stop()):startListen();
-$("listenBtn").onclick=()=>speak(lastMia[0],lastMia[1]);
+$("listenBtn").onclick=()=>miaAsksKorean(lastMia[0],lastMia[1]);
 $("autoBtn").onclick=()=>{auto=!auto;$("autoBtn").textContent=auto?"자동 대화 끄기":"자동 대화 켜기";
  toast(auto?"자동 대화 켰어요. 미아가 말한 뒤 자동으로 들어요.":"자동 대화를 껐어요.");
- if(auto)speak(TOPICS[topic].q[0],TOPICS[topic].q[1]);};
+ if(auto)miaAsksKorean(TOPICS[topic].q[0],TOPICS[topic].q[1]+" 한국어로 답해 보세요.");};
 $("sendBtn").onclick=()=>{handleUser($("textInput").value);$("textInput").value="";};
 $("textInput").addEventListener("keydown",e=>{if(e.key==="Enter")$("sendBtn").click();});
 renderTopics();renderFeed();renderStats();
-addMsg("mia",lastMia[0],lastMia[1]);
-if(!SR)$("status").textContent="⚠️ 음성 인식은 스마트폰 크롬에서 돼요";
+function greetKorean(noMsg){
+ miaAsksKorean(lastMia[0],lastMia[1],{noMsg:!!noMsg,autoListen:false,
+  onStart:()=>{greetingStarted=true;},
+  onDone:()=>{greetingDone=true;$("status").textContent="🎙️ 이제 아래 빨간 버튼을 누르고 한국어로 답해 보세요";}});
+}
+setTimeout(()=>greetKorean(false),600);
+["pointerdown","keydown"].forEach(ev=>document.addEventListener(ev,()=>{
+ if(!greetingStarted&&!greetingDone){greetingStarted=true;greetKorean(true);}
+},{once:true}));
+if(!SR)$("status").textContent="⚠️ 음성 인식은 스마트폰 크롬에서 돼요. 미아 인사 소리가 안 나면 화면을 한 번 눌러 주세요";
 </script>
 </body>
 </html>
