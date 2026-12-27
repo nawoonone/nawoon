@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#0D1B2A"/>
+  <rect x="28" y="28" width="456" height="456" rx="78" fill="none" stroke="#D4AF37" stroke-width="6"/>
+  <ellipse cx="256" cy="238" rx="150" ry="128" fill="#C8102E"/>
+  <text x="256" y="228" text-anchor="middle" font-family="'Noto Serif KR','Nanum Myeongjo',serif" font-size="92" font-weight="700" fill="#FFFFFF">나운</text>
+  <text x="256" y="322" text-anchor="middle" font-family="'Noto Serif KR','Nanum Myeongjo',serif" font-size="92" font-weight="700" fill="#FFFFFF">명리</text>
+  <text x="256" y="428" text-anchor="middle" font-family="'Noto Sans KR',sans-serif" font-size="34" font-weight="700" fill="#D4AF37">큰일 날짜</text>
+</svg>
