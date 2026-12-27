@@ -77,7 +77,7 @@ input{width:100%;border:1px solid #3a5a7d;background:#0a1624;color:#fff;border-r
     <source src="https://nawoon.onrender.com/app/static/english_media/mia_idle.mp4" type="video/mp4">
   </video>
 </section>
-<div class="status" id="status">💬 미아가 먼저 한국어로 말해요. 소리가 안 나면 화면을 한 번 눌러 주세요</div>
+<div class="status" id="status">💬 미아는 질문도 답도 한국어로 먼저 말해요. 소리가 안 나면 화면을 한 번 눌러 주세요</div>
 <div class="bubble"><div class="en" id="miaEn">안녕하세요! 저는 미아예요. 오늘 하루 어땠어요?</div><div class="ko" id="miaKo">한국어로 편하게 답해 주세요. 영어로 바꿔 드릴게요. (How was your day today?)</div><div class="hint" id="guide">👉 한국어로 편하게 답해 보세요. 그다음 영어 문장을 따라 말하면 정확도를 체크하고 다음 대화로 넘어가요.</div></div>
 
 <main>
@@ -175,6 +175,8 @@ function pickVoice(lang){
 }
 function speak(en,ko,slow,opts){
  opts=opts||{};
+ // 질문·답·교정·안내 모두 한국어를 먼저 말하고 그다음 영어를 들려준다.
+ if(opts.koFirst===undefined&&ko)opts.koFirst=true;
  lastMia=[en,ko||""];
  if(opts.koFirst&&ko){$("miaEn").textContent=ko;$("miaKo").textContent=en;}
  else{$("miaEn").textContent=en;$("miaKo").textContent=ko||"";}
