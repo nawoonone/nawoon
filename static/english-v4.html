@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d1b2a">
+<title>미아 영어 — 말하면 바로 교정</title>
+<meta name="description" content="AI 튜터 미아와 음성으로 대화하고, 짧은 문장 카드로 따라 말하며 배우는 스마트폰 영어 앱">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{--bg:#0d1b2a;--card:#16283d;--card2:#1d3550;--gold:#d4af37;--txt:#fff;--mut:#b9c7d8;--ok:#37d99a;--bad:#ff7a7a;--blue:#4da3ff}
+html,body{margin:0;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,"Noto Sans KR",sans-serif}
+body{max-width:520px;margin:0 auto;padding-bottom:96px}
+header{position:sticky;top:0;z-index:20;background:rgba(13,27,42,.94);backdrop-filter:blur(8px);padding:12px 16px;border-bottom:1px solid #28405c}
+.hrow{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.logo{font-size:22px;font-weight:900}.logo b{color:var(--gold)}
+.streak{background:var(--card2);border:1px solid #335273;border-radius:999px;padding:7px 12px;font-weight:800}
+.ai{font-size:12px;color:var(--mut);margin-top:4px}
+.hero{position:relative;height:44vh;min-height:330px;overflow:hidden;background:#08111d}
+.hero video{width:100%;height:100%;object-fit:cover;display:block}
+.hero .shade{position:absolute;inset:auto 0 0;height:55%;background:linear-gradient(transparent,rgba(0,0,0,.88))}
+.bubble{position:absolute;left:14px;right:14px;bottom:14px;background:rgba(8,17,29,.82);border:1px solid rgba(212,175,55,.55);border-radius:18px;padding:14px}
+.bubble .en{font-size:25px;line-height:1.25;font-weight:900}
+.bubble .ko{font-size:17px;color:#ffe9a8;margin-top:6px;line-height:1.4}
+.status{position:absolute;top:12px;left:12px;background:rgba(0,0,0,.62);padding:8px 12px;border-radius:999px;font-weight:800}
+main{padding:14px}
+.goal{background:var(--card);border:1px solid #2b4767;border-radius:18px;padding:14px;margin-bottom:14px}
+.bar{height:12px;background:#0a1624;border-radius:99px;overflow:hidden;margin-top:9px}.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--gold),var(--ok));transition:.4s}
+h2{font-size:21px;margin:20px 2px 10px}
+.hint{color:var(--mut);line-height:1.5}
+.topics{display:flex;gap:8px;overflow-x:auto;padding:4px 0 8px;scrollbar-width:none}
+.chip{flex:0 0 auto;border:1px solid #3a5a7d;background:var(--card);color:#fff;border-radius:999px;padding:11px 15px;font-size:16px;font-weight:800}
+.chip.on{background:var(--gold);color:#1a1400;border-color:var(--gold)}
+.feed{display:grid;gap:14px}
+.lesson{background:linear-gradient(160deg,var(--card2),var(--card));border:1px solid #335273;border-radius:22px;padding:18px;min-height:230px;display:flex;flex-direction:column;justify-content:space-between}
+.lesson .tag{color:var(--gold);font-weight:900}
+.lesson .sent{font-size:30px;line-height:1.25;font-weight:950;margin:14px 0 8px}
+.lesson .mean{font-size:19px;color:#ffe9a8}
+.lesson .tip{color:var(--mut);line-height:1.5;margin-top:10px}
+.btns{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:16px}
+button{font-family:inherit;cursor:pointer}
+.btn{border:0;border-radius:14px;padding:14px 8px;font-size:16px;font-weight:900;background:#294766;color:#fff}
+.btn.gold{background:var(--gold);color:#1a1400}.btn.green{background:#147a55}.btn:active{transform:scale(.98)}
+.score{font-weight:900;margin-top:10px;min-height:24px}.score.ok{color:var(--ok)}.score.no{color:var(--bad)}
+.chat{display:grid;gap:10px}
+.msg{max-width:88%;padding:13px 15px;border-radius:18px;line-height:1.45;font-size:17px}
+.msg.mia{background:var(--card2);justify-self:start;border-bottom-left-radius:5px}
+.msg.me{background:#245b9c;justify-self:end;border-bottom-right-radius:5px}
+.msg small{display:block;color:#dbe9f8;margin-top:5px}
+.fix{background:#2a2110;border:1px solid var(--gold);border-radius:18px;padding:15px;line-height:1.55}
+.fix b{color:#ffe9a8;font-size:19px}
+.info{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.infoCard{background:var(--card);border:1px solid #2b4767;border-radius:18px;padding:15px}
+.infoCard b{font-size:24px;display:block}.infoCard span{color:var(--mut)}
+.words{display:grid;gap:8px}.word{display:flex;justify-content:space-between;background:var(--card);padding:13px 15px;border-radius:14px;font-size:17px}
+.dock{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:min(520px,100%);z-index:30;background:rgba(8,17,29,.96);border-top:1px solid #335273;padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
+.dockRow{display:grid;grid-template-columns:1fr 76px 1fr;gap:10px;align-items:center}
+.mic{width:76px;height:76px;border-radius:50%;border:4px solid var(--gold);background:#c62828;color:#fff;font-size:34px;box-shadow:0 0 0 0 rgba(212,175,55,.5)}
+.mic.live{animation:pulse 1s infinite;background:#e53935}
+@keyframes pulse{70%{box-shadow:0 0 0 18px rgba(212,175,55,0)}100%{box-shadow:0 0 0 0 rgba(212,175,55,0)}}
+.smallBtn{background:var(--card2);color:#fff;border:1px solid #3a5a7d;border-radius:15px;padding:15px 8px;font-weight:900;font-size:15px}
+.inputRow{display:grid;grid-template-columns:1fr 74px;gap:8px;margin-top:9px}
+input{width:100%;border:1px solid #3a5a7d;background:#0a1624;color:#fff;border-radius:14px;padding:14px;font-size:17px}
+.send{background:var(--gold);border:0;border-radius:14px;font-weight:950;font-size:16px}
+.toast{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);background:#fff;color:#111;padding:12px 16px;border-radius:999px;font-weight:900;display:none;z-index:50;max-width:92%;text-align:center}
+@media(max-width:380px){.lesson .sent{font-size:26px}.bubble .en{font-size:22px}.btn{font-size:14px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="hrow"><div class="logo">미아 <b>영어</b></div><div class="streak" id="streak">🔥 0일 · ⭐ 0</div></div>
+  <div class="ai">AI 생성 콘텐츠입니다 · 말하면 미아가 듣고 바로 교정해요</div>
+</header>
+
+<section class="hero" aria-label="미아 영상">
+  <video id="miaVideo" autoplay muted loop playsinline poster="https://nawoon.onrender.com/app/static/english_media/mia_poster.jpg">
+    <source src="https://nawoon.onrender.com/app/static/english_media/mia_idle.mp4" type="video/mp4">
+  </video>
+  <div class="shade"></div>
+  <div class="status" id="status">🎙️ 아래 빨간 버튼을 누르고 말하세요</div>
+  <div class="bubble"><div class="en" id="miaEn">Hi! I'm Mia. Let's speak English together.</div><div class="ko" id="miaKo">안녕하세요! 미아예요. 같이 영어로 말해 봐요.</div></div>
+</section>
+
+<main>
+  <section class="goal">
+    <b id="goalText">오늘 목표 0 / 5번 말하기</b>
+    <div class="bar"><i id="goalBar"></i></div>
+    <div class="hint">짧게라도 입으로 말하면 실력이 쌓여요. 5번만 해 보세요.</div>
+  </section>
+
+  <h2>주제 고르기</h2>
+  <div class="topics" id="topics"></div>
+
+  <h2>⚡ 15초 문장 카드</h2>
+  <p class="hint">듣기 → 따라 말하기 → 점수 확인. 카드 한 장이 15초 공부예요.</p>
+  <div class="feed" id="feed"></div>
+
+  <h2>💬 미아와 대화</h2>
+  <div class="chat" id="chat"></div>
+
+  <h2>📚 오늘의 학습 정보</h2>
+  <div class="info">
+    <div class="infoCard"><b id="statSpeak">0</b><span>오늘 말한 횟수</span></div>
+    <div class="infoCard"><b id="statFix">0</b><span>교정 받은 문장</span></div>
+    <div class="infoCard"><b id="statBest">0%</b><span>따라 말하기 최고 점수</span></div>
+    <div class="infoCard"><b id="statDay">1일째</b><span>연속 학습</span></div>
+  </div>
+  <h2>오늘 단어</h2>
+  <div class="words" id="words"></div>
+  <div class="fix" style="margin-top:14px"><b>오늘 문법 한 가지</b><br><span id="grammar"></span></div>
+  <p class="hint" style="margin-top:16px">스마트폰 크롬에서 열고 메뉴(⋮) → 홈 화면에 추가하면 앱처럼 쓸 수 있어요. 마이크는 크롬에서 가장 잘 돼요. 학습 기록은 이 기기에만 저장돼요.</p>
+</main>
+
+<div class="dock">
+  <div class="dockRow">
+    <button class="smallBtn" id="listenBtn">🔊 다시 듣기</button>
+    <button class="mic" id="micBtn" aria-label="말하기">🎙️</button>
+    <button class="smallBtn" id="autoBtn">자동 대화 켜기</button>
+  </div>
+  <div class="inputRow"><input id="textInput" placeholder="영어 또는 한국어로 써도 돼요" autocomplete="off"><button class="send" id="sendBtn">보내기</button></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const MEDIA="https://nawoon.onrender.com/app/static/english_media/";
+const TOPICS={
+ daily:{label:"☀️ 일상",grammar:"과거 일은 was / did를 써요. I was busy yesterday. (어제 바빴어요)",words:[["busy","바쁜"],["tired","피곤한"],["early","일찍"],["tomorrow","내일"]],
+  cards:[["I woke up early today.","오늘 일찍 일어났어요.","woke up = 잠에서 깼어요"],["I was very busy yesterday.","어제 정말 바빴어요.","was = ~였다"],["I will rest tomorrow.","내일은 쉴 거예요.","will = ~할 거예요"],["How was your day?","오늘 하루 어땠어요?","상대에게 묻는 기본 문장"]],
+  q:["How was your day today?","오늘 하루 어땠어요?"]},
+ food:{label:"🍚 음식",grammar:"좋아하는 것은 I like ~, 먹고 싶은 것은 I want to eat ~예요.",words:[["delicious","맛있는"],["spicy","매운"],["hungry","배고픈"],["coffee","커피"]],
+  cards:[["I am hungry.","배고파요.","hungry 발음은 헝그리"],["This is delicious.","이거 맛있어요.","칭찬할 때 써요"],["I like spicy food.","매운 음식을 좋아해요.","like 뒤에 음식 이름"],["Can I have some water?","물 좀 주시겠어요?","식당에서 꼭 쓰는 문장"]],
+  q:["What is your favorite food?","가장 좋아하는 음식이 뭐예요?"]},
+ family:{label:"👨‍👩‍👧 가족",grammar:"가족을 말할 때는 my mother, my daughter처럼 my를 붙여요.",words:[["family","가족"],["daughter","딸"],["mother","어머니"],["together","함께"]],
+  cards:[["I love my family.","가족을 사랑해요.","가장 따뜻한 문장"],["My daughter is kind.","딸은 친절해요.","kind = 친절한"],["We eat together.","우리는 함께 먹어요.","together = 함께"],["I miss my mother.","어머니가 그리워요.","miss = 그리워하다"]],
+  q:["Tell me about your family.","가족 이야기를 해 주세요."]},
+ money:{label:"💰 돈·일",grammar:"가격은 How much is it? 하나로 다 물어볼 수 있어요.",words:[["money","돈"],["customer","손님"],["sell","팔다"],["price","가격"]],
+  cards:[["How much is it?","얼마예요?","쇼핑 필수 문장"],["I sell e-books online.","온라인으로 전자책을 팔아요.","sell = 팔다"],["Customers are important.","손님은 중요해요.","important = 중요한"],["I want to earn more.","더 벌고 싶어요.","earn = 벌다"]],
+  q:["What do you sell?","무엇을 파세요?"]},
+ health:{label:"💪 건강",grammar:"몸 상태는 I feel ~로 말해요. I feel tired. (피곤해요)",words:[["healthy","건강한"],["sleep","잠"],["walk","걷다"],["rest","쉬다"]],
+  cards:[["I feel tired today.","오늘 피곤해요.","feel = 느끼다"],["I walk every day.","매일 걸어요.","every day = 매일"],["Did you sleep well?","잘 주무셨어요?","인사처럼 쓰는 질문"],["Take care of yourself.","몸조심하세요.","따뜻한 인사"]],
+  q:["How do you feel today?","오늘 몸 상태 어때요?"]},
+ travel:{label:"✈️ 여행",grammar:"길을 물을 때는 Where is ~?로 시작해요.",words:[["airport","공항"],["hotel","호텔"],["ticket","표"],["left","왼쪽"]],
+  cards:[["Where is the station?","역이 어디예요?","Where is = 어디예요"],["I need a ticket.","표가 필요해요.","need = 필요하다"],["How long does it take?","얼마나 걸려요?","시간을 물을 때"],["Thank you for your help.","도와주셔서 감사해요.","여행 필수 인사"]],
+  q:["Where do you want to travel?","어디로 여행 가고 싶으세요?"]}
+};
+const FIXES=[
+ [/\bi am go\b/i,"I am going / I go","go 앞에는 am을 붙이지 않아요."],
+ [/\bi very tired\b/i,"I am very tired.","피곤하다는 am이 필요해요."],
+ [/\bi no like\b/i,"I don't like it.","부정은 don't를 써요."],
+ [/\byesterday i go\b/i,"Yesterday I went.","어제 일은 went예요."],
+ [/\bi want eat\b/i,"I want to eat.","want 뒤에는 to가 와요."],
+ [/\bhow much this\b/i,"How much is this?","is를 넣어 주세요."],
+ [/\bi am hungry very\b/i,"I am very hungry.","very는 hungry 앞에 와요."],
+ [/\bmy family is love\b/i,"I love my family.","사랑한다는 I love로 시작해요."]
+];
+const KO_MAP={"안녕":"Hello.","감사합니다":"Thank you.","배고파요":"I am hungry.","피곤해요":"I am tired.","좋아요":"I like it.","몰라요":"I don't know.","도와주세요":"Please help me.","천천히 말해 주세요":"Please speak slowly.","다시 말해 주세요":"Please say that again.","오늘 바빴어요":"I was busy today.","돈 벌고 싶어요":"I want to earn more money."};
+let topic="daily", auto=false, listening=false, lastMia=["Hi! I'm Mia. Let's speak English together.","안녕하세요! 미아예요. 같이 영어로 말해 봐요."];
+let state=JSON.parse(localStorage.getItem("miaV4")||"{}");
+const today=new Date().toISOString().slice(0,10);
+if(state.date!==today){state={date:today,speak:0,fix:0,best:0,xp:state.xp||0,streak:(state.lastDay&&((new Date(today)-new Date(state.lastDay))/864e5===1))?(state.streak||0)+1:1,lastDay:today};}
+function save(){localStorage.setItem("miaV4",JSON.stringify(state));renderStats();}
+function toast(t){const e=$("toast");e.textContent=t;e.style.display="block";setTimeout(()=>e.style.display="none",2600);}
+function renderStats(){
+ $("streak").textContent="🔥 "+state.streak+"일 · ⭐ "+state.xp;
+ $("goalText").textContent="오늘 목표 "+Math.min(state.speak,5)+" / 5번 말하기"+(state.speak>=5?" 🎉 달성!":"");
+ $("goalBar").style.width=Math.min(100,state.speak*20)+"%";
+ $("statSpeak").textContent=state.speak;$("statFix").textContent=state.fix;$("statBest").textContent=state.best+"%";$("statDay").textContent=state.streak+"일째";
+}
+function setVideo(name){const v=$("miaVideo");v.src=MEDIA+name;v.play().catch(()=>{});}
+function speak(en,ko,slow){
+ lastMia=[en,ko||""]; $("miaEn").textContent=en;$("miaKo").textContent=ko||"";
+ addMsg("mia",en,ko); setVideo("mia_speak_loop.mp4");
+ try{
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(en);u.lang="en-US";u.rate=slow?0.62:0.88;
+  const vs=speechSynthesis.getVoices();const v=vs.find(x=>/^en[-_]US/i.test(x.lang)&&/female|samantha|zira|aria|jenny/i.test(x.name))||vs.find(x=>/^en/i.test(x.lang));
+  if(v)u.voice=v;
+  u.onend=()=>{setVideo("mia_idle.mp4");if(auto)setTimeout(startListen,700);};
+  u.onerror=()=>setVideo("mia_idle.mp4");
+  speechSynthesis.speak(u);
+ }catch(e){setVideo("mia_idle.mp4");}
+}
+function addMsg(who,text,sub){
+ const d=document.createElement("div");d.className="msg "+who;d.textContent=text;
+ if(sub){const s=document.createElement("small");s.textContent=sub;d.appendChild(s);}
+ $("chat").appendChild(d);d.scrollIntoView({behavior:"smooth",block:"nearest"});
+}
+function addFix(title,right,why){
+ const d=document.createElement("div");d.className="fix";
+ d.innerHTML="✏️ "+title+"<br><b></b><br><span></span>";
+ d.querySelector("b").textContent=right;d.querySelector("span").textContent=why;
+ $("chat").appendChild(d);d.scrollIntoView({behavior:"smooth",block:"nearest"});
+}
+function replyFor(text){
+ const t=text.toLowerCase();
+ if(/hello|hi\b|안녕/.test(t))return["Hello! How are you feeling today?","안녕하세요! 오늘 기분 어때요?"];
+ if(/tired|피곤/.test(t))return["You sound tired. Did you sleep well last night?","피곤해 보이세요. 어젯밤 잘 주무셨어요?"];
+ if(/busy|바쁘|바빴/.test(t))return["Busy days are hard. What kept you busy today?","바쁜 날은 힘들죠. 오늘 뭐 때문에 바쁘셨어요?"];
+ if(/money|earn|돈|벌/.test(t))return["I understand. What is your goal this year?","이해해요. 올해 목표가 뭐예요?"];
+ if(/cat|고양이/.test(t))return["Cats are lovely. What is your cat's name?","고양이는 사랑스럽죠. 이름이 뭐예요?"];
+ if(/family|daughter|mother|가족|딸|어머니/.test(t))return["Family is precious. Who do you spend time with?","가족은 소중하죠. 누구와 시간을 보내세요?"];
+ if(/food|eat|hungry|음식|먹|배고/.test(t))return["Yum! What did you eat today?","맛있겠어요! 오늘 뭐 드셨어요?"];
+ if(/thank|감사/.test(t))return["You're welcome! You are doing great.","천만에요! 정말 잘하고 계세요."];
+ if(/bye|goodbye|잘 가|안녕히/.test(t))return["Goodbye for now! You did great today.","오늘 정말 잘하셨어요. 다음에 또 만나요!"];
+ const q=TOPICS[topic].q;
+ return["Good try! "+q[0],"좋은 시도예요! "+q[1]];
+}
+function handleUser(raw){
+ const text=(raw||"").trim();if(!text)return;
+ addMsg("me",text);state.speak++;state.xp+=10;
+ let fixed=false;
+ for(const [re,right,why] of FIXES){
+   if(re.test(text)){state.fix++;state.xp+=5;addFix("이렇게 말하면 더 자연스러워요",right,why);
+     setTimeout(()=>speak(right,"따라 말해 보세요: "+why,true),500);fixed=true;break;}
+ }
+ if(!fixed&&/[가-힣]/.test(text)){
+   const en=KO_MAP[text]||KO_MAP[Object.keys(KO_MAP).find(k=>text.includes(k))];
+   if(en){state.fix++;addFix("영어로는 이렇게 말해요",en,"소리 내어 따라 말해 보세요.");
+     setTimeout(()=>speak(en,"따라 말해 보세요.",true),500);fixed=true;}
+ }
+ if(!fixed){const r=replyFor(text);setTimeout(()=>speak(r[0],r[1]),450);}
+ save();
+}
+function similarity(a,b){
+ const norm=s=>s.toLowerCase().replace(/[^a-z0-9 ]/g,"").split(/\s+/).filter(Boolean);
+ const A=norm(a),B=norm(b);if(!A.length||!B.length)return 0;
+ const hit=B.filter(w=>A.includes(w)).length;
+ return Math.round(hit/Math.max(A.length,B.length)*100);
+}
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let rec=null,shadowTarget=null,shadowScoreEl=null;
+function startListen(target,scoreEl){
+ if(!SR){toast("이 브라우저는 음성 인식이 안 돼요. 크롬으로 열어 주세요.");return;}
+ if(listening)return;
+ shadowTarget=target||null;shadowScoreEl=scoreEl||null;
+ rec=new SR();rec.lang=target?"en-US":"en-US";rec.interimResults=true;rec.maxAlternatives=1;
+ listening=true;$("micBtn").classList.add("live");
+ $("status").textContent=target?"🎙️ 문장을 따라 말하세요":"🎙️ 듣고 있어요… 영어로 말해 보세요";
+ try{speechSynthesis.cancel();}catch(e){}
+ rec.onresult=e=>{
+   let final="";for(const r of e.results)if(r.isFinal)final+=r[0].transcript;
+   if(final){
+     if(shadowTarget){
+       const sc=similarity(shadowTarget,final);
+       state.speak++;state.xp+=sc>=80?20:10;if(sc>state.best)state.best=sc;save();
+       shadowScoreEl.textContent=(sc>=80?"🎉 ":"💪 ")+sc+"점 · 들은 말: "+final;
+       shadowScoreEl.className="score "+(sc>=60?"ok":"no");
+       speak(sc>=80?"Perfect! You said it so well.":"Almost! Listen again and try once more.",
+             sc>=80?"완벽해요! 정말 잘 말했어요.":"거의 다 됐어요! 다시 듣고 한 번 더 해 봐요.");
+     }else handleUser(final);
+   }
+ };
+ rec.onerror=e=>{toast(e.error==="not-allowed"?"마이크 허용을 눌러 주세요.":"잘 못 들었어요. 다시 눌러 말해 주세요.");};
+ rec.onend=()=>{listening=false;$("micBtn").classList.remove("live");$("status").textContent="🎙️ 아래 빨간 버튼을 누르고 말하세요";};
+ try{rec.start();}catch(e){listening=false;$("micBtn").classList.remove("live");}
+}
+function renderTopics(){
+ $("topics").innerHTML="";
+ Object.entries(TOPICS).forEach(([key,t])=>{
+   const b=document.createElement("button");b.className="chip"+(key===topic?" on":"");b.textContent=t.label;
+   b.onclick=()=>{topic=key;renderTopics();renderFeed();speak(t.q[0],t.q[1]);};
+   $("topics").appendChild(b);
+ });
+}
+function renderFeed(){
+ const t=TOPICS[topic];$("feed").innerHTML="";$("grammar").textContent=t.grammar;
+ $("words").innerHTML=t.words.map(w=>'<div class="word"><b>'+w[0]+'</b><span>'+w[1]+'</span></div>').join("");
+ t.cards.forEach((c,i)=>{
+   const d=document.createElement("article");d.className="lesson";
+   d.innerHTML='<div><div class="tag">카드 '+(i+1)+' / '+t.cards.length+'</div><div class="sent"></div><div class="mean"></div><div class="tip"></div><div class="score"></div></div>'+
+   '<div class="btns"><button class="btn gold">🔊 듣기</button><button class="btn">🐢 천천히</button><button class="btn green">🎙️ 따라 말하기</button></div>';
+   d.querySelector(".sent").textContent=c[0];d.querySelector(".mean").textContent=c[1];d.querySelector(".tip").textContent="💡 "+c[2];
+   const [b1,b2,b3]=d.querySelectorAll("button");const sc=d.querySelector(".score");
+   b1.onclick=()=>speak(c[0],c[1]);b2.onclick=()=>speak(c[0],c[1],true);
+   b3.onclick=()=>startListen(c[0],sc);
+   $("feed").appendChild(d);
+ });
+}
+$("micBtn").onclick=()=>listening?(rec&&rec.stop()):startListen();
+$("listenBtn").onclick=()=>speak(lastMia[0],lastMia[1]);
+$("autoBtn").onclick=()=>{auto=!auto;$("autoBtn").textContent=auto?"자동 대화 끄기":"자동 대화 켜기";
+ toast(auto?"자동 대화 켰어요. 미아가 말한 뒤 자동으로 들어요.":"자동 대화를 껐어요.");
+ if(auto)speak(TOPICS[topic].q[0],TOPICS[topic].q[1]);};
+$("sendBtn").onclick=()=>{handleUser($("textInput").value);$("textInput").value="";};
+$("textInput").addEventListener("keydown",e=>{if(e.key==="Enter")$("sendBtn").click();});
+renderTopics();renderFeed();renderStats();
+addMsg("mia",lastMia[0],lastMia[1]);
+if(!SR)$("status").textContent="⚠️ 음성 인식은 스마트폰 크롬에서 돼요";
+</script>
+</body>
+</html>
