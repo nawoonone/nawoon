@@ -123,6 +123,51 @@ function relation(myStem,myBranch,cStem,cBranch){
  if(myBranch===cBranch){score+=4;notes.push('내 일지와 같은 일지라 익숙한 결로 봤습니다 (+4)')}
  return{score,notes};
 }
+
+// 나운명리 풀이 엔진 연결: 물상·십성·12운성·신살·개운 처방
+const STEM_IMAGE=['큰 나무','꽃과 덩굴','태양','촛불과 등불','큰 산','정원의 흙','큰 바위와 쇠','보석과 칼날','큰 바다','이슬과 시냇물'];
+const BRANCH_PLACE=['깊은 물 자리','겨울 흙 자리','봄 숲 자리','꽃밭 자리','물 머금은 흙 자리','불꽃 자리','한낮 자리','가을 흙 자리','쇠와 바위 자리','보석 자리','마른 흙 자리','물가 자리'];
+function mulsang(st,br){return STEM_IMAGE[st]+'가 '+BRANCH_PLACE[br]+'에 선 모습'}
+function sipseong(myStem,otherStem){
+ const me=STEM_EL[myStem],ot=STEM_EL[otherStem],same=(myStem%2)===(otherStem%2);
+ if(me===ot)return same?'비견':'겁재';
+ if((me+1)%5===ot)return same?'식신':'상관';
+ if((me+2)%5===ot)return same?'편재':'정재';
+ if((ot+2)%5===me)return same?'편관':'정관';
+ return same?'편인':'정인';
+}
+const STAGES=['장생','목욕','관대','건록','제왕','쇠','병','사','묘','절','태','양'];
+const STAGE_START=[11,6,2,9,2,9,5,0,8,3];
+function stage12(stem,branch){
+ const yang=stem%2===0;
+ const idx=yang?((branch-STAGE_START[stem]+12)%12):((STAGE_START[stem]-branch+12)%12);
+ return STAGES[idx];
+}
+function sinsal(me,cBranch){
+ const out=[];
+ const cheoneul={0:[1,7],4:[1,7],6:[1,7],1:[0,8],5:[0,8],2:[11,9],3:[11,9],7:[2,6],8:[3,5],9:[3,5]}[me.dStem];
+ if(cheoneul.includes(cBranch))out.push(['천을귀인',8,'귀인의 도움을 받기 쉬운 자리로 봅니다']);
+ const groups=[[8,0,4,9,2,1],[2,6,10,3,8,10],[5,9,1,6,11,1],[11,3,7,0,5,7]];
+ for(const g of groups){if(g.slice(0,3).includes(me.dBranch)){
+   if(cBranch===g[3])out.push(['도화',3,'사람의 시선이 모이는 자리라 공개·만남에 참고합니다']);
+   if(cBranch===g[4])out.push(['역마',3,'이동과 변화의 기운이라 이사·이직에 참고합니다']);
+   if(cBranch===g[5])out.push(['화개',2,'정리와 마무리의 기운으로 참고합니다']);
+ }}
+ const yangin={0:3,2:6,4:6,6:9,8:0}[me.dStem];
+ if(yangin===cBranch)out.push(['양인',-6,'힘이 세게 몰리는 자리라 무리한 강행은 피하는 쪽으로 봅니다']);
+ return out;
+}
+const GAEUN=[
+ '목 기운 보완: 초록 소품, 아침 산책, 새 계획 한 줄 적기',
+ '화 기운 보완: 붉은 포인트, 햇빛 쬐기, 먼저 인사하고 표현하기',
+ '토 기운 보완: 황토·베이지 톤, 일정표 정리, 식사 시간 지키기',
+ '금 기운 보완: 흰색·금속 소품, 서류 정리, 결정 기준 한 줄로 적기',
+ '수 기운 보완: 검정·남색 포인트, 물 마시기, 조용히 복기하는 시간 갖기'];
+function gaeunText(counts){
+ const weak=counts.map((c,i)=>[c,i]).sort((a,b)=>a[0]-b[0]).slice(0,2).map(x=>x[1]);
+ return weak.map(i=>GAEUN[i]).join(' / ');
+}
+
 function make(){
  const birthV=document.getElementById('birth').value;
  if(!birthV){alert('본인 생년월일을 입력해 주세요. 사주 정보 없이 날짜만 고르지 않습니다.');return}
@@ -148,6 +193,15 @@ function make(){
      else if(me.counts[el]===1){score+=8;notes.push('내 명식에 약한 '+ELEMS[el]+' 기운을 후보일이 보완합니다 (+8)')}
    });
    if(partner){const pr=relation(partner.dStem,partner.dBranch,cs,cb);const add=Math.round((pr.score-50)/2);score+=add;notes.push('상대 '+partner.ilju+' 기준 관계 점수도 반영했습니다 ('+(add>=0?'+':'')+add+')')}
+   const sip=sipseong(me.dStem,cs);
+   notes.push('후보일 천간 '+STEMS[cs]+'은 내 일간 기준 십성 '+sip+' 자리입니다');
+   const stg=stage12(me.dStem,cb);
+   let stgScore=0;
+   if(['건록','제왕'].includes(stg))stgScore=6; else if(['장생','관대'].includes(stg))stgScore=4;
+   else if(['묘','절'].includes(stg))stgScore=-6; else if(['병','사'].includes(stg))stgScore=-4;
+   score+=stgScore;
+   notes.push('내 일간이 후보일 일지에서 12운성 '+stg+' 단계입니다 ('+(stgScore>=0?'+':'')+stgScore+')');
+   sinsal(me,cb).forEach(([name,sc,desc])=>{score+=sc;notes.push('신살 '+name+': '+desc+' ('+(sc>=0?'+':'')+sc+')')});
    const dow=d.getDay();
    if(['wedding','meet','move'].includes(sel.id)&&(dow===0||dow===6)){score+=5;notes.push('주말이라 모이기 쉬운 현실 조건을 반영했습니다 (+5)')}
    if(['contract','job','open','home'].includes(sel.id)&&dow>=1&&dow<=5){score+=3;notes.push('평일이라 서류·기관 일정과 맞추기 쉬운 점을 반영했습니다 (+3)')}
@@ -159,9 +213,9 @@ function make(){
  const roles=[['준비·계약용','서류와 돈 일정을 먼저 정리하기 좋은 자리입니다.'],['실행용','실제 '+sel.name+' 실행을 두기 좋은 중심 후보입니다.'],['마무리·공개용','마무리와 주변 공유를 두기 좋은 여유 후보입니다.']];
  const pillarText=me.list.map(([n,st,br])=>n+' '+STEMS[st]+BRANCHES[br]).join(' · ');
  const elemText=ELEMS.map((el,i)=>el+' '+me.counts[i]).join(' · ');
- document.getElementById('myChart').innerHTML='<div class="day"><span class="tag">내 일주</span><br><b>'+me.ilju+'</b><div class="note">'+pillarText+'<br>오행 분포: '+elemText+(parseInt(document.getElementById('btime').value)<0?'<br>태어난 시간을 몰라 시주는 제외하고 계산했습니다.':'')+(partner?'<br>상대 일주: '+partner.ilju:'')+'</div></div>';
+ document.getElementById('myChart').innerHTML='<div class="day"><span class="tag">내 일주</span><br><b>'+me.ilju+'</b><div class="note">'+pillarText+'<br>오행 분포: '+elemText+'<br>일주 물상: '+mulsang(me.dStem,me.dBranch)+'<br>개운 처방: '+gaeunText(me.counts)+(parseInt(document.getElementById('btime').value)<0?'<br>태어난 시간을 몰라 시주는 제외하고 계산했습니다.':'')+(partner?'<br>상대 일주: '+partner.ilju:'')+'</div></div>';
  document.getElementById('days').innerHTML=picked.map((c,i)=>'<div class="day"><span class="tag">'+roles[i][0]+' · 근거 점수 '+c.score+'점</span><br><b>'+fmt(c.d)+'</b> <span class="tag">일진 '+c.ganji+'</span><div class="note">'+roles[i][1]+'</div><ul>'+c.notes.map(n=>'<li>'+n+'</li>').join('')+'</ul></div>').join('');
- document.getElementById('basis').innerHTML='희망 기간 안 모든 날짜의 일진 간지를 계산해, 본인 일주와의 합·충·형·해 관계, 명식에 부족한 오행 보완 여부, 현실 조건(주말/평일)을 점수화해 상위 후보를 골랐습니다. 점수는 비교를 돕는 참고 기준일 뿐 결과를 보장하지 않습니다. 월주·년주는 절기 경계를 근사해 계산했고, 최종 날짜 확정은 상담에서 명식 전체(대운·세운·용신)와 현장 조건을 함께 보고 정합니다.';
+ document.getElementById('basis').innerHTML='희망 기간 안 모든 날짜의 일진 간지를 계산해, 본인 일주와의 합·충·형·해 관계, 십성, 12운성, 주요 신살, 명식에 부족한 오행 보완 여부, 현실 조건(주말/평일)을 점수화해 상위 후보를 골랐습니다. 점수는 비교를 돕는 참고 기준일 뿐 결과를 보장하지 않습니다. 월주·년주는 절기 경계를 근사해 계산했고, 최종 날짜 확정은 상담에서 명식 전체(대운·세운·용신)와 현장 조건을 함께 보고 정합니다.';
  const fill=(id,arr)=>document.getElementById(id).innerHTML=arr.map(x=>'<li>'+x+'</li>').join('');
  fill('avoidWays',sel.avoid);fill('d7',sel.d7);fill('d1',sel.d1);
  document.getElementById('result').classList.remove('hidden');
