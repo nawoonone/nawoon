@@ -48,6 +48,7 @@ a{text-decoration:none}.chk{display:flex;gap:8px;align-items:flex-start;font-siz
 <button class="btn" onclick="make()">후보일 3개 비교하기</button></div>
 <div class="card hidden" id="result"><h2>내 사주 근거</h2><div id="myChart"></div>
 <h2 style="margin-top:20px">후보일 3개 비교</h2><div id="days"></div>
+<h2 style="margin-top:20px">풍수 배치 참고</h2><div id="feng" class="note"></div>
 <h2 style="margin-top:20px">어떤 근거로 골랐나요?</h2><div id="basis" class="note"></div>
 <h2 style="margin-top:20px">피할 방식</h2><ul id="avoidWays"></ul>
 <h2 style="margin-top:20px">D-7 체크리스트</h2><ul id="d7"></ul>
@@ -168,6 +169,34 @@ function gaeunText(counts){
  return weak.map(i=>GAEUN[i]).join(' / ');
 }
 
+// 풍수: 약한 오행 방향·색 + 큰일 종류별 배치 (참고 표현, 보장 아님)
+const FENG_ELEM=[
+ {dir:'동·동남쪽',color:'초록·연두',item:'식물·나무 소품'},
+ {dir:'남쪽',color:'붉은색·주황',item:'조명·촛불 같은 밝은 포인트'},
+ {dir:'중앙·남서·북동쪽',color:'황토·베이지',item:'도자기·흙 소재 소품'},
+ {dir:'서·북서쪽',color:'흰색·금색',item:'금속 소품·정리된 서류함'},
+ {dir:'북쪽',color:'검정·남색',item:'물 관련 소품·어항 대신 물 그림'}];
+const FENG_CAT={
+ move:{place:'현관은 들어서자마자 막히지 않게 비우고, 침대는 문에서 대각선으로 보이는 자리에 두는 쪽을 참고합니다.',avoid:'현관 정면에 거울을 마주 보게 두기, 침대 머리맡이 화장실 벽에 붙기'},
+ open:{place:'계산대·카운터는 문에서 보이는 자리, 책상·작업대는 벽을 등지고 문을 바라보는 배치를 참고합니다.',avoid:'입구 바로 앞을 물건으로 막기, 계산대가 문에 등을 지기'},
+ contract:{place:'서류는 책상 위 한곳에 모아 두고, 앉는 자리는 벽을 등지고 출입구를 볼 수 있게 잡는 쪽을 참고합니다.',avoid:'서류를 바닥·침대에 흩어 두기, 등 뒤가 열린 자리에서 서명하기'},
+ wedding:{place:'신혼 침실 침대는 문에서 대각선 자리, 머리맡은 벽에 붙이는 배치를 참고합니다.',avoid:'침대 정면에 거울 두기, 침대 양쪽 중 한쪽을 벽으로 막기'},
+ birth:{place:'아기 침대는 창문·문 바람길에서 벗어난 자리, 보호자 침대와 나란히 두는 쪽을 참고합니다. 의료·안전 안내가 우선입니다.',avoid:'아기 침대를 에어컨·창문 바로 아래 두기, 머리 위에 무거운 선반 두기'},
+ job:{place:'책상은 벽을 등지고 문을 바라보게, 의자 뒤는 비워 두는 배치를 참고합니다.',avoid:'책상이 문에 등을 지기, 등 뒤 통로가 계속 오가는 자리'},
+ meet:{place:'앉는 자리는 양가 어른이 안쪽·벽 쪽에 앉고 출입구가 보이게 잡는 쪽을 참고합니다.',avoid:'어른 자리가 문 바로 앞·통로 자리, 등 뒤가 열린 자리'},
+ home:{place:'현관·거실 중심은 비워 두고, 침실 침대는 문 대각선 자리를 참고합니다. 등기·대출 일정이 우선입니다.',avoid:'현관 정면 거울, 거실 중심을 큰 가구로 막기'}};
+function fengText(counts,catId){
+ const weak=counts.map((c,i)=>[c,i]).sort((a,b)=>a[0]-b[0]).slice(0,2).map(x=>x[1]);
+ const dirs=weak.map(i=>ELEMS[i]+' 기운 보완 방향 '+FENG_ELEM[i].dir+' · 색 '+FENG_ELEM[i].color+' · '+FENG_ELEM[i].item).join('<br>');
+ const c=FENG_CAT[catId]||FENG_CAT.move;
+ return '명식에 약한 오행을 공간으로 보완하는 참고 배치입니다.<br>'+dirs+'<br>배치: '+c.place+'<br>피할 배치: '+c.avoid+'<br>풍수는 참고 기준일 뿐 결과를 보장하지 않으며, 현장 구조·안전·전문가 확인이 우선입니다.';
+}
+function fengCardLine(counts,catId){
+ const weak=counts.map((c,i)=>[c,i]).sort((a,b)=>a[0]-b[0])[0][1];
+ const c=FENG_CAT[catId]||FENG_CAT.move;
+ return '풍수 참고: '+FENG_ELEM[weak].dir+'에 '+FENG_ELEM[weak].color+' 포인트를 두고, '+c.avoid.split(',')[0]+'는 피하는 쪽으로 봅니다.';
+}
+
 function make(){
  const birthV=document.getElementById('birth').value;
  if(!birthV){alert('본인 생년월일을 입력해 주세요. 사주 정보 없이 날짜만 고르지 않습니다.');return}
@@ -215,7 +244,8 @@ function make(){
  const elemText=ELEMS.map((el,i)=>el+' '+me.counts[i]).join(' · ');
  document.getElementById('myChart').innerHTML='<div class="day"><span class="tag">내 일주</span><br><b>'+me.ilju+'</b><div class="note">'+pillarText+'<br>오행 분포: '+elemText+'<br>일주 물상: '+mulsang(me.dStem,me.dBranch)+'<br>개운 처방: '+gaeunText(me.counts)+(parseInt(document.getElementById('btime').value)<0?'<br>태어난 시간을 몰라 시주는 제외하고 계산했습니다.':'')+(partner?'<br>상대 일주: '+partner.ilju:'')+'</div></div>';
  document.getElementById('days').innerHTML=picked.map((c,i)=>'<div class="day"><span class="tag">'+roles[i][0]+' · 근거 점수 '+c.score+'점</span><br><b>'+fmt(c.d)+'</b> <span class="tag">일진 '+c.ganji+'</span><div class="note">'+roles[i][1]+'</div><ul>'+c.notes.map(n=>'<li>'+n+'</li>').join('')+'</ul></div>').join('');
- document.getElementById('basis').innerHTML='희망 기간 안 모든 날짜의 일진 간지를 계산해, 본인 일주와의 합·충·형·해 관계, 십성, 12운성, 주요 신살, 명식에 부족한 오행 보완 여부, 현실 조건(주말/평일)을 점수화해 상위 후보를 골랐습니다. 점수는 비교를 돕는 참고 기준일 뿐 결과를 보장하지 않습니다. 월주·년주는 절기 경계를 근사해 계산했고, 최종 날짜 확정은 상담에서 명식 전체(대운·세운·용신)와 현장 조건을 함께 보고 정합니다.';
+ document.getElementById('feng').innerHTML=fengText(me.counts,sel.id);
+ document.getElementById('basis').innerHTML='희망 기간 안 모든 날짜의 일진 간지를 계산해, 본인 일주와의 합·충·형·해 관계, 십성, 12운성, 주요 신살, 명식에 부족한 오행 보완 여부, 현실 조건(주말/평일)을 점수화하고, 약한 오행 방향·색과 큰일 종류별 풍수 배치를 참고로 붙여 상위 후보를 골랐습니다. 점수는 비교를 돕는 참고 기준일 뿐 결과를 보장하지 않습니다. 월주·년주는 절기 경계를 근사해 계산했고, 최종 날짜 확정은 상담에서 명식 전체(대운·세운·용신)와 현장 조건을 함께 보고 정합니다.';
  const fill=(id,arr)=>document.getElementById(id).innerHTML=arr.map(x=>'<li>'+x+'</li>').join('');
  fill('avoidWays',sel.avoid);fill('d7',sel.d7);fill('d1',sel.d1);
  document.getElementById('result').classList.remove('hidden');
