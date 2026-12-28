@@ -76,7 +76,7 @@ input{width:100%;border:1px solid #3a5a7d;background:#0a1624;color:#fff;border-r
 <body>
 <header>
   <div class="hrow"><div class="logo">미아 <b>영어</b></div><div class="streak" id="streak">🔥 0일 · ⭐ 0</div></div>
-  <div class="ai">AI 생성 콘텐츠입니다 · 말하면 미아가 듣고 바로 교정해요</div>
+  <div class="ai">AI 생성 콘텐츠입니다 · 말하면 미아가 듣고 바로 교정해요 · v5</div>
   <button id="installBtn" class="smallBtn" style="display:none;margin-top:8px;width:100%">📱 스마트폰 앱으로 설치하기</button>
 </header>
 
@@ -218,38 +218,25 @@ function renderStats(){
  $("goalBar").style.width=Math.min(100,state.speak*20)+"%";
  $("statSpeak").textContent=state.speak;$("statFix").textContent=state.fix;$("statBest").textContent=state.best+"%";$("statDay").textContent=state.streak+"일째";
 }
-function setVideo(name){const v=$("miaVideo");const u=MEDIA+name;if(!v.src.endsWith(name))v.src=u;v.play().catch(()=>{});}
+function setVideo(name){const v=$("miaVideo");try{v.muted=true;const pr=v.play();if(pr)pr.catch(()=>{});}catch(e){}}
 function pickVoice(lang){
- const vs=speechSynthesis.getVoices();
+ if(!("speechSynthesis" in window))return null;
+ const vs=speechSynthesis.getVoices()||[];
  if(lang==="ko-KR")return vs.find(x=>/^ko/i.test(x.lang)&&/female|yuna|seoyeon|sunhi|heami/i.test(x.name))||vs.find(x=>/^ko/i.test(x.lang));
  return vs.find(x=>/^en[-_]US/i.test(x.lang)&&/female|samantha|zira|aria|jenny/i.test(x.name))||vs.find(x=>/^en/i.test(x.lang));
 }
 function speak(en,ko,slow,opts){
  opts=opts||{};
- // 질문·답·교정·안내 모두 한국어를 먼저 말하고 그다음 영어를 들려준다.
  if(opts.koFirst===undefined&&ko)opts.koFirst=true;
  lastMia=[en,ko||""];
  if(opts.koFirst&&ko){$("miaEn").textContent=ko;$("miaKo").textContent=en;}
  else{$("miaEn").textContent=en;$("miaKo").textContent=ko||"";}
  if(!opts.noMsg)addMsg("mia",opts.koFirst&&ko?ko:en,opts.koFirst&&ko?en:ko);
- setVideo("mia_speak_loop.mp4");
  const parts=[];
  if(opts.koFirst&&ko)parts.push({text:ko.replace(/[👉🎯✅💪🎙️🔊]/g,""),lang:"ko-KR",rate:0.95});
  if(en)parts.push({text:en,lang:"en-US",rate:slow?0.62:0.88});
- try{
-  speechSynthesis.cancel();
-  parts.forEach((part,i)=>{
-   const u=new SpeechSynthesisUtterance(part.text);u.lang=part.lang;u.rate=part.rate;u.pitch=1.05;
-   const v=pickVoice(part.lang);if(v)u.voice=v;
-   if(i===0)u.onstart=()=>{if(opts.onStart)opts.onStart();};
-   if(i===parts.length-1){
-     u.onend=()=>{setVideo("mia_idle.mp4");if(opts.onDone)opts.onDone();if(auto&&opts.autoListen!==false)setTimeout(()=>startListen(),700);};
-     u.onerror=()=>{setVideo("mia_idle.mp4");if(opts.onDone)opts.onDone();};
-   }
-   speechSynthesis.speak(u);
-  });
-  if(!parts.length)setVideo("mia_idle.mp4");
- }catch(e){setVideo("mia_idle.mp4");}
+ if(opts.onStart)opts.onStart();
+ speakSeq(parts,()=>{if(opts.onDone)opts.onDone();});
 }
 function miaAsksKorean(en,ko,opts){
  opts=opts||{};opts.koFirst=true;
@@ -259,24 +246,40 @@ function miaAsksKorean(en,ko,opts){
 }
 
 if("speechSynthesis" in window)speechSynthesis.onvoiceschanged=()=>{};
-function speakSeq(parts,onDone){try{speechSynthesis.resume();}catch(e){}
+function speakSeq(parts,onDone){
  setVideo("mia_speak_loop.mp4");
- try{
-  speechSynthesis.cancel();
-  let finished=false;
-  const done=()=>{if(finished)return;finished=true;setVideo("mia_idle.mp4");if(onDone)onDone();};
-  parts.forEach((part,i)=>{
-   const u=new SpeechSynthesisUtterance(part.text);u.lang=part.lang;u.rate=part.rate||0.92;u.pitch=1.05;
+ let finished=false;
+ const done=()=>{if(finished)return;finished=true;setVideo("mia_idle.mp4");if(onDone)onDone();};
+ if(!("speechSynthesis" in window)||!parts.length){done();return;}
+ let i=0;
+ const next=()=>{
+  if(finished)return;
+  if(i>=parts.length){done();return;}
+  const part=parts[i++];
+  let advanced=false;
+  const adv=()=>{if(advanced)return;advanced=true;setTimeout(next,120);};
+  try{
+   const u=new SpeechSynthesisUtterance(part.text);
+   u.lang=part.lang;u.rate=part.rate||0.92;u.pitch=1.05;u.volume=1;
    const v=pickVoice(part.lang);if(v)u.voice=v;
-   if(i===parts.length-1){u.onend=done;u.onerror=done;}
+   u.onend=adv;u.onerror=adv;
    speechSynthesis.speak(u);
-  });
-  if(!parts.length)done();
-  // 일부 브라우저에서 onend가 오지 않아도 흐름이 멈추지 않게 한다.
-  setTimeout(()=>{if(!speechSynthesis.speaking)done();},Math.max(4000,parts.reduce((n,p)=>n+p.text.length*260,0)));
- }catch(e){setVideo("mia_idle.mp4");if(onDone)onDone();}
+   try{speechSynthesis.resume();}catch(e){}
+   // 안드로이드에서 onend가 안 오는 경우 대비: 글자수 기반 제한시간 후 다음으로
+   setTimeout(()=>{if(!speechSynthesis.speaking)adv();},Math.max(3500,part.text.length*320));
+   setTimeout(adv,Math.max(9000,part.text.length*550));
+  }catch(e){adv();}
+ };
+ // cancel() 직후 speak하면 안드로이드 크롬이 조용히 버리는 버그 회피
+ try{if(speechSynthesis.speaking||speechSynthesis.pending){speechSynthesis.cancel();setTimeout(next,250);}else next();}catch(e){next();}
 }
 function showBubble(main,sub){$("miaEn").textContent=main;$("miaKo").textContent=sub||"";}
+function readyToSpeak(en){
+ $("status").textContent="🎙️ 아래 빨간 마이크 버튼을 누르고 영어로 따라 말하세요";
+ guide("🎙️ 빨간 마이크 버튼을 누른 뒤 영어로 따라 말하세요 → "+en);
+ toast("🎙️ 빨간 마이크 버튼을 눌러 주세요");
+ const m=$("micBtn");m.style.outline="6px solid #37d99a";setTimeout(()=>m.style.outline="",4000);
+}
 function startDialogue(idx){
  const list=DIALOGUES[topic];
  dialogueIdx=((idx===undefined?dialogueIdx:idx)%list.length+list.length)%list.length;
@@ -303,7 +306,7 @@ function giveModelAnswer(){
   {text:"딱 맞는 대답은 한국어로, "+d[2],lang:"ko-KR",rate:0.95},
   {text:"이제 영어로 따라 말해 보세요.",lang:"ko-KR",rate:0.95},
   {text:d[3],lang:"en-US",rate:0.72}
- ],()=>{setTimeout(()=>startListen(d[3],null,true),500);});
+ ],()=>{readyToSpeak(d[3]);});
 }
 function repeatModelAnswer(reason){
  if(!pending)return;
@@ -315,7 +318,7 @@ function repeatModelAnswer(reason){
   {text:"다시 해 볼게요. 한국어로, "+ko,lang:"ko-KR",rate:0.95},
   {text:"영어로 따라 말해 보세요.",lang:"ko-KR",rate:0.95},
   {text:en,lang:"en-US",rate:0.62}
- ],()=>{setTimeout(()=>startListen(en,pending?pending.scoreEl:null,true),500);});
+ ],()=>{readyToSpeak(en);});
 }
 function evaluateAttempt(final,scoreEl){
  if(!pending)return;
@@ -413,7 +416,7 @@ function startListen(target,scoreEl,isCheck){
  if(!SR){toast("이 브라우저는 음성 인식이 안 돼요. 크롬으로 열어 주세요.");return;}
  if(listening)return;
  shadowTarget=target||null;shadowScoreEl=scoreEl||null;
- rec=new SR();rec.lang=target?"en-US":"ko-KR";rec.interimResults=true;rec.maxAlternatives=1;
+ rec=new SR();rec.lang=target?"en-US":"ko-KR";rec.interimResults=true;rec.continuous=false;rec.maxAlternatives=1;
  listening=true;$("micBtn").classList.add("live");
  $("status").textContent=target?"🎙️ 지금 영어 대답을 따라 말하세요":"🎙️ 듣고 있어요…";
  try{speechSynthesis.cancel();}catch(e){}
@@ -427,7 +430,11 @@ function startListen(target,scoreEl,isCheck){
      }else handleUser(final);
    }
  };
- rec.onerror=e=>{toast(e.error==="not-allowed"?"마이크 허용을 눌러 주세요.":"잘 못 들었어요. 빨간 버튼을 눌러 같은 문장을 다시 말해 주세요.");if(pending)guide("🔁 잘 못 들었어요. 빨간 버튼을 누르고 같은 영어 문장을 다시 따라 말하세요 → "+pending.en);};
+ rec.onerror=e=>{
+   const m={"not-allowed":"마이크가 막혀 있어요. 주소창 왼쪽 자물쇠 → 권한 → 마이크 허용으로 바꿔 주세요.","service-not-allowed":"이 브라우저는 음성 인식을 막고 있어요. 크롬으로 열어 주세요.","audio-capture":"마이크를 찾지 못했어요. 다른 앱이 마이크를 쓰는지 확인해 주세요.","no-speech":"소리가 안 들렸어요. 빨간 버튼을 누르고 가까이에서 말해 주세요.","network":"음성 인식 서버 연결이 안 돼요. 인터넷을 확인하거나 아래 글자로 답해 주세요."}[e.error]||"잘 못 들었어요. 빨간 버튼을 눌러 다시 말하거나 아래 글자로 답해 주세요.";
+   toast(m);$("status").textContent="⚠️ "+m;
+   if(pending)guide("🔁 "+m+" 따라 말할 문장 → "+pending.en);
+  };
  rec.onend=()=>{listening=false;$("micBtn").classList.remove("live");if(pending)$("status").textContent="🎙️ 빨간 버튼을 누르면 같은 영어 문장을 다시 따라 말할 수 있어요";};
  try{rec.start();}catch(e){listening=false;$("micBtn").classList.remove("live");}
 }
@@ -474,7 +481,7 @@ function greetKorean(noMsg){
    giveModelAnswer();
  });
 }
-$("startBtn").onclick=()=>{const b=$("startBtn");b.style.display="none";try{speechSynthesis.resume();const v=$("miaVideo");v.muted=true;v.play().catch(()=>{});}catch(e){}greetingStarted=false;greetingDone=false;greetKorean(false);};
+$("startBtn").onclick=()=>{const b=$("startBtn");b.textContent="🔊 미아가 말하고 있어요… 소리가 안 나면 아래 빨간 마이크를 눌러 주세요";try{if("speechSynthesis" in window)speechSynthesis.resume();const v=$("miaVideo");v.muted=true;v.play().catch(()=>{});}catch(e){}greetingStarted=false;greetingDone=false;greetKorean(false);setTimeout(()=>{b.style.display="none";},12000);};
 if(!SR)$("status").textContent="⚠️ 음성 인식은 스마트폰 크롬에서 돼요. 시작 버튼을 누르고 아래 글자로 답해도 돼요";
 </script>
 <script>
