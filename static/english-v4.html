@@ -76,7 +76,7 @@ input{width:100%;border:1px solid #3a5a7d;background:#0a1624;color:#fff;border-r
 <body>
 <header>
   <div class="hrow"><div class="logo">미아 <b>영어</b></div><div class="streak" id="streak">🔥 0일 · ⭐ 0</div></div>
-  <div class="ai">AI 생성 콘텐츠입니다 · 말하면 미아가 듣고 바로 교정해요 · v5</div>
+  <div class="ai">AI 생성 콘텐츠입니다 · 말하면 미아가 듣고 바로 교정해요 · v6</div>
   <button id="installBtn" class="smallBtn" style="display:none;margin-top:8px;width:100%">📱 스마트폰 앱으로 설치하기</button>
 </header>
 
@@ -87,6 +87,7 @@ input{width:100%;border:1px solid #3a5a7d;background:#0a1624;color:#fff;border-r
 </section>
 <button id="startBtn" style="display:block;width:calc(100% - 28px);margin:12px 14px 0;border:0;border-radius:18px;padding:20px;font-size:22px;font-weight:950;background:var(--gold);color:#1a1400">▶️ 미아 시작하기 (소리 켜기)</button>
 <div class="status" id="status">▶️ 위 시작 버튼을 누르면 미아가 한국어로 먼저 말해요</div>
+<div id="wordGame" style="display:none;margin:12px 14px 0;background:var(--card);border:2px solid var(--ok);border-radius:18px;padding:14px"><b>👆 마이크가 안 되면 단어를 순서대로 눌러 주세요</b><div id="wordPicked" style="min-height:34px;font-size:20px;font-weight:900;margin:10px 0;color:#ffe9a8"></div><div id="wordBtns" style="display:flex;flex-wrap:wrap;gap:8px"></div></div>
 <div class="bubble"><div class="en" id="miaEn">안녕하세요! 저는 미아예요. 오늘 하루 어땠어요?</div><div class="ko" id="miaKo">How was your day today?</div><div class="hint" id="guide">👉 미아가 질문에 딱 맞는 대답을 한국어로 먼저 말해요. 그다음 영어 대답을 따라 말하세요. 정확히 말할 때까지 같은 문장을 반복해요.</div></div>
 
 <main>
@@ -129,6 +130,7 @@ input{width:100%;border:1px solid #3a5a7d;background:#0a1624;color:#fff;border-r
 </div>
 <div class="toast" id="toast"></div>
 
+<script src="mia-audio.js"></script>
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
@@ -278,22 +280,19 @@ function readyToSpeak(en){
  $("status").textContent="🎙️ 아래 빨간 마이크 버튼을 누르고 영어로 따라 말하세요";
  guide("🎙️ 빨간 마이크 버튼을 누른 뒤 영어로 따라 말하세요 → "+en);
  toast("🎙️ 빨간 마이크 버튼을 눌러 주세요");
- const m=$("micBtn");m.style.outline="6px solid #37d99a";setTimeout(()=>m.style.outline="",4000);
+ const m=$("micBtn");m.style.outline="6px solid #37d99a";setTimeout(()=>m.style.outline="",4000);showWordGame(en);
 }
 function startDialogue(idx){
  const list=DIALOGUES[topic];
  dialogueIdx=((idx===undefined?dialogueIdx:idx)%list.length+list.length)%list.length;
  const d=list[dialogueIdx];currentDialogue=d;attempts=0;flowStarted=true;
- pending={en:d[3],ko:d[2],kind:"dialogue"};
+ pending={en:d[3],ko:d[2],kind:"dialogue",audioKey:"a_"+topic+"_"+dialogueIdx};
  lastMia=[d[3],d[2]];
  showBubble(d[0],d[1]);
  guide("1️⃣ 질문을 들어 보세요. 다음에 미아가 딱 맞는 대답을 한국어로 말해요.");
  $("status").textContent="❓ 미아가 한국어로 먼저 묻고, 영어로도 물어요";
  addMsg("mia",d[0],d[1]);
- speakSeq([
-  {text:d[0],lang:"ko-KR",rate:0.95},
-  {text:d[1],lang:"en-US",rate:0.88}
- ],()=>giveModelAnswer());
+ playKey("q_"+topic+"_"+dialogueIdx).then(ok=>{if(!ok)speakSeq([{text:d[0],lang:"ko-KR",rate:0.95},{text:d[1],lang:"en-US",rate:0.88}],()=>giveModelAnswer());else giveModelAnswer();});
 }
 function giveModelAnswer(){
  if(!currentDialogue)return;
@@ -302,11 +301,7 @@ function giveModelAnswer(){
  guide("2️⃣ 한국어 모범 대답을 들었어요. 3️⃣ 이제 영어 대답을 똑같이 따라 말하세요. "+PASS_SCORE+"점 이상이면 다음 질문으로 넘어가요.");
  $("status").textContent="🇰🇷 한국어 대답 → 🇺🇸 영어 따라 말하기";
  addMsg("mia","딱 맞는 대답은 한국어로 “"+d[2]+"”예요.",d[3]);
- speakSeq([
-  {text:"딱 맞는 대답은 한국어로, "+d[2],lang:"ko-KR",rate:0.95},
-  {text:"이제 영어로 따라 말해 보세요.",lang:"ko-KR",rate:0.95},
-  {text:d[3],lang:"en-US",rate:0.72}
- ],()=>{readyToSpeak(d[3]);});
+ playKey("a_"+topic+"_"+dialogueIdx).then(ok=>{if(!ok)speakSeq([{text:"딱 맞는 대답은 한국어로, "+d[2],lang:"ko-KR",rate:0.95},{text:d[3],lang:"en-US",rate:0.72}],()=>readyToSpeak(d[3]));else readyToSpeak(d[3]);});
 }
 function repeatModelAnswer(reason){
  if(!pending)return;
@@ -314,11 +309,7 @@ function repeatModelAnswer(reason){
  showBubble(ko,en);
  guide("🔁 "+(reason||"아직 정확하지 않아요.")+" 한국어 대답을 다시 듣고, 영어 문장을 정확히 따라 말하세요. ("+(attempts+1)+"번째 도전)");
  $("status").textContent="🔁 정확히 말할 때까지 같은 문장 반복";
- speakSeq([
-  {text:"다시 해 볼게요. 한국어로, "+ko,lang:"ko-KR",rate:0.95},
-  {text:"영어로 따라 말해 보세요.",lang:"ko-KR",rate:0.95},
-  {text:en,lang:"en-US",rate:0.62}
- ],()=>{readyToSpeak(en);});
+ playKey(pending.audioKey).then(ok=>{if(!ok)speakSeq([{text:"다시 해 볼게요. 한국어로, "+ko,lang:"ko-KR",rate:0.95},{text:en,lang:"en-US",rate:0.62}],()=>readyToSpeak(en));else readyToSpeak(en);});
 }
 function evaluateAttempt(final,scoreEl){
  if(!pending)return;
@@ -338,10 +329,7 @@ function evaluateAttempt(final,scoreEl){
   $("status").textContent="✅ 통과! 다음 질문 준비 중";
   const wasDialogue=(kind==="dialogue");
   pending=null;
-  speakSeq([
-   {text:"정확히 말했어요. 잘했어요!",lang:"ko-KR",rate:0.95},
-   {text:"Great job!",lang:"en-US",rate:0.88}
-  ],()=>{if(wasDialogue)setTimeout(()=>startDialogue(dialogueIdx+1),600);});
+  playKey("praise").then(()=>{if(wasDialogue)setTimeout(()=>startDialogue(dialogueIdx+1),600);});
  }else{
   toast("💪 정확도 "+sc+"점. 정확히 말할 때까지 반복해요.");
   const reason=missed.length?sc+"점이에요. 빠진 단어는 "+missed.join(", ")+"예요.":sc+"점이에요.";
@@ -360,6 +348,40 @@ function addFix(title,right,why){
  $("chat").appendChild(d);
 }
 function guide(t){const g=$("guide");if(g)g.textContent=t;}
+let miaAudio=null;
+function playKey(key,rate){
+ return new Promise(resolve=>{
+  const data=(window.MIA_AUDIO||{})[key];
+  if(!data){resolve(false);return;}
+  try{
+   if(miaAudio){miaAudio.pause();}
+   miaAudio=new Audio("data:audio/mpeg;base64,"+data);
+   miaAudio.playbackRate=rate||1;
+   let done=false;const fin=v=>{if(done)return;done=true;resolve(v);};
+   miaAudio.onended=()=>fin(true);miaAudio.onerror=()=>fin(false);
+   const pr=miaAudio.play();if(pr)pr.catch(()=>fin(false));
+   setTimeout(()=>fin(true),30000);
+  }catch(e){resolve(false);}
+ });
+}
+function showWordGame(en){
+ const box=$("wordGame"),btns=$("wordBtns"),picked=$("wordPicked");
+ if(!box||!en)return;
+ const words=en.replace(/[.!?]/g,"").split(/\s+/).filter(Boolean);
+ const shuffled=words.slice();
+ for(let i=shuffled.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[shuffled[i],shuffled[j]]=[shuffled[j],shuffled[i]];}
+ if(shuffled.join(" ")===words.join(" ")&&words.length>1)shuffled.reverse();
+ let idx=0;picked.textContent="";btns.innerHTML="";box.style.display="block";
+ shuffled.forEach(w=>{
+  const b=document.createElement("button");b.className="chip";b.textContent=w;
+  b.onclick=()=>{
+   if(w.toLowerCase()===words[idx].toLowerCase()){idx++;b.disabled=true;b.style.opacity=.35;picked.textContent=words.slice(0,idx).join(" ");
+    if(idx>=words.length){box.style.display="none";evaluateAttempt(words.join(" "),pending?pending.scoreEl:null);}}
+   else{toast("순서가 달라요. 처음 단어는 "+words[0]+"예요.");}
+  };
+  btns.appendChild(b);
+ });
+}
 function nextDialogue(){startDialogue(dialogueIdx+1);}
 function checkAndNext(en,ko){
  pending={en:en,ko:ko||"",kind:"card"};attempts=0;
@@ -413,7 +435,7 @@ function similarity(a,b){
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 let rec=null,shadowTarget=null,shadowScoreEl=null;
 function startListen(target,scoreEl,isCheck){
- if(!SR){toast("이 브라우저는 음성 인식이 안 돼요. 크롬으로 열어 주세요.");return;}
+ if(!SR){toast("이 화면은 마이크가 막혀 있어요. 단어 순서 누르기나 글자로 답해 주세요.");if(pending)showWordGame(pending.en);return;}
  if(listening)return;
  shadowTarget=target||null;shadowScoreEl=scoreEl||null;
  rec=new SR();rec.lang=target?"en-US":"ko-KR";rec.interimResults=true;rec.continuous=false;rec.maxAlternatives=1;
@@ -455,8 +477,8 @@ function renderFeed(){
    '<div class="btns"><button class="btn gold">🔊 듣기</button><button class="btn">🐢 천천히</button><button class="btn green">🎙️ 따라 말하기</button></div>';
    d.querySelector(".sent").textContent=c[0];d.querySelector(".mean").textContent=c[1];d.querySelector(".tip").textContent="💡 "+c[2];
    const [b1,b2,b3]=d.querySelectorAll("button");const sc=d.querySelector(".score");
-   b1.onclick=()=>speak(c[0],c[1]);b2.onclick=()=>speak(c[0],c[1],true);
-   b3.onclick=()=>{pending={en:c[0],ko:c[1],kind:"card",scoreEl:sc};attempts=0;repeatModelAnswer("카드 문장이에요.");};
+   b1.onclick=()=>{showBubble(c[1],c[0]);playKey("c_"+topic+"_"+i);};b2.onclick=()=>{showBubble(c[1],c[0]);playKey("c_"+topic+"_"+i,0.7);};
+   b3.onclick=()=>{pending={en:c[0],ko:c[1],kind:"card",scoreEl:sc,audioKey:"c_"+topic+"_"+i};attempts=0;repeatModelAnswer("카드 문장이에요.");};
    $("feed").appendChild(d);
  });
 }
@@ -470,19 +492,15 @@ function greetKorean(noMsg){
  greetingStarted=true;
  showBubble("안녕하세요! 저는 미아예요. 오늘 하루 어땠어요?","How was your day today?");
  if(!noMsg)addMsg("mia","안녕하세요! 저는 미아예요. 오늘 하루 어땠어요?","How was your day today?");
- speakSeq([
-  {text:"안녕하세요! 저는 미아예요.",lang:"ko-KR",rate:0.95},
-  {text:"오늘 하루 어땠어요?",lang:"ko-KR",rate:0.95},
-  {text:"How was your day today?",lang:"en-US",rate:0.88}
- ],()=>{
+ playKey("greet").then(()=>{
    greetingDone=true;
    currentDialogue=DIALOGUES.daily[0];dialogueIdx=0;attempts=0;flowStarted=true;
-   pending={en:currentDialogue[3],ko:currentDialogue[2],kind:"dialogue"};
+   pending={en:currentDialogue[3],ko:currentDialogue[2],kind:"dialogue",audioKey:"a_daily_0"};
    giveModelAnswer();
  });
 }
 $("startBtn").onclick=()=>{const b=$("startBtn");b.textContent="🔊 미아가 말하고 있어요… 소리가 안 나면 아래 빨간 마이크를 눌러 주세요";try{if("speechSynthesis" in window)speechSynthesis.resume();const v=$("miaVideo");v.muted=true;v.play().catch(()=>{});}catch(e){}greetingStarted=false;greetingDone=false;greetKorean(false);setTimeout(()=>{b.style.display="none";},12000);};
-if(!SR)$("status").textContent="⚠️ 음성 인식은 스마트폰 크롬에서 돼요. 시작 버튼을 누르고 아래 글자로 답해도 돼요";
+$("status").textContent=SR?"▶️ 시작 버튼을 누르면 미아가 한국어로 먼저 말해요 (파일 음성)":"▶️ 시작 버튼을 누르세요. 마이크가 막힌 화면이라 단어 누르기·글자로 답하면 돼요";
 </script>
 <script>
 let deferredInstall=null;
