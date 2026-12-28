@@ -85,7 +85,8 @@ input{width:100%;border:1px solid #3a5a7d;background:#0a1624;color:#fff;border-r
     <source src="https://nawoon.onrender.com/app/static/english_media/mia_idle.mp4" type="video/mp4">
   </video>
 </section>
-<div class="status" id="status">💬 질문 → 한국어 모범 대답 → 영어 따라 말하기 순서예요. 소리가 안 나면 화면을 한 번 눌러 주세요</div>
+<button id="startBtn" style="display:block;width:calc(100% - 28px);margin:12px 14px 0;border:0;border-radius:18px;padding:20px;font-size:22px;font-weight:950;background:var(--gold);color:#1a1400">▶️ 미아 시작하기 (소리 켜기)</button>
+<div class="status" id="status">▶️ 위 시작 버튼을 누르면 미아가 한국어로 먼저 말해요</div>
 <div class="bubble"><div class="en" id="miaEn">안녕하세요! 저는 미아예요. 오늘 하루 어땠어요?</div><div class="ko" id="miaKo">How was your day today?</div><div class="hint" id="guide">👉 미아가 질문에 딱 맞는 대답을 한국어로 먼저 말해요. 그다음 영어 대답을 따라 말하세요. 정확히 말할 때까지 같은 문장을 반복해요.</div></div>
 
 <main>
@@ -206,10 +207,10 @@ const FIXES=[
 ];
 const KO_MAP={"안녕":"Hello.","감사합니다":"Thank you.","배고파요":"I am hungry.","피곤해요":"I am tired.","좋아요":"I like it.","몰라요":"I don't know.","도와주세요":"Please help me.","천천히 말해 주세요":"Please speak slowly.","다시 말해 주세요":"Please say that again.","오늘 바빴어요":"I was busy today.","돈 벌고 싶어요":"I want to earn more money."};
 let topic="daily", auto=false, listening=false, stepIdx=0, pending=null, dialogueIdx=0, currentDialogue=null, attempts=0, flowStarted=false, lastMia=["How was your day today?","안녕하세요! 저는 미아예요. 오늘 하루 어땠어요? 한국어로 편하게 답해 주세요."];let greetingStarted=false,greetingDone=false;
-let state=JSON.parse(localStorage.getItem("miaV4")||"{}");
+let state={};try{state=JSON.parse(localStorage.getItem("miaV4")||"{}");}catch(e){state={};}
 const today=new Date().toISOString().slice(0,10);
 if(state.date!==today){state={date:today,speak:0,fix:0,best:0,xp:state.xp||0,streak:(state.lastDay&&((new Date(today)-new Date(state.lastDay))/864e5===1))?(state.streak||0)+1:1,lastDay:today};}
-function save(){localStorage.setItem("miaV4",JSON.stringify(state));renderStats();}
+function save(){try{localStorage.setItem("miaV4",JSON.stringify(state));}catch(e){}renderStats();}
 function toast(t){const e=$("toast");e.textContent=t;e.style.display="block";setTimeout(()=>e.style.display="none",2600);}
 function renderStats(){
  $("streak").textContent="🔥 "+state.streak+"일 · ⭐ "+state.xp;
@@ -217,7 +218,7 @@ function renderStats(){
  $("goalBar").style.width=Math.min(100,state.speak*20)+"%";
  $("statSpeak").textContent=state.speak;$("statFix").textContent=state.fix;$("statBest").textContent=state.best+"%";$("statDay").textContent=state.streak+"일째";
 }
-function setVideo(name){const v=$("miaVideo");v.src=MEDIA+name;v.play().catch(()=>{});}
+function setVideo(name){const v=$("miaVideo");const u=MEDIA+name;if(!v.src.endsWith(name))v.src=u;v.play().catch(()=>{});}
 function pickVoice(lang){
  const vs=speechSynthesis.getVoices();
  if(lang==="ko-KR")return vs.find(x=>/^ko/i.test(x.lang)&&/female|yuna|seoyeon|sunhi|heami/i.test(x.name))||vs.find(x=>/^ko/i.test(x.lang));
@@ -257,7 +258,8 @@ function miaAsksKorean(en,ko,opts){
  speak(en,ko,false,Object.assign({},opts,{onDone:()=>{$("status").textContent="🎙️ 이제 한국어로 답해 보세요 (빨간 버튼)";if(opts.onDone)opts.onDone();}}));
 }
 
-function speakSeq(parts,onDone){
+if("speechSynthesis" in window)speechSynthesis.onvoiceschanged=()=>{};
+function speakSeq(parts,onDone){try{speechSynthesis.resume();}catch(e){}
  setVideo("mia_speak_loop.mp4");
  try{
   speechSynthesis.cancel();
@@ -472,11 +474,8 @@ function greetKorean(noMsg){
    giveModelAnswer();
  });
 }
-setTimeout(()=>greetKorean(false),600);
-["pointerdown","keydown"].forEach(ev=>document.addEventListener(ev,()=>{
- if(!greetingStarted&&!greetingDone){greetingStarted=true;greetKorean(true);}
-},{once:true}));
-if(!SR)$("status").textContent="⚠️ 음성 인식은 스마트폰 크롬에서 돼요. 미아 인사 소리가 안 나면 화면을 한 번 눌러 주세요";
+$("startBtn").onclick=()=>{const b=$("startBtn");b.style.display="none";try{speechSynthesis.resume();const v=$("miaVideo");v.muted=true;v.play().catch(()=>{});}catch(e){}greetingStarted=false;greetingDone=false;greetKorean(false);};
+if(!SR)$("status").textContent="⚠️ 음성 인식은 스마트폰 크롬에서 돼요. 시작 버튼을 누르고 아래 글자로 답해도 돼요";
 </script>
 <script>
 let deferredInstall=null;
