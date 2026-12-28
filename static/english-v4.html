@@ -34,7 +34,7 @@ header{position:sticky;top:0;z-index:20;background:rgba(13,27,42,.94);backdrop-f
 .hero.mood-listening video{transform:scale(1.06)}
 @keyframes moodBounce{30%{transform:scale(1.07) translateY(-6px)}60%{transform:scale(1.03)}}
 @keyframes moodShake{25%{transform:translateX(-5px)}50%{transform:translateX(5px)}75%{transform:translateX(-3px)}}
-.moodBadge{position:absolute;left:12px;bottom:12px;z-index:3;display:flex;align-items:center;gap:8px;background:rgba(8,17,29,.78);border:2px solid rgba(212,175,55,.8);border-radius:999px;padding:7px 14px 7px 9px;font-weight:900;font-size:15px}
+.moodBadge{position:absolute;left:12px;top:12px;bottom:auto;z-index:3;display:flex;align-items:center;gap:8px;background:rgba(8,17,29,.78);border:2px solid rgba(212,175,55,.8);border-radius:999px;padding:7px 14px 7px 9px;font-weight:900;font-size:15px}
 .moodFace{font-size:34px;line-height:1;display:inline-block}
 .moodBadge.pop .moodFace{animation:facePop .55s ease}
 @keyframes facePop{35%{transform:scale(1.45) rotate(-8deg)}65%{transform:scale(1.15) rotate(6deg)}}
@@ -91,7 +91,7 @@ input{width:100%;border:1px solid #3a5a7d;background:#0a1624;color:#fff;border-r
 <body>
 <header>
   <div class="hrow"><div class="logo">미아 <b>영어</b></div><div class="streak" id="streak">🔥 0일 · ⭐ 0</div></div>
-  <div class="ai">AI 생성 콘텐츠입니다 · 여자 목소리 미아 · 한국어로 말하면 영어로 바꿔줘요 · v7</div>
+  <div class="ai">AI 생성 콘텐츠입니다 · 여자 목소리 미아 · 한국어로 말하면 영어로 바꿔줘요 · 오늘 뉴스 · v8</div>
   <button id="installBtn" class="smallBtn" style="display:none;margin-top:8px;width:100%">📱 스마트폰 앱으로 설치하기</button>
 </header>
 
@@ -116,6 +116,17 @@ input{width:100%;border:1px solid #3a5a7d;background:#0a1624;color:#fff;border-r
 
   <h2>주제 고르기</h2>
   <div class="topics" id="topics"></div>
+
+  <section id="newsBox" style="display:none;background:linear-gradient(160deg,#243b57,#16283d);border:2px solid var(--gold);border-radius:22px;padding:18px;margin:14px 0">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font-size:20px">📰 오늘의 뉴스·시사</b><span id="newsDate" style="color:#ffe9a8;font-weight:900"></span></div>
+    <p class="hint" id="newsHint">오늘 날짜 뉴스를 불러오고 있어요…</p>
+    <div id="newsList" style="display:grid;gap:10px;margin:12px 0"></div>
+    <div class="btns" style="grid-template-columns:1fr 1fr">
+      <button class="btn gold" id="newsTalkBtn">💬 미아와 뉴스 얘기하기</button>
+      <button class="btn" id="newsRefreshBtn">🔄 오늘 뉴스 새로고침</button>
+    </div>
+    <p class="hint">헤드라인을 누르면 미아가 한국어로 묻고, 한국어로 답하면 영어로 바꿔서 따라 말하게 해줘요. 뉴스는 매일 날짜가 바뀌면 새로 불러와요.</p>
+  </section>
 
   <h2>⚡ 15초 문장 카드</h2>
   <p class="hint">듣기 → 따라 말하기 → 점수 확인. 카드 한 장이 15초 공부예요.</p>
@@ -174,7 +185,10 @@ const TOPICS={
   q:["What are you cooking today?","오늘 뭐 요리하세요?"]},
  travel:{label:"✈️ 여행",grammar:"길을 물을 때는 Where is ~?로 시작해요.",words:[["airport","공항"],["hotel","호텔"],["ticket","표"],["left","왼쪽"]],
   cards:[["Where is the station?","역이 어디예요?","Where is = 어디예요"],["I need a ticket.","표가 필요해요.","need = 필요하다"],["How long does it take?","얼마나 걸려요?","시간을 물을 때"],["Thank you for your help.","도와주셔서 감사해요.","여행 필수 인사"]],
-  q:["Where do you want to travel?","어디로 여행 가고 싶으세요?"]}
+  q:["Where do you want to travel?","어디로 여행 가고 싶으세요?"]},
+ news:{label:"📰 오늘 뉴스",grammar:"뉴스 의견은 I think ~로 말해요. I think prices are too high. (물가가 너무 비싸다고 생각해요)",words:[["news","뉴스"],["today","오늘"],["price","물가·가격"],["think","생각하다"]],
+  cards:[["Did you see today's news?","오늘 뉴스 봤어요?","today's news = 오늘 뉴스"],["I think prices are too high.","물가가 너무 비싸다고 생각해요.","I think = ~라고 생각해요"],["The weather is changing.","날씨가 변하고 있어요.","changing = 변하는 중"],["What do you think about it?","그것에 대해 어떻게 생각하세요?","의견을 물을 때"]],
+  q:["Did you see today's news?","오늘 뉴스 봤어요?"]}
 };
 
 const DIALOGUES={
@@ -212,7 +226,12 @@ const DIALOGUES={
   ["어디로 여행 가고 싶으세요?","Where do you want to travel?","저는 제주도로 여행 가고 싶어요.","I want to travel to Jeju Island."],
   ["역이 어디예요?","Where is the station?","역은 저쪽에 있어요.","The station is over there."],
   ["표가 필요하세요?","Do you need a ticket?","네, 표 한 장이 필요해요.","Yes, I need one ticket."],
-  ["얼마나 걸려요?","How long does it take?","한 시간쯤 걸려요.","It takes about one hour."]]
+  ["얼마나 걸려요?","How long does it take?","한 시간쯤 걸려요.","It takes about one hour."]],
+ news:[
+  ["오늘 뉴스 봤어요?","Did you see today's news?","네, 오늘 뉴스를 봤어요.","Yes, I saw today's news."],
+  ["물가에 대해 어떻게 생각해요?","What do you think about prices?","물가가 너무 비싸다고 생각해요.","I think prices are too high."],
+  ["오늘 날씨 어때요?","How is the weather today?","오늘은 춥지만 맑아요.","It is cold but clear today."],
+  ["어떤 뉴스가 가장 궁금해요?","Which news are you most curious about?","저는 경제 뉴스가 가장 궁금해요.","I am most curious about economy news."]]
 };
 const PASS_SCORE=80;
 const FIXES=[
@@ -555,7 +574,7 @@ function renderTopics(){
  $("topics").innerHTML="";
  Object.entries(TOPICS).forEach(([key,t])=>{
    const b=document.createElement("button");b.className="chip"+(key===topic?" on":"");b.textContent=t.label;
-   b.onclick=()=>{topic=key;dialogueIdx=0;renderTopics();renderFeed();startDialogue(0);};
+   b.onclick=()=>{topic=key;dialogueIdx=0;renderTopics();renderFeed();if(key==="news"){showNewsBox();loadTodayNews(false);}else{$("newsBox").style.display="none";startDialogue(0);}};
    $("topics").appendChild(b);
  });
 }
@@ -594,6 +613,103 @@ $("listenBtn").onclick=()=>{if(pending)repeatModelAnswer("다시 들어 보세�
 $("autoBtn").onclick=()=>{toast("질문부터 다시 시작해요.");startDialogue(0);};
 $("sendBtn").onclick=()=>{handleUser($("textInput").value);$("textInput").value="";};
 $("textInput").addEventListener("keydown",e=>{if(e.key==="Enter")$("sendBtn").click();});
+
+// ===== 오늘의 뉴스·시사 (매일 바뀌는 그날 뉴스) =====
+let todayHeadlines=[], newsLoadedDate="";
+function kstToday(){return new Date(Date.now()+9*3600*1000).toISOString().slice(0,10);}
+function showNewsBox(){$("newsBox").style.display="block";$("newsDate").textContent=kstToday();}
+async function fetchTodayNews(){
+ const today=kstToday();
+ const rss="https://news.google.com/rss?hl=ko&gl=KR&ceid=KR:ko";
+ const urls=[
+  "https://api.rss2json.com/v1/api.json?rss_url="+encodeURIComponent(rss),
+  "https://api.allorigins.win/raw?url="+encodeURIComponent(rss)
+ ];
+ for(const u of urls){
+  try{
+   const ctl=new AbortController();const tm=setTimeout(()=>ctl.abort(),9000);
+   const r=await fetch(u,{signal:ctl.signal,cache:"no-store"});clearTimeout(tm);
+   if(!r.ok)continue;
+   const ct=r.headers.get("content-type")||"";
+   let items=[];
+   if(ct.includes("json")||u.includes("rss2json")){
+     const d=await r.json();items=(d.items||[]).map(x=>({title:(x.title||"").trim(),link:x.link||"",date:x.pubDate||""}));
+   }else{
+     const xml=new DOMParser().parseFromString(await r.text(),"text/xml");
+     items=[...xml.querySelectorAll("item")].map(x=>({title:(x.querySelector("title")?.textContent||"").trim(),link:x.querySelector("link")?.textContent||"",date:x.querySelector("pubDate")?.textContent||""}));
+   }
+   // 오늘(KST) 날짜 기사만 사용 — 어제 뉴스를 오늘 뉴스로 속이지 않음
+   const todays=items.filter(x=>{if(!x.title||!x.date)return false;const d=new Date(x.date);if(isNaN(d))return false;return new Date(d.getTime()+9*3600*1000).toISOString().slice(0,10)===today;});
+   const picked=(todays.length?todays:[]).slice(0,5);
+   if(picked.length)return picked;
+  }catch(e){}
+ }
+ return [];
+}
+async function loadTodayNews(force){
+ showNewsBox();
+ const today=kstToday();
+ if(!force&&newsLoadedDate===today&&todayHeadlines.length){renderNews();return;}
+ // 같은 날 캐시만 재사용, 날짜가 바뀌면 무조건 새로 불러옴
+ try{
+   const cache=JSON.parse(localStorage.getItem("miaNews")||"null");
+   if(!force&&cache&&cache.date===today&&cache.items&&cache.items.length){todayHeadlines=cache.items;newsLoadedDate=today;renderNews();return;}
+ }catch(e){}
+ $("newsHint").textContent="📰 "+today+" 오늘 뉴스를 불러오고 있어요…";
+ $("newsList").innerHTML="";
+ const items=await fetchTodayNews();
+ if(items.length){
+   todayHeadlines=items;newsLoadedDate=today;
+   try{localStorage.setItem("miaNews",JSON.stringify({date:today,items:items}));}catch(e){}
+   renderNews();
+   miaNewsAsk(0);
+ }else{
+   todayHeadlines=[];newsLoadedDate="";
+   $("newsHint").textContent="⚠️ 오늘 뉴스를 지금 불러오지 못했어요. 인터넷 확인 후 새로고침을 눌러 주세요. 대신 오늘 시사 주제로 얘기해 볼까요?";
+   renderNewsPrompts();
+ }
+}
+function renderNews(){
+ $("newsHint").textContent="📰 "+kstToday()+" 오늘 헤드라인이에요. 하나를 눌러 미아와 얘기해 보세요.";
+ const box=$("newsList");box.innerHTML="";
+ todayHeadlines.forEach((h,i)=>{
+   const b=document.createElement("button");b.className="smallBtn";b.style.textAlign="left";b.style.fontSize="16px";b.style.lineHeight="1.45";
+   b.textContent=(i+1)+". "+h.title;
+   b.onclick=()=>miaNewsAsk(i);
+   box.appendChild(b);
+ });
+}
+function renderNewsPrompts(){
+ const prompts=["오늘 물가, 어떻게 느끼세요?","오늘 날씨와 건강, 괜찮으세요?","요즘 경제 뉴스에서 뭐가 가장 걱정돼요?","AI가 우리 생활을 어떻게 바꿀까요?"];
+ const box=$("newsList");box.innerHTML="";
+ prompts.forEach(q=>{
+   const b=document.createElement("button");b.className="smallBtn";b.style.textAlign="left";b.textContent="💬 "+q;
+   b.onclick=()=>miaPromptAsk(q);
+   box.appendChild(b);
+ });
+}
+function miaPromptAsk(q){
+ setMood("question");showBubble(q,"한국어로 편하게 답해 주세요. 영어로 바꿔 드릴게요.");
+ addMsg("mia",q,"한국어로 답하면 영어로 바꿔서 따라 말하게 해줘요.");
+ guide("🇰🇷 아래 초록 버튼을 누르고 한국어로 답해 보세요. 정해진 답이 아니어도 돼요.");
+ $("status").textContent="💬 한국어로 답해 보세요 (초록 버튼)";
+ speakSeq([{text:q,lang:"ko-KR",rate:0.95}],()=>{});
+}
+function miaNewsAsk(i){
+ const h=todayHeadlines[i];if(!h)return;
+ setMood("surprise");
+ const q="오늘 이런 뉴스가 있어요. “"+h.title+"” 이 소식, 어떻게 생각하세요?";
+ showBubble(q,"한국어로 답하면 영어로 바꿔 드릴게요.");
+ addMsg("mia",q,h.link||"");
+ guide("🇰🇷 아래 초록 버튼을 누르고 한국어로 생각을 말해 보세요. 예: 물가가 올라서 걱정돼요");
+ $("status").textContent="📰 오늘 뉴스 얘기 중 · 한국어로 답해 보세요";
+ speakSeq([{text:q,lang:"ko-KR",rate:0.95}],()=>{});
+}
+$("newsTalkBtn").onclick=()=>{if(todayHeadlines.length)miaNewsAsk(Math.floor(Math.random()*todayHeadlines.length));else loadTodayNews(true);};
+$("newsRefreshBtn").onclick=()=>loadTodayNews(true);
+// 날짜가 바뀌면(자정 지나면) 뉴스 캐시 무효화
+setInterval(()=>{if(newsLoadedDate&&newsLoadedDate!==kstToday()){todayHeadlines=[];newsLoadedDate="";try{localStorage.removeItem("miaNews");}catch(e){}if(topic==="news")loadTodayNews(true);}},60000);
+
 renderTopics();renderFeed();renderStats();
 function greetKorean(noMsg){setMood("happy");
  greetingStarted=true;
