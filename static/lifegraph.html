@@ -1,0 +1,1620 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:,">
+<title>인생주기 그래프 — 나운명리</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@600;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+  :root{
+    --navy:#07142e; --navy2:#0b1d40; --panel:#0d2147; --panel2:#102757;
+    --gold:#d9b45b; --gold2:#f0d48a; --cream:#f5edd8; --muted:#aebadd;
+    --line:rgba(217,180,91,.28); --red:#c1272d; --good:#7fd6a4; --warn:#f2a65a; --bad:#f28b82;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0; color:var(--cream);
+    font-family:"Pretendard Variable",Pretendard,-apple-system,"Malgun Gothic",sans-serif;
+    background:
+      radial-gradient(900px 480px at 85% -80px, rgba(217,180,91,.16), transparent 60%),
+      radial-gradient(700px 500px at -120px 320px, rgba(38,80,160,.35), transparent 60%),
+      linear-gradient(180deg,#081736 0%, var(--navy) 340px, #050f24 100%);
+    padding-bottom:max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px));
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:880px;margin:0 auto;padding:20px 16px 56px}
+  button,input,select{font:inherit}
+  button{min-height:44px;cursor:pointer}
+  :focus-visible{outline:2px solid var(--gold2);outline-offset:2px}
+  .head{display:flex;gap:16px;align-items:flex-start;padding:8px 2px 18px}
+  .stamp{
+    flex:0 0 auto;width:64px;height:64px;background:linear-gradient(145deg,#d0342c,#a51f26);
+    border-radius:10px;transform:rotate(-4deg);display:flex;align-items:center;justify-content:center;
+    box-shadow:0 8px 22px rgba(193,39,45,.35), inset 0 0 0 2px rgba(255,255,255,.55);
+  }
+  .stamp span{font-family:"Noto Serif KR",serif;font-weight:900;color:#fff;font-size:19px;line-height:1.15;text-align:center;letter-spacing:2px}
+  .head h1{font-family:"Noto Serif KR",serif;font-size:clamp(28px,6vw,40px);margin:0;line-height:1.15;font-weight:900}
+  .head h1 em{font-style:normal;color:var(--gold2)}
+  .head p{margin:8px 0 0;color:var(--muted);line-height:1.55;font-size:15px}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+  .chip{font-size:12.5px;font-weight:700;padding:6px 11px;border-radius:999px;border:1px solid var(--line);color:var(--gold2);background:rgba(217,180,91,.08)}
+  .chip.ai{background:var(--red);border-color:transparent;color:#fff}
+  .card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:20px;padding:20px;margin:16px 0;box-shadow:0 14px 34px rgba(0,0,0,.35)}
+  .card h2{font-family:"Noto Serif KR",serif;font-size:21px;margin:0 0 6px;font-weight:800}
+  .card h2 .no{color:var(--gold);font-size:15px;margin-right:8px}
+  .card h3{font-size:16px;color:var(--gold2);margin:20px 0 6px}
+  .sub{color:var(--muted);font-size:14px;line-height:1.6;margin:0 0 16px}
+  .seg{display:flex;background:#081736;border:1px solid var(--line);border-radius:14px;padding:4px;gap:4px}
+  .seg label{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;border-radius:10px;font-weight:700;color:var(--muted);cursor:pointer;padding:6px}
+  .seg input{width:18px;height:18px;accent-color:#b98a2e;margin:0;flex:0 0 auto}
+  .seg label:has(input:checked){background:linear-gradient(180deg,var(--gold2),var(--gold));color:#241a04}
+  .seg label:has(input:focus-visible){outline:2px solid var(--gold2);outline-offset:2px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .field label.lab,.field .lab{display:block;font-size:13px;font-weight:800;color:var(--gold2);margin:0 0 8px;letter-spacing:.02em}
+  .dateRow{display:flex;gap:8px;align-items:center}
+  .dateRow .unit{color:var(--muted);font-size:13px;flex:0 0 auto}
+  input[type=number],input[type=text]{
+    width:100%;min-width:0;min-height:48px;background:#081736;border:1px solid var(--line);border-radius:12px;
+    color:var(--cream);padding:10px 8px;font-size:17px;font-weight:700;text-align:center;
+  }
+  input[type=text]{text-align:left;padding:10px 14px}
+  input[type=number]:disabled{opacity:.35}
+  .check{display:flex;align-items:center;gap:10px;min-height:48px;padding:6px 4px;cursor:pointer;font-weight:700}
+  .check input{width:22px;height:22px;accent-color:var(--gold);flex:0 0 auto}
+  .leapRow{display:none;margin-top:6px}
+  .leapRow.on{display:block}
+  .go{
+    width:100%;margin-top:18px;border:0;border-radius:16px;min-height:56px;
+    background:linear-gradient(180deg,#f4dc9a,var(--gold));color:#241a04;
+    font-size:18px;font-weight:900;letter-spacing:.02em;box-shadow:0 10px 26px rgba(217,180,91,.28);
+  }
+  .go:active{transform:translateY(1px)}
+  .privacy{margin:12px 2px 0;font-size:13px;color:var(--muted);line-height:1.6;text-align:center}
+  .err{display:none;margin-top:14px;background:rgba(193,39,45,.16);border:1px solid rgba(242,139,130,.55);color:#ffd9d5;border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.55}
+  .err.on{display:block}
+  .summaryTop{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+  .exBadge{font-size:12.5px;font-weight:800;color:#241a04;background:var(--gold2);border-radius:999px;padding:5px 11px}
+  .birthLine{color:var(--muted);font-size:14px;line-height:1.6;margin:6px 0 0}
+  .bigRow{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:12px;margin-top:16px}
+  .bigBox{background:#081736;border:1px solid var(--line);border-radius:16px;padding:16px 12px;text-align:center}
+  .bigBox .cap{font-size:12.5px;font-weight:800;color:var(--muted);letter-spacing:.04em}
+  .bigBox .val{font-family:"Noto Serif KR",serif;font-size:clamp(28px,6vw,40px);font-weight:900;line-height:1.15;margin-top:4px}
+  .bigBox .val small{font-size:16px;color:var(--gold2)}
+  .bigBox .note{font-size:12.5px;color:var(--muted);margin-top:4px;line-height:1.45}
+  .gold{color:var(--gold2)}
+  .gauge{height:10px;background:#13294f;border-radius:99px;margin-top:10px;overflow:hidden}
+  .gauge i{display:block;height:100%;background:linear-gradient(90deg,#9a7a2e,var(--gold2));border-radius:99px;transition:width .7s ease}
+  .todayLine{margin-top:14px;background:rgba(217,180,91,.09);border:1px solid var(--line);border-radius:14px;padding:14px 16px;line-height:1.65;font-size:15px}
+  .todayLine b{color:var(--gold2)}
+  .auxChips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+  .auxChip{background:#081736;border:1px solid var(--line);border-radius:12px;padding:9px 12px;font-size:13.5px;line-height:1.45}
+  .auxChip b{color:var(--gold2)}
+  .copyBtn{margin-top:12px;background:transparent;border:1px solid var(--line);color:var(--gold2);border-radius:12px;padding:8px 16px;font-weight:800;min-height:44px}
+  /* 도구 토글 */
+  .toggles{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 10px}
+  .tog{display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:#081736;font-size:13.5px;font-weight:800;cursor:pointer;color:var(--muted)}
+  .tog input{width:18px;height:18px;accent-color:var(--gold);margin:0}
+  .tog i{width:18px;height:4px;border-radius:2px;display:inline-block}
+  .tog.on{color:var(--cream);border-color:rgba(240,212,138,.65)}
+  .chartBox{position:relative}
+  svg.chart{width:100%;height:auto;display:block;touch-action:pan-y}
+  .tip{
+    position:absolute;pointer-events:none;background:#0a1c3d;border:1px solid var(--gold);border-radius:12px;
+    padding:9px 12px;font-size:13px;line-height:1.5;transform:translate(-50%,-112%);white-space:nowrap;
+    box-shadow:0 10px 24px rgba(0,0,0,.5);opacity:0;transition:opacity .15s;z-index:3;color:var(--cream)
+  }
+  .tip b{color:var(--gold2);font-size:15px}
+  input[type=range]{width:100%;min-height:44px;accent-color:var(--gold);margin:4px 0 0}
+  .selBox{background:#081736;border:1px solid var(--line);border-radius:16px;padding:16px;margin-top:8px}
+  .selHead{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline;justify-content:space-between}
+  .selHead .age{font-family:"Noto Serif KR",serif;font-size:22px;font-weight:900}
+  .selHead .score{font-family:"Noto Serif KR",serif;font-size:30px;font-weight:900;color:var(--gold2)}
+  .selMeta{color:var(--muted);font-size:14px;line-height:1.65;margin-top:6px}
+  table.contrib,table.formula{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}
+  table.contrib th,table.contrib td,table.formula th,table.formula td{border-bottom:1px solid rgba(217,180,91,.18);padding:9px 6px;text-align:left;vertical-align:middle;line-height:1.5}
+  table.contrib th,table.formula th{color:var(--gold2);font-size:13px;white-space:nowrap}
+  table.contrib td.num,table.contrib th.num{text-align:right;white-space:nowrap}
+  .cbar{height:9px;background:#13294f;border-radius:99px;overflow:hidden;min-width:56px}
+  .cbar i{display:block;height:100%;border-radius:99px}
+  .dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:7px;vertical-align:middle}
+  /* 원국 */
+  .pillars{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+  .pillar{background:#081736;border:1px solid var(--line);border-radius:16px;padding:14px 6px;text-align:center}
+  .pillar.me{border-color:var(--gold);background:rgba(217,180,91,.10)}
+  .pillar .cap{font-size:12px;font-weight:800;color:var(--muted)}
+  .pillar .gz{font-family:"Noto Serif KR",serif;font-size:clamp(26px,6vw,36px);font-weight:900;line-height:1.25;margin:6px 0 2px}
+  .pillar .ss{font-size:12.5px;color:var(--gold2);font-weight:700;line-height:1.5}
+  .pillar .el{font-size:12px;color:var(--muted);margin-top:2px;line-height:1.5}
+  .elBars{margin-top:14px;display:grid;gap:9px}
+  .elRow{display:grid;grid-template-columns:52px 1fr 64px;gap:10px;align-items:center;font-size:14px}
+  .elRow .bar{height:12px;background:#13294f;border-radius:99px;overflow:hidden}
+  .elRow .bar i{display:block;height:100%;border-radius:99px}
+  .elRow .num{text-align:right;color:var(--muted);font-weight:700}
+  .strip{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+  .du{background:#081736;border:1px solid var(--line);border-radius:12px;padding:9px 11px;text-align:center;min-width:74px;flex:1 1 74px}
+  .du.now{border-color:var(--gold);background:rgba(217,180,91,.12)}
+  .du .a{font-size:11.5px;color:var(--muted);font-weight:700}
+  .du .g{font-family:"Noto Serif KR",serif;font-size:19px;font-weight:900;margin:2px 0}
+  .du .s{font-size:11.5px;color:var(--gold2);font-weight:700;line-height:1.45}
+  .kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px}
+  .kvItem{background:#081736;border:1px solid rgba(217,180,91,.18);border-radius:14px;padding:13px 14px}
+  .kvItem .k{font-size:12px;font-weight:800;color:var(--muted)}
+  .kvItem .v{font-family:"Noto Serif KR",serif;font-size:20px;font-weight:900;margin:3px 0;color:var(--gold2);line-height:1.3}
+  .kvItem .d{font-size:13px;color:var(--muted);line-height:1.55}
+  .tagList{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  .tagItem{background:#081736;border:1px solid rgba(217,180,91,.22);border-radius:999px;padding:7px 12px;font-size:13.5px;font-weight:700}
+  .tagItem b{color:var(--gold2)}
+  .noteBox{background:rgba(217,180,91,.07);border:1px solid var(--line);border-radius:14px;padding:13px 15px;font-size:13.5px;color:var(--muted);line-height:1.7;margin-top:14px}
+  .noteBox b{color:var(--gold2)}
+  /* 도구 상세 */
+  .toolGrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .toolBox{background:#0a1c3d;border:1px solid rgba(217,180,91,.20);border-radius:16px;padding:16px}
+  .toolBox.wide{grid-column:1/-1}
+  .toolBox h3{margin:0 0 4px;font-size:17px;font-family:"Noto Serif KR",serif}
+  .toolBox .w{font-size:12px;font-weight:800;color:var(--muted)}
+  .toolBox p{font-size:14px;color:var(--muted);line-height:1.65;margin:8px 0 0}
+  .toolBox p b{color:var(--cream)}
+  .palaceGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+  .pal{background:#081736;border:1px solid rgba(217,180,91,.18);border-radius:12px;padding:10px}
+  .pal.me{border-color:var(--gold);background:rgba(217,180,91,.10)}
+  .pal .pn{font-size:12px;font-weight:800;color:var(--gold2)}
+  .pal .pb{font-size:12px;color:var(--muted)}
+  .pal .ps{font-size:14px;font-weight:800;margin-top:3px;line-height:1.45}
+  .hexWrap{display:flex;gap:22px;flex-wrap:wrap;margin-top:12px}
+  .hex{text-align:center}
+  .hex .hn{font-family:"Noto Serif KR",serif;font-weight:900;font-size:17px;margin-top:8px;color:var(--gold2)}
+  .hex .hd{font-size:12.5px;color:var(--muted)}
+  .yao{display:flex;flex-direction:column-reverse;gap:6px;width:92px;margin:0 auto}
+  .yao .line{display:flex;gap:10px;height:9px}
+  .yao .line i{flex:1;background:var(--gold2);border-radius:3px}
+  .yao .line.moving i{background:var(--warn)}
+  .bioBars{display:grid;gap:9px;margin-top:12px}
+  .bioRow{display:grid;grid-template-columns:74px 1fr 58px;gap:10px;align-items:center;font-size:13.5px}
+  .bioTrack{position:relative;height:12px;background:#13294f;border-radius:99px;overflow:hidden}
+  .bioTrack::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:2px;background:rgba(245,237,216,.55)}
+  .bioTrack i{position:absolute;top:0;bottom:0;border-radius:99px}
+  .bioRow .num{text-align:right;font-weight:800}
+  /* 시기 */
+  .periods{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .perList{display:grid;gap:10px;margin-top:12px}
+  .per{background:#081736;border:1px solid var(--line);border-radius:14px;padding:13px 15px}
+  .per .rank{font-size:12px;font-weight:900;color:var(--gold);letter-spacing:.05em}
+  .per .when{font-family:"Noto Serif KR",serif;font-size:19px;font-weight:900;margin:3px 0}
+  .per .desc{font-size:13.5px;color:var(--muted);line-height:1.6}
+  .per.caution{border-color:rgba(242,166,90,.45)}
+  .per.caution .rank{color:var(--warn)}
+  .segs{display:grid;gap:10px;margin-top:6px}
+  .segItem{background:#081736;border:1px solid rgba(217,180,91,.18);border-radius:14px;padding:14px 16px}
+  .segItem .top{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+  .segItem .when{font-weight:900;font-size:15.5px}
+  .tag{font-size:12px;font-weight:900;border-radius:999px;padding:4px 10px}
+  .tag.up{background:rgba(127,214,164,.16);color:var(--good)}
+  .tag.turn{background:rgba(240,212,138,.16);color:var(--gold2)}
+  .tag.care{background:rgba(242,166,90,.16);color:var(--warn)}
+  .tag.steady{background:rgba(174,186,221,.16);color:var(--muted)}
+  .segItem p{margin:8px 0 0;color:var(--muted);font-size:14px;line-height:1.65}
+  .segItem .avg{color:var(--gold2);font-weight:800}
+  .fine{font-size:13px;color:var(--muted);line-height:1.75}
+  .fine li{margin:5px 0}
+  ul.fine{padding-left:18px;margin:8px 0}
+  footer{margin-top:26px;border-top:1px solid var(--line);padding-top:18px;color:var(--muted);font-size:13px;line-height:1.75}
+  footer .stampMini{display:inline-flex;vertical-align:middle;width:30px;height:30px;background:linear-gradient(145deg,#d0342c,#a51f26);border-radius:6px;transform:rotate(-4deg);align-items:center;justify-content:center;margin-right:8px}
+  footer .stampMini span{color:#fff;font-family:"Noto Serif KR",serif;font-weight:900;font-size:10px;line-height:1.1;text-align:center}
+  @media (max-width:640px){
+    .grid{grid-template-columns:1fr}
+    .bigRow{grid-template-columns:1fr 1fr}
+    .periods{grid-template-columns:1fr}
+    .toolGrid{grid-template-columns:1fr}
+    .palaceGrid{grid-template-columns:1fr 1fr}
+    .card{padding:17px 15px;border-radius:18px}
+    .head{gap:13px}
+    .stamp{width:56px;height:56px}
+    table.contrib{font-size:13px}
+    .cbar{min-width:36px}
+  }
+  @media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="head">
+    <div class="stamp" aria-hidden="true"><span>나운<br>명리</span></div>
+    <div>
+      <h1>인생주기 <em>그래프</em></h1>
+      <p>생년월시를 넣으면 사주·자미두수·서양 점성술·수비학·바이오리듬·주역·타로·띠까지 여덟 가지 예측 도구를 한 번에 계산해, 0세부터 100세까지 통합 강도 0~100% 곡선으로 그려 드려요.</p>
+      <div class="chips">
+        <span class="chip ai">AI 풀이</span>
+        <span class="chip">예측 도구 8종 통합</span>
+        <span class="chip">입력값은 이 기기 안에서만 계산</span>
+        <span class="chip">전송 · 저장 없음</span>
+      </div>
+    </div>
+  </header>
+
+  <section class="card" aria-label="생년월시 입력">
+    <h2><span class="no">01</span>생년월시 입력</h2>
+    <p class="sub">아래는 예시 값이에요. 본인(또는 궁금한 분)의 생년월시를 넣고 계산 버튼을 눌러 주세요. 이름은 수비학 이름 수 계산용 선택 입력이에요.</p>
+
+    <div class="grid">
+      <div class="field">
+        <span class="lab" id="calLab">달력</span>
+        <div class="seg" role="radiogroup" aria-labelledby="calLab">
+          <label><input type="radio" name="cal" value="solar" checked><span class="opt">양력</span></label>
+          <label><input type="radio" name="cal" value="lunar"><span class="opt">음력</span></label>
+        </div>
+        <div class="leapRow" id="leapRow">
+          <label class="check"><input type="checkbox" id="leap"> 윤달이에요</label>
+        </div>
+      </div>
+      <div class="field">
+        <span class="lab" id="sexLab">성별 (대운 · 대한 방향 계산용)</span>
+        <div class="seg" role="radiogroup" aria-labelledby="sexLab">
+          <label><input type="radio" name="sex" value="M" checked><span class="opt">남성</span></label>
+          <label><input type="radio" name="sex" value="F"><span class="opt">여성</span></label>
+        </div>
+      </div>
+      <div class="field">
+        <label class="lab" for="yy">생년월일</label>
+        <div class="dateRow">
+          <input type="number" id="yy" value="1990" min="1900" max="2100" inputmode="numeric" aria-label="태어난 해"><span class="unit">년</span>
+          <input type="number" id="mm" value="5" min="1" max="12" inputmode="numeric" aria-label="태어난 달"><span class="unit">월</span>
+          <input type="number" id="dd" value="15" min="1" max="31" inputmode="numeric" aria-label="태어난 날"><span class="unit">일</span>
+        </div>
+      </div>
+      <div class="field">
+        <label class="lab" for="hh">태어난 시간</label>
+        <div class="dateRow">
+          <input type="number" id="hh" value="10" min="0" max="23" inputmode="numeric" aria-label="태어난 시"><span class="unit">시</span>
+          <input type="number" id="mi" value="30" min="0" max="59" inputmode="numeric" aria-label="태어난 분"><span class="unit">분</span>
+        </div>
+        <label class="check"><input type="checkbox" id="timeUnknown"> 태어난 시간을 몰라요 (시주 · 상승궁 제외)</label>
+      </div>
+      <div class="field">
+        <label class="lab" for="nm">한글 이름 (선택 · 수비학 이름 수)</label>
+        <input type="text" id="nm" value="" placeholder="예: 김종섭" autocomplete="off" maxlength="12">
+      </div>
+    </div>
+
+    <button class="go" id="calcBtn" type="button">여덟 도구로 내 인생주기 그래프 보기</button>
+    <div class="err" id="errBox" role="alert"></div>
+    <p class="privacy">입력하신 생년월시와 이름은 서버로 전송되거나 저장되지 않아요. 계산은 지금 이 브라우저 안에서만 이뤄집니다.</p>
+  </section>
+
+  <div id="result" aria-live="polite"></div>
+
+  <footer>
+    <p><span class="stampMini" aria-hidden="true"><span>나운<br>명리</span></span><b style="color:var(--gold2)">AI 표시</b> · 이 페이지의 풀이는 AI가 명리·자미두수·점성술 등 각 도구의 규칙으로 정리한 참고 콘텐츠예요.</p>
+    <p>나운명리 · 사주 풀이와 오늘의 운세는 29년 실전 사례와 AI가 정리한 참고·재미 콘텐츠이며, 확정된 미래나 결과를 보장하지 않습니다. 중요한 결정은 본인의 판단과 전문가 상담을 함께 하세요.</p>
+  </footer>
+</div>
+
+<script>
+"use strict";
+/*CORE-START*/
+/* ============ 기본 데이터 ============ */
+var STEMS=["갑","을","병","정","무","기","경","신","임","계"];
+var BRANCHES=["자","축","인","묘","진","사","오","미","신","유","술","해"];
+var STEM_EL=[0,0,1,1,2,2,3,3,4,4];
+var BRANCH_EL=[4,2,0,0,2,1,1,2,3,3,2,4];
+var BRANCH_MAIN=[9,5,0,1,4,2,3,5,6,7,4,8];
+var EL=["목","화","토","금","수"];
+var EL_COLOR=["#5cb87a","#e2604f","#d9b45b","#cfd6e4","#5b8dd9"];
+var ZODIAC=["쥐","소","호랑이","토끼","용","뱀","말","양","원숭이","닭","개","돼지"];
+var TOOLS=[
+  {id:"saju",  name:"사주",        w:30, color:"#f0d48a"},
+  {id:"ziwei", name:"자미두수",    w:12, color:"#b49ae0"},
+  {id:"astro", name:"서양 점성술", w:14, color:"#7fb2e5"},
+  {id:"numero",name:"수비학",      w:10, color:"#7fd6a4"},
+  {id:"bio",   name:"바이오리듬",  w:10, color:"#f28bb4"},
+  {id:"iching",name:"주역",        w:10, color:"#d8cfb8"},
+  {id:"tarot", name:"타로",        w:7,  color:"#f2a65a"},
+  {id:"aux",   name:"띠 · 보조",   w:7,  color:"#9ad0c2"}
+];
+function mod(n,m){return ((n%m)+m)%m;}
+function clamp(v,lo,hi){return Math.max(lo,Math.min(hi,v));}
+function pillar(idx){idx=mod(idx,60);return {idx:idx,stem:idx%10,branch:idx%12,name:STEMS[idx%10]+BRANCHES[idx%12]};}
+function idxOf(stem,branch){for(var i=0;i<60;i++){if(i%10===stem&&i%12===branch)return i;}return 0;}
+function yearPillar(y){return pillar(y-1984);}
+function dayPillarOf(y,m,d){
+  var diff=Math.round((Date.UTC(y,m-1,d)-Date.UTC(2000,0,1))/86400000);
+  return pillar(54+diff); /* 2000-01-01 무오일 */
+}
+function sipseong(dayStem,targetStem){
+  var de=STEM_EL[dayStem], te=STEM_EL[targetStem];
+  var same=(dayStem%2)===(targetStem%2);
+  var rel=mod(te-de,5);
+  if(rel===0)return same?"비견":"겁재";
+  if(rel===1)return same?"식신":"상관";
+  if(rel===2)return same?"편재":"정재";
+  if(rel===3)return same?"편관":"정관";
+  return same?"편인":"정인";
+}
+function ssCat(ss){
+  if(ss==="비견"||ss==="겁재")return "비겁";
+  if(ss==="식신"||ss==="상관")return "식상";
+  if(ss==="편재"||ss==="정재")return "재성";
+  if(ss==="편관"||ss==="정관")return "관성";
+  return "인성";
+}
+var SS_SCORE={
+  "신약":{"정인":14,"편인":11,"비견":10,"겁재":7,"식신":-2,"상관":-5,"정재":-6,"편재":-9,"정관":-7,"편관":-11},
+  "신강":{"식신":12,"상관":9,"정재":13,"편재":11,"정관":11,"편관":8,"비견":-5,"겁재":-8,"정인":-7,"편인":-9},
+  "중화":{"식신":11,"상관":8,"정재":12,"편재":10,"정관":10,"편관":7,"정인":10,"편인":8,"비견":7,"겁재":4}
+};
+/* 12운성 */
+var UNSUNG=["장생","목욕","관대","건록","제왕","쇠","병","사","묘","절","태","양"];
+var UNSUNG_SCORE=[8,2,6,9,12,4,0,-4,-8,-10,-2,4];
+var UNSUNG_START=[11,6,2,9,2,9,5,0,8,3];
+function unsung(dayStem,branch){
+  var dir=(dayStem%2===0)?1:-1;
+  var i=mod((branch-UNSUNG_START[dayStem])*dir,12);
+  return {name:UNSUNG[i],score:UNSUNG_SCORE[i]};
+}
+/* 합충형파해 */
+var HAP=[[0,1],[2,11],[3,10],[4,9],[5,8],[6,7]];
+var HYUNG=[[0,3],[1,10],[10,7],[1,7],[2,5],[5,8],[2,8]];
+var PA=[[0,9],[1,4],[2,11],[3,6],[5,8],[7,10]];
+var HAE=[[0,7],[1,6],[2,5],[3,4],[8,11],[9,10]];
+var SAMHAP=[{b:[8,0,4],el:4},{b:[2,6,10],el:1},{b:[5,9,1],el:3},{b:[11,3,7],el:0}];
+var STEM_HAP=[[0,5,"갑기합토"],[1,6,"을경합금"],[2,7,"병신합수"],[3,8,"정임합목"],[4,9,"무계합화"]];
+function pairIn(list,a,b){
+  for(var i=0;i<list.length;i++){
+    if((list[i][0]===a&&list[i][1]===b)||(list[i][0]===b&&list[i][1]===a))return true;
+  }
+  return false;
+}
+function isChung(a,b){return mod(a-b,12)===6;}
+function samhapGroup(branch){
+  for(var i=0;i<SAMHAP.length;i++)if(SAMHAP[i].b.indexOf(branch)>=0)return SAMHAP[i];
+  return null;
+}
+function branchRelation(a,b){
+  if(a===b)return "같은 지지";
+  if(pairIn(HAP,a,b))return "육합";
+  var g=samhapGroup(a);
+  if(g&&g.b.indexOf(b)>=0)return "삼합("+EL[g.el]+")";
+  if(isChung(a,b))return "충";
+  if(pairIn(HYUNG,a,b))return "형";
+  if(pairIn(PA,a,b))return "파";
+  if(pairIn(HAE,a,b))return "해";
+  return "";
+}
+
+/* ============ 절기 (태양 황경 근사) ============ */
+var TERM_DEFS=[
+  {name:"소한",lon:285,branch:1, m:1, d:6},
+  {name:"입춘",lon:315,branch:2, m:2, d:4},
+  {name:"경칩",lon:345,branch:3, m:3, d:6},
+  {name:"청명",lon:15, branch:4, m:4, d:5},
+  {name:"입하",lon:45, branch:5, m:5, d:6},
+  {name:"망종",lon:75, branch:6, m:6, d:6},
+  {name:"소서",lon:105,branch:7, m:7, d:7},
+  {name:"입추",lon:135,branch:8, m:8, d:8},
+  {name:"백로",lon:165,branch:9, m:9, d:8},
+  {name:"한로",lon:195,branch:10,m:10,d:8},
+  {name:"입동",lon:225,branch:11,m:11,d:7},
+  {name:"대설",lon:255,branch:0, m:12,d:7}
+];
+function sunLon(date){
+  var n=(date.getTime()-Date.UTC(2000,0,1,12))/86400000;
+  var L=280.460+0.9856474*n;
+  var g=(357.528+0.9856003*n)*Math.PI/180;
+  return mod(L+1.915*Math.sin(g)+0.020*Math.sin(2*g),360);
+}
+var termCache={};
+function termInstant(year,def){
+  var key=year+"-"+def.name;
+  if(termCache[key])return termCache[key];
+  var lo=Date.UTC(year,def.m-1,def.d)-12*86400000;
+  var hi=Date.UTC(year,def.m-1,def.d)+12*86400000;
+  for(var i=0;i<48;i++){
+    var mid=(lo+hi)/2;
+    var diff=mod(sunLon(new Date(mid))-def.lon+540,360)-180;
+    if(diff<0)lo=mid;else hi=mid;
+  }
+  var t=new Date((lo+hi)/2);
+  termCache[key]=t;
+  return t;
+}
+function termsAround(year){
+  var out=[];
+  for(var y=year-1;y<=year+1;y++){
+    for(var i=0;i<TERM_DEFS.length;i++){
+      out.push({name:TERM_DEFS[i].name,branch:TERM_DEFS[i].branch,def:TERM_DEFS[i],time:termInstant(y,TERM_DEFS[i])});
+    }
+  }
+  out.sort(function(a,b){return a.time-b.time;});
+  return out;
+}
+
+/* ============ 음력 변환 (브라우저 중국력) ============ */
+function lunarPartsOfSolar(y,m,d){
+  try{
+    var fmt=new Intl.DateTimeFormat("en-u-ca-chinese",{year:"numeric",month:"numeric",day:"numeric",timeZone:"Asia/Seoul"});
+    var parts=fmt.formatToParts(new Date(Date.UTC(y,m-1,d,3,0)));
+    var ly=null,lm=null,ld=null;
+    for(var i=0;i<parts.length;i++){
+      if(parts[i].type==="relatedYear")ly=parseInt(parts[i].value,10);
+      if(parts[i].type==="month")lm=parts[i].value;
+      if(parts[i].type==="day")ld=parseInt(parts[i].value,10);
+    }
+    if(ly&&lm&&ld)return {y:ly,m:parseInt(lm,10),d:ld,leap:/bis$/.test(lm)};
+  }catch(e){}
+  return null;
+}
+function lunarToSolar(ly,lm,ld,leap){
+  try{
+    var start=Date.UTC(ly-1,10,1), end=Date.UTC(ly+1,3,1);
+    for(var t=start;t<=end;t+=86400000){
+      var dt=new Date(t);
+      var p=lunarPartsOfSolar(dt.getUTCFullYear(),dt.getUTCMonth()+1,dt.getUTCDate());
+      if(p&&p.y===ly&&p.m===lm&&p.d===ld&&p.leap===!!leap){
+        return {y:dt.getUTCFullYear(),m:dt.getUTCMonth()+1,d:dt.getUTCDate()};
+      }
+    }
+  }catch(e){}
+  return null;
+}
+
+/* ============ 사주 원국 ============ */
+function calcChart(solar, hour, minute, timeKnown, sex){
+  var y=solar.y, mo=solar.m, d=solar.d;
+  var h=timeKnown?hour:12, mi=timeKnown?minute:0;
+  var instant=new Date(Date.UTC(y,mo-1,d,h-9,mi));
+  var ipchun=termInstant(y,TERM_DEFS[1]);
+  var pillarYear=(instant>=ipchun)?y:y-1;
+  var yearP=yearPillar(pillarYear);
+  var terms=termsAround(y);
+  var curTerm=null,nextTerm=null;
+  for(var i=0;i<terms.length;i++){
+    if(terms[i].time<=instant)curTerm=terms[i];
+    else{nextTerm=terms[i];break;}
+  }
+  var monthBranch=curTerm.branch;
+  var order=mod(monthBranch-2,12);
+  var monthStem=mod((yearP.stem%5)*2+2+order,10);
+  var monthP=pillar(idxOf(monthStem,monthBranch));
+  var dayP=dayPillarOf(y,mo,d);
+  var hourP=null, hourBranch=6;
+  if(timeKnown){
+    var corr=mod(hour*60+minute-30,1440);
+    hourBranch=Math.floor(mod(corr+60,1440)/120);
+    var hs=mod((dayP.stem%5)*2+hourBranch,10);
+    hourP=pillar(idxOf(hs,hourBranch));
+  }
+  var pillars=[yearP,monthP,dayP]; if(hourP)pillars.push(hourP);
+  var elCount=[0,0,0,0,0];
+  pillars.forEach(function(p){elCount[STEM_EL[p.stem]]++;elCount[BRANCH_EL[p.branch]]++;});
+  var totalChars=pillars.length*2;
+  var dayEl=STEM_EL[dayP.stem], genEl=mod(dayEl+4,5);
+  var support=elCount[dayEl]+elCount[genEl]+((BRANCH_EL[monthBranch]===dayEl||BRANCH_EL[monthBranch]===genEl)?1:0);
+  var ratio=support/(totalChars+1);
+  var strengthType=ratio>=0.50?"신강":(ratio<=0.32?"신약":"중화");
+  var yangYear=(yearP.stem%2===0);
+  var forward=(yangYear&&sex==="M")||(!yangYear&&sex==="F");
+  var gapHours=forward?(nextTerm.time-instant)/3600000:(instant-curTerm.time)/3600000;
+  var daeunSu=clamp(Math.round(gapHours/72),1,10);
+  var daeuns=[];
+  for(var k=0;k<12;k++){
+    var p=pillar(monthP.idx+(forward?1:-1)*(k+1));
+    daeuns.push({pillar:p,startAge:daeunSu+k*10,endAge:daeunSu+k*10+9});
+  }
+  var lunar=lunarPartsOfSolar(y,mo,d)||{y:y,m:mo,d:d,leap:false,fallback:true};
+  /* 격국 추정: 월지 본기 십성 */
+  var monthMainSS=sipseong(dayP.stem,BRANCH_MAIN[monthBranch]);
+  var gyeokguk;
+  if(monthMainSS==="비견")gyeokguk="건록격";
+  else if(monthMainSS==="겁재")gyeokguk=(dayP.stem%2===0?"양인격":"겁재격");
+  else gyeokguk=monthMainSS+"격";
+  /* 용신·기신 추정 */
+  function elName(e){return EL[e];}
+  var yongsin,gisin,yongNote;
+  if(strengthType==="신약"){
+    yongsin=genEl; gisin=mod(dayEl+3,5);
+    yongNote="일간을 생해 주는 "+elName(genEl)+" 기운(인성)과 같은 "+elName(dayEl)+" 기운(비겁)이 용신 쪽, 일간을 극하는 "+elName(gisin)+" 기운(관성)이 기신 쪽으로 추정해요.";
+  }else if(strengthType==="신강"){
+    var cands=[mod(dayEl+1,5),mod(dayEl+2,5),mod(dayEl+3,5)];
+    yongsin=cands[0];
+    cands.forEach(function(e){if(elCount[e]<elCount[yongsin])yongsin=e;});
+    gisin=(elCount[genEl]>=elCount[dayEl])?genEl:dayEl;
+    yongNote="넘치는 힘을 쓰는 식상·재성·관성 중 원국에 가장 부족한 "+elName(yongsin)+" 기운을 용신 쪽, 이미 많은 "+elName(gisin)+" 기운을 기신 쪽으로 추정해요.";
+  }else{
+    yongsin=0;gisin=0;
+    for(var e2=1;e2<5;e2++){
+      if(elCount[e2]<elCount[yongsin])yongsin=e2;
+      if(elCount[e2]>elCount[gisin])gisin=e2;
+    }
+    yongNote="중화라 원국에 가장 부족한 "+elName(yongsin)+" 기운을 용신 쪽, 가장 많은 "+elName(gisin)+" 기운을 기신 쪽으로 추정해요.";
+  }
+  return {
+    solar:solar, hour:hour, minute:minute, timeKnown:timeKnown, sex:sex,
+    yearP:yearP, monthP:monthP, dayP:dayP, hourP:hourP, hourBranch:hourBranch,
+    pillarYear:pillarYear, curTermName:curTerm.name, lunar:lunar,
+    elCount:elCount, totalChars:totalChars, dayEl:dayEl,
+    strengthType:strengthType, supportRatio:ratio,
+    forward:forward, yangYear:yangYear, daeunSu:daeunSu, daeuns:daeuns,
+    gyeokguk:gyeokguk, monthMainSS:monthMainSS,
+    yongsin:yongsin, gisin:gisin, yongNote:yongNote,
+    natalBranches:pillars.map(function(p){return p.branch;}),
+    natalPillars:pillars
+  };
+}
+/* 원국 합충형파해 */
+function natalRelations(chart){
+  var out=[],labels=["연주","월주","일주","시주"],ps=chart.natalPillars;
+  for(var i=0;i<ps.length;i++)for(var j=i+1;j<ps.length;j++){
+    STEM_HAP.forEach(function(sh){
+      if((ps[i].stem===sh[0]&&ps[j].stem===sh[1])||(ps[i].stem===sh[1]&&ps[j].stem===sh[0]))
+        out.push(sh[2]+" ("+labels[i]+"·"+labels[j]+")");
+    });
+    var rel=branchRelation(ps[i].branch,ps[j].branch);
+    if(rel&&rel!=="같은 지지")
+      out.push(BRANCHES[ps[i].branch]+"·"+BRANCHES[ps[j].branch]+" "+rel+" ("+labels[i]+"·"+labels[j]+")");
+    else if(ps[i].branch===ps[j].branch)
+      out.push(BRANCHES[ps[i].branch]+"·"+BRANCHES[ps[j].branch]+" 같은 지지 ("+labels[i]+"·"+labels[j]+")");
+  }
+  return out;
+}
+/* 신살 핵심 */
+function shinsalList(chart){
+  var out=[],labels=["연지","월지","일지","시지"],bs=chart.natalBranches;
+  function find(targets,name,desc){
+    var hits=[];
+    bs.forEach(function(b,i){if(targets.indexOf(b)>=0)hits.push(labels[i]+" "+BRANCHES[b]);});
+    if(hits.length)out.push({name:name,where:hits.join(", "),desc:desc});
+  }
+  var cheoneul={0:[1,7],4:[1,7],6:[1,7],1:[0,8],5:[0,8],2:[11,9],3:[11,9],8:[3,5],9:[3,5],7:[2,6]};
+  find(cheoneul[chart.dayP.stem],"천을귀인","어려울 때 돕는 사람·귀인이 붙는 기운으로 읽어요.");
+  function groupTarget(map){
+    var g=samhapGroup(chart.yearP.branch);
+    var key=g?g.b.join(""):"";
+    return map[key]!==undefined?[map[key]]:[];
+  }
+  find(groupTarget({"804":9,"2610":3,"591":6,"1137":0}),"도화","사람을 끄는 매력과 인기의 기운으로 읽어요.");
+  find(groupTarget({"804":2,"2610":8,"591":11,"1137":5}),"역마","이동·변화·활동 반경이 넓어지는 기운으로 읽어요.");
+  find(groupTarget({"804":4,"2610":10,"591":1,"1137":7}),"화개","예술·종교·학문처럼 깊이 파고드는 기운으로 읽어요.");
+  var munchang=[5,6,8,9,8,9,11,0,2,3];
+  find([munchang[chart.dayP.stem]],"문창귀인","글·시험·문서에서 빛나는 기운으로 읽어요.");
+  var yangin={0:3,2:6,4:6,6:9,8:0};
+  if(yangin[chart.dayP.stem]!==undefined)find([yangin[chart.dayP.stem]],"양인","결단과 추진력이 강해지는 기운으로 읽어요. 과하면 다툼을 조심해요.");
+  var decadeStart=chart.dayP.idx-mod(chart.dayP.idx,10);
+  var used=[pillar(decadeStart).branch,pillar(decadeStart+9).branch];
+  var gongmang=[0,1,2,3,4,5,6,7,8,9,10,11].filter(function(b){return used.indexOf(b)<0&&
+    [0,1,2,3,4,5,6,7,8,9,10,11].filter(function(x){return pillar(decadeStart+x).branch===b;}).length===0;});
+  /* 순중 공망: 갑순 10개 지지에 없는 2개 */
+  var inDecade={};
+  for(var i=0;i<10;i++)inDecade[pillar(decadeStart+i).branch]=true;
+  gongmang=[0,1,2,3,4,5,6,7,8,9,10,11].filter(function(b){return !inDecade[b];});
+  find(gongmang,"공망","해당 자리의 기운이 비어 있어, 집착을 내려놓을 때 오히려 풀리는 자리로 읽어요.");
+  return out;
+}
+/* 사주 나이별 점수 */
+function balancePoint(chart,branch){
+  var pct=chart.elCount[BRANCH_EL[branch]]/chart.totalChars;
+  if(pct<0.125)return 5;
+  if(pct<0.20)return 3;
+  if(pct<0.25)return 1;
+  if(pct<0.32)return -2;
+  return -5;
+}
+function hapChungScore(chart,branches){
+  var hc=0,notes=[];
+  branches.forEach(function(b){
+    chart.natalBranches.forEach(function(nb){
+      if(pairIn(HAP,b,nb)){hc+=3;notes.push(BRANCHES[b]+"·"+BRANCHES[nb]+" 합");}
+      else if(isChung(b,nb)){hc-=5;notes.push(BRANCHES[b]+"·"+BRANCHES[nb]+" 충");}
+      else if(pairIn(HYUNG,b,nb)){hc-=2;notes.push(BRANCHES[b]+"·"+BRANCHES[nb]+" 형");}
+      else if(pairIn(HAE,b,nb)){hc-=1;notes.push(BRANCHES[b]+"·"+BRANCHES[nb]+" 해");}
+    });
+  });
+  return {score:clamp(hc,-10,8),notes:notes};
+}
+function sajuAgeScore(chart,age){
+  var year=chart.solar.y+age;
+  var seun=yearPillar(year);
+  var daeunP,daeunLabel;
+  if(age<chart.daeunSu){daeunP=chart.monthP;daeunLabel="초년 월주";}
+  else{
+    var k=Math.min(11,Math.floor((age-chart.daeunSu)/10));
+    daeunP=chart.daeuns[k].pillar;daeunLabel="대운";
+  }
+  var table=SS_SCORE[chart.strengthType];
+  var dStemSS=sipseong(chart.dayP.stem,daeunP.stem);
+  var dBranchSS=sipseong(chart.dayP.stem,BRANCH_MAIN[daeunP.branch]);
+  var sStemSS=sipseong(chart.dayP.stem,seun.stem);
+  var sBranchSS=sipseong(chart.dayP.stem,BRANCH_MAIN[seun.branch]);
+  var daeunScore=Math.round(table[dStemSS]*0.65+table[dBranchSS]*0.35);
+  var seunScore=Math.round((table[sStemSS]*0.65+table[sBranchSS]*0.35)*0.55);
+  var balScore=balancePoint(chart,daeunP.branch)+balancePoint(chart,seun.branch);
+  var hc=hapChungScore(chart,[daeunP.branch,seun.branch]);
+  var hapScore=hc.score,hcNotes=hc.notes.slice();
+  if(pairIn(HAP,daeunP.branch,seun.branch)){hapScore=clamp(hapScore+2,-10,8);hcNotes.push("대운·세운 합");}
+  else if(isChung(daeunP.branch,seun.branch)){hapScore=clamp(hapScore-3,-10,8);hcNotes.push("대운·세운 충");}
+  var un=unsung(chart.dayP.stem,daeunP.branch);
+  var unScore=Math.round(un.score/4);
+  var total=clamp(50+daeunScore+seunScore+balScore+hapScore+unScore,0,100);
+  return {total:total,daeunP:daeunP,daeunLabel:daeunLabel,seun:seun,dStemSS:dStemSS,sStemSS:sStemSS,
+    daeunScore:daeunScore,seunScore:seunScore,balScore:balScore,hapScore:hapScore,unScore:unScore,
+    unsungName:un.name,hcNotes:hcNotes};
+}
+/* 월운 (올해 12개월) */
+function wolunList(chart,year){
+  var yp=yearPillar(year),out=[],table=SS_SCORE[chart.strengthType];
+  TERM_DEFS.forEach(function(def){
+    var order=mod(def.branch-2,12);
+    var stem=mod((yp.stem%5)*2+2+order,10);
+    var p=pillar(idxOf(stem,def.branch));
+    var ss=sipseong(chart.dayP.stem,stem);
+    var ssB=sipseong(chart.dayP.stem,BRANCH_MAIN[def.branch]);
+    var score=clamp(Math.round(50+table[ss]*0.9+table[ssB]*0.4+balancePoint(chart,def.branch)+hapChungScore(chart,[def.branch]).score),0,100);
+    var t=termInstant(year,def);
+    var kst=new Date(t.getTime()+9*3600000);
+    out.push({term:def.name,pillar:p,ss:ss,score:score,
+      start:(kst.getUTCMonth()+1)+"/"+kst.getUTCDate(),time:t,branch:def.branch});
+  });
+  out.sort(function(a,b){return a.time-b.time;});
+  return out;
+}
+
+/* ============ 자미두수 기초 (근사) ============ */
+var NAYIN_EL=[3,1,0,2,3,1,4,2,3,0,4,2,1,0,4,3,1,0,2,3,1,4,2,3,0,4,2,1,0,4];
+var BUREAU={4:2,0:3,3:4,2:5,1:6};
+var STAR_SCORE={"자미":18,"천기":10,"태양":14,"무곡":12,"천동":11,"염정":-6,"천부":16,"태음":12,
+  "탐랑":2,"거문":-8,"천상":13,"천량":14,"칠살":-10,"파군":-12};
+var PALACE_SEQ=["명궁","형제궁","부처궁","자녀궁","재백궁","질액궁","천이궁","노복궁","관록궁","전택궁","복덕궁","부모궁"];
+function calcZiwei(chart){
+  var lunar=chart.lunar, hb=chart.hourBranch;
+  var ming=mod(2+(lunar.m-1)-hb,12);
+  var shen=mod(2+(lunar.m-1)+hb,12);
+  var inStem=mod((chart.yearP.stem%5)*2+2,10);
+  var mingStem=mod(inStem+mod(ming-2,12),10);
+  var mingP=pillar(idxOf(mingStem,ming));
+  var nayinEl=NAYIN_EL[Math.floor(mingP.idx/2)];
+  var bureau=BUREAU[nayinEl];
+  /* 자미성 위치 간이 근사식: 인궁에서 (음력일-1)÷국수 몫만큼 순행 */
+  var ziweiBranch=mod(2+Math.floor((lunar.d-1)/bureau),12);
+  var tianfuBranch=mod(10-ziweiBranch,12);
+  var starsByBranch={};
+  for(var b=0;b<12;b++)starsByBranch[b]=[];
+  [["자미",0],["천기",-1],["태양",-3],["무곡",-4],["천동",-5],["염정",-8]].forEach(function(s){
+    starsByBranch[mod(ziweiBranch+s[1],12)].push(s[0]);
+  });
+  [["천부",0],["태음",1],["탐랑",2],["거문",3],["천상",4],["천량",5],["칠살",6],["파군",10]].forEach(function(s){
+    starsByBranch[mod(tianfuBranch+s[1],12)].push(s[0]);
+  });
+  function palaceName(branch){return PALACE_SEQ[mod(ming-branch,12)];}
+  function starScore(branch){
+    var list=starsByBranch[branch];
+    if(!list.length)return 0;
+    var sum=0;list.forEach(function(s){sum+=STAR_SCORE[s]||0;});
+    return sum/list.length;
+  }
+  return {ming:ming,shen:shen,mingP:mingP,nayinEl:nayinEl,bureau:bureau,
+    ziweiBranch:ziweiBranch,starsByBranch:starsByBranch,palaceName:palaceName,starScore:starScore,
+    forward:chart.forward};
+}
+function ziweiAgeScore(chart,zw,age,year){
+  var k=age<zw.bureau?0:Math.floor((age-zw.bureau)/10);
+  var daehanBranch=mod(zw.ming+(zw.forward?1:-1)*k,12);
+  var yunianBranch=yearPillar(year).branch;
+  var score=clamp(Math.round(52+zw.starScore(daehanBranch)*0.75+zw.starScore(yunianBranch)*0.45),5,95);
+  return {score:score,daehanBranch:daehanBranch,yunianBranch:yunianBranch};
+}
+
+/* ============ 서양 점성술 기초 (근사) ============ */
+var SIGNS=[
+  {name:"양자리",sym:"♈",el:"불"},{name:"황소자리",sym:"♉",el:"흙"},{name:"쌍둥이자리",sym:"♊",el:"바람"},
+  {name:"게자리",sym:"♋",el:"물"},{name:"사자자리",sym:"♌",el:"불"},{name:"처녀자리",sym:"♍",el:"흙"},
+  {name:"천칭자리",sym:"♎",el:"바람"},{name:"전갈자리",sym:"♏",el:"물"},{name:"사수자리",sym:"♐",el:"불"},
+  {name:"염소자리",sym:"♑",el:"흙"},{name:"물병자리",sym:"♒",el:"바람"},{name:"물고기자리",sym:"♓",el:"물"}
+];
+function sunSignOf(m,d){
+  var cuts=[[1,20,10],[2,19,11],[3,21,0],[4,20,1],[5,21,2],[6,22,3],[7,23,4],[8,23,5],[9,23,6],[10,23,7],[11,22,8],[12,22,9]];
+  var idx=9;
+  for(var i=0;i<cuts.length;i++){
+    if(m===cuts[i][0]){idx=(d>=cuts[i][1])?cuts[i][2]:mod(cuts[i][2]-1,12);break;}
+  }
+  return idx;
+}
+function moonLonApprox(date){
+  var synodic=29.530588853;
+  var epoch=Date.UTC(2000,0,6,18,14);
+  var ageDays=mod((date.getTime()-epoch)/86400000,synodic);
+  var elong=ageDays/synodic*360;
+  return {lon:mod(sunLon(date)+elong,360),ageDays:ageDays,elong:elong};
+}
+function ascendantApprox(date,latDeg,lonDeg){
+  var jd=date.getTime()/86400000+2440587.5;
+  var T=(jd-2451545)/36525;
+  var gmst=mod(280.46061837+360.98564736629*(jd-2451545)+0.000387933*T*T,360);
+  var lst=mod(gmst+lonDeg,360)*Math.PI/180;
+  var eps=23.4393*Math.PI/180, lat=latDeg*Math.PI/180;
+  var asc=Math.atan2(Math.cos(lst),-(Math.sin(lst)*Math.cos(eps)+Math.tan(lat)*Math.sin(eps)));
+  return mod(asc*180/Math.PI,360);
+}
+function meanPlanetLon(lon0,rate,date){
+  var jd=date.getTime()/86400000+2440587.5;
+  var T=(jd-2451545)/36525;
+  return mod(lon0+rate*T,360);
+}
+function calcAstro(chart){
+  var s=chart.solar;
+  var birthInstant=new Date(Date.UTC(s.y,s.m-1,s.d,(chart.timeKnown?chart.hour:12)-9,chart.timeKnown?chart.minute:0));
+  var sunIdx=sunSignOf(s.m,s.d);
+  var moon=moonLonApprox(birthInstant);
+  var moonIdx=Math.floor(moon.lon/30);
+  var ascIdx=null,ascLon=null;
+  if(chart.timeKnown){
+    ascLon=ascendantApprox(birthInstant,37.5,127.0);
+    ascIdx=Math.floor(ascLon/30);
+  }
+  var jupBirth=meanPlanetLon(34.396,3034.746,birthInstant);
+  var satBirth=meanPlanetLon(49.954,1222.494,birthInstant);
+  var now=new Date();
+  var jupNow=meanPlanetLon(34.396,3034.746,now);
+  var satNow=meanPlanetLon(49.954,1222.494,now);
+  return {sunIdx:sunIdx,moonIdx:moonIdx,moonAge:moon.ageDays,ascIdx:ascIdx,
+    jupBirthIdx:Math.floor(jupBirth/30),satBirthIdx:Math.floor(satBirth/30),
+    jupNowIdx:Math.floor(jupNow/30),satNowIdx:Math.floor(satNow/30),
+    jupNowLon:jupNow,satNowLon:satNow,birthInstant:birthInstant};
+}
+function astroAgeScore(age){
+  var jup=Math.cos(2*Math.PI*age/11.862);
+  var sat=0.5+0.5*Math.cos(2*Math.PI*age/29.447);
+  return clamp(Math.round(54+12*jup-8*sat),5,95);
+}
+
+/* ============ 수비학 ============ */
+function digitSum(n){var s=0;n=Math.abs(Math.round(n));while(n>0){s+=n%10;n=Math.floor(n/10);}return s;}
+function reduceNum(n,keepMaster){
+  while(n>9){
+    if(keepMaster&&(n===11||n===22||n===33))return n;
+    n=digitSum(n);
+  }
+  return n;
+}
+var NUM_MEANING={
+  1:"시작·독립·리더십",2:"조화·협력·섬세함",3:"표현·창의·즐거움",4:"안정·성실·기반 다지기",
+  5:"변화·자유·모험",6:"책임·돌봄·가정",7:"탐구·내면·분석",8:"성과·재물·실행력",
+  9:"완성·봉사·마무리",11:"직관·영감 (마스터 넘버)",22:"큰 성취·건축가 (마스터 넘버)",33:"헌신·치유 (마스터 넘버)"
+};
+var NUM_SCORE={1:72,2:58,3:76,4:60,5:74,6:70,7:62,8:78,9:68,11:80,22:82,33:80};
+function personalYear(solar,year){
+  return reduceNum(digitSum(solar.m)+digitSum(solar.d)+digitSum(year),true);
+}
+var CHO_STROKE=[2,4,2,3,6,5,4,4,8,2,4,1,3,6,4,3,4,4,3];
+var JUNG_STROKE=[2,3,3,4,2,3,3,4,2,4,5,3,3,2,4,5,3,3,1,2,1];
+var JONG_STROKE=[0,2,4,4,2,5,5,3,5,7,9,9,7,9,9,8,4,4,6,2,4,1,3,4,3,4,4,3];
+function nameNumber(name){
+  if(!name)return null;
+  var total=0,count=0;
+  for(var i=0;i<name.length;i++){
+    var code=name.charCodeAt(i)-0xAC00;
+    if(code<0||code>11171)continue;
+    var cho=Math.floor(code/588), jung=Math.floor((code%588)/28), jong=code%28;
+    total+=CHO_STROKE[cho]+JUNG_STROKE[jung]+JONG_STROKE[jong];
+    count++;
+  }
+  if(!count)return null;
+  return {total:total,num:reduceNum(total,true),count:count};
+}
+function calcNumero(chart,name){
+  var s=chart.solar;
+  var lifeSum=digitSum(s.y)+digitSum(s.m)+digitSum(s.d);
+  var life=reduceNum(lifeSum,true);
+  var birthDay=reduceNum(s.d,true);
+  var attitude=reduceNum(digitSum(s.m)+digitSum(s.d),true);
+  var now=new Date();
+  var py=personalYear(s,now.getFullYear());
+  var pm=reduceNum(reduceNum(py,false)+digitSum(now.getMonth()+1),true);
+  var pd=reduceNum(reduceNum(pm,false)+digitSum(now.getDate()),true);
+  return {life:life,lifeSum:lifeSum,birthDay:birthDay,attitude:attitude,
+    personalYear:py,personalMonth:pm,personalDay:pd,nameNum:nameNumber(name)};
+}
+
+/* ============ 바이오리듬 ============ */
+var BIO_CYCLES=[
+  {id:"physical",name:"신체",period:23,color:"#f28bb4",w:0.30},
+  {id:"emotional",name:"감성",period:28,color:"#f2a65a",w:0.30},
+  {id:"intellectual",name:"지성",period:33,color:"#7fb2e5",w:0.25},
+  {id:"intuitive",name:"직관",period:38,color:"#b49ae0",w:0.15}
+];
+function bioAt(birthSolar,targetDate){
+  var birthUTC=Date.UTC(birthSolar.y,birthSolar.m-1,birthSolar.d);
+  var targetUTC=Date.UTC(targetDate.getFullYear(),targetDate.getMonth(),targetDate.getDate());
+  var days=Math.round((targetUTC-birthUTC)/86400000);
+  var values={},weighted=0;
+  BIO_CYCLES.forEach(function(c){
+    var v=Math.sin(2*Math.PI*days/c.period);
+    values[c.id]=v;weighted+=v*c.w;
+  });
+  return {days:days,values:values,score:clamp(Math.round(50+50*weighted),0,100)};
+}
+
+/* ============ 주역 (매화역수식) ============ */
+var TRIGRAMS=[null,
+  {name:"건",sym:"☰",el:3,lines:[1,1,1],mean:"하늘 · 강건함"},
+  {name:"태",sym:"☱",el:3,lines:[1,1,0],mean:"연못 · 기쁨"},
+  {name:"이",sym:"☲",el:1,lines:[1,0,1],mean:"불 · 밝음"},
+  {name:"진",sym:"☳",el:0,lines:[1,0,0],mean:"우레 · 움직임"},
+  {name:"손",sym:"☴",el:0,lines:[0,1,1],mean:"바람 · 스며듦"},
+  {name:"감",sym:"☵",el:4,lines:[0,1,0],mean:"물 · 험난함"},
+  {name:"간",sym:"☶",el:2,lines:[0,0,1],mean:"산 · 멈춤"},
+  {name:"곤",sym:"☷",el:2,lines:[0,0,0],mean:"땅 · 포용"}
+];
+var HEX_NAMES=[
+  ["건위천","천택리","천화동인","천뢰무망","천풍구","천수송","천산둔","천지비"],
+  ["택천쾌","태위택","택화혁","택뢰수","택풍대과","택수곤","택산함","택지췌"],
+  ["화천대유","화택규","이위화","화뢰서합","화풍정","화수미제","화산려","화지진"],
+  ["뇌천대장","뇌택귀매","뇌화풍","진위뢰","뇌풍항","뇌수해","뇌산소과","뇌지겁"],
+  ["풍천소축","풍택중부","풍화가인","풍뢰익","손위풍","풍수환","풍산점","풍지관"],
+  ["수천수","수택절","수화기제","수뢰둔","수풍정","감위수","수산건","수지비"],
+  ["산천대축","산택손","산화비","산뢰이","산풍고","산수몽","간위산","산지박"],
+  ["지천태","지택림","지화명이","지뢰예","지풍승","지수사","지산겸","곤위지"]
+];
+function trigramNumOfLines(lines){
+  for(var i=1;i<=8;i++){
+    var t=TRIGRAMS[i].lines;
+    if(t[0]===lines[0]&&t[1]===lines[1]&&t[2]===lines[2])return i;
+  }
+  return 8;
+}
+function makeHex(yearBranch,lunarM,lunarD,hourBranch,dayEl){
+  var base=(yearBranch+1)+lunarM+lunarD;
+  var upper=mod(base,8); if(upper===0)upper=8;
+  var lower=mod(base+(hourBranch+1),8); if(lower===0)lower=8;
+  var moving=mod(base+(hourBranch+1),6); if(moving===0)moving=6;
+  var lines=TRIGRAMS[lower].lines.concat(TRIGRAMS[upper].lines);
+  var changed=lines.slice();changed[moving-1]=changed[moving-1]?0:1;
+  var cLower=trigramNumOfLines(changed.slice(0,3));
+  var cUpper=trigramNumOfLines(changed.slice(3,6));
+  function relScore(el){
+    if(el===mod(dayEl+4,5))return 12;
+    if(el===dayEl)return 8;
+    if(el===mod(dayEl+1,5))return -3;
+    if(el===mod(dayEl+2,5))return 2;
+    return -10;
+  }
+  var score=clamp(Math.round(50+(relScore(TRIGRAMS[upper].el)+relScore(TRIGRAMS[lower].el))/2+(moving<=3?2:-2)),5,95);
+  return {upper:upper,lower:lower,moving:moving,lines:lines,changedLines:changed,
+    name:HEX_NAMES[upper-1][lower-1],changedName:HEX_NAMES[cUpper-1][cLower-1],
+    cUpper:cUpper,cLower:cLower,score:score};
+}
+
+/* ============ 타로 (생년월일 카드) ============ */
+var TAROT=[
+  ["바보","새로운 시작·자유",68],["마법사","실행력·재능 발휘",82],["여사제","직관·내면의 지혜",72],
+  ["여황제","풍요·돌봄·결실",84],["황제","질서·책임·기반",80],["교황","배움·전통·조언",74],
+  ["연인","선택·관계·조화",78],["전차","추진·승리·방향",83],["힘","인내·부드러운 강함",81],
+  ["은둔자","성찰·탐구·쉼",62],["운명의 수레바퀴","전환·기회의 흐름",86],["정의","균형·공정·결단",73],
+  ["매달린 사람","관점 전환·기다림",55],["죽음","끝과 새 시작·변화",58],["절제","조율·균형·회복",76],
+  ["악마","집착·유혹·점검",52],["탑","급변·무너짐과 재건",45],["별","희망·회복·영감",85],
+  ["달","불안·무의식·확인",60],["태양","활력·성공·기쁨",90],["심판","각성·부활·결정",79],
+  ["세계","완성·성취·통합",88]
+];
+function tarotCardFromSum(n){
+  while(n>22)n=digitSum(n);
+  return n%22;
+}
+function tarotYearCard(solar,year){
+  return tarotCardFromSum(digitSum(solar.m)+digitSum(solar.d)+digitSum(year));
+}
+
+/* ============ 띠 · 보조 정보 ============ */
+var BIRTHSTONE=["가넷","자수정","아쿠아마린","다이아몬드","에메랄드","진주","루비","페리도트","사파이어","오팔","토파즈","터키석"];
+var BIRTHFLOWER=["수선화","제비꽃","수선화","데이지","은방울꽃","장미","미나리아재비","글라디올러스","과꽃","금잔화","국화","포인세티아"];
+var EL_LUCKY={0:{color:"초록 · 청록",dir:"동쪽"},1:{color:"빨강 · 주황",dir:"남쪽"},2:{color:"노랑 · 황토",dir:"중앙 · 남서쪽"},
+  3:{color:"흰색 · 금색",dir:"서쪽"},4:{color:"검정 · 남색",dir:"북쪽"}};
+function zodiacRelationScore(birthBranch,yearBranch){
+  if(birthBranch===yearBranch)return {score:42,label:"본명년 (같은 띠)"};
+  var g=samhapGroup(birthBranch);
+  if(g&&g.b.indexOf(yearBranch)>=0)return {score:72,label:"삼합 띠"};
+  if(pairIn(HAP,birthBranch,yearBranch))return {score:68,label:"육합 띠"};
+  if(isChung(birthBranch,yearBranch))return {score:32,label:"충 띠"};
+  if(pairIn(HYUNG,birthBranch,yearBranch))return {score:42,label:"형 띠"};
+  if(pairIn(HAE,birthBranch,yearBranch))return {score:44,label:"해 띠"};
+  if(pairIn(PA,birthBranch,yearBranch))return {score:45,label:"파 띠"};
+  return {score:55,label:"무난한 띠"};
+}
+
+/* ============ 통합 데이터 ============ */
+function buildAll(chart,name){
+  var zw=calcZiwei(chart);
+  var astro=calcAstro(chart);
+  var numero=calcNumero(chart,name);
+  var now=new Date();
+  var lifeHex=makeHex(chart.yearP.branch,chart.lunar.m,chart.lunar.d,chart.hourBranch,chart.dayEl);
+  var lifeCard=tarotCardFromSum(digitSum(chart.solar.y)+digitSum(chart.solar.m)+digitSum(chart.solar.d));
+  var soulCard=tarotCardFromSum(digitSum(digitSum(chart.solar.y)+digitSum(chart.solar.m)+digitSum(chart.solar.d)));
+  var rows=[];
+  for(var age=0;age<=100;age++){
+    var year=chart.solar.y+age;
+    var saju=sajuAgeScore(chart,age);
+    var zwScore=ziweiAgeScore(chart,zw,age,year);
+    var birthday=new Date(year,chart.solar.m-1,chart.solar.d);
+    var bio=bioAt(chart.solar,birthday);
+    var hex=makeHex(yearPillar(year).branch,chart.lunar.m,chart.lunar.d,chart.hourBranch,chart.dayEl);
+    var tCard=tarotYearCard(chart.solar,year);
+    var aux=zodiacRelationScore(chart.yearP.branch,yearPillar(year).branch);
+    var tools={
+      saju:saju.total,
+      ziwei:zwScore.score,
+      astro:astroAgeScore(age),
+      numero:NUM_SCORE[personalYear(chart.solar,year)]||60,
+      bio:bio.score,
+      iching:hex.score,
+      tarot:TAROT[tCard][2],
+      aux:aux.score
+    };
+    var total=0;
+    TOOLS.forEach(function(t){total+=tools[t.id]*t.w/100;});
+    rows.push({age:age,year:year,tools:tools,total:Math.round(total),saju:saju,
+      ziwei:zwScore,hex:hex,tarotCard:tCard,auxLabel:aux.label,
+      personalYear:personalYear(chart.solar,year)});
+  }
+  /* 오늘 강도 */
+  var todayP=dayPillarOf(now.getFullYear(),now.getMonth()+1,now.getDate());
+  var todaySS=sipseong(chart.dayP.stem,todayP.stem);
+  var table=SS_SCORE[chart.strengthType];
+  var sajuToday=clamp(Math.round(50+table[todaySS]*0.9+balancePoint(chart,todayP.branch)+hapChungScore(chart,[todayP.branch]).score),0,100);
+  var ageNow=now.getFullYear()-chart.solar.y;
+  if(now.getMonth()+1<chart.solar.m||(now.getMonth()+1===chart.solar.m&&now.getDate()<chart.solar.d))ageNow--;
+  ageNow=clamp(ageNow,0,100);
+  var moonNow=moonLonApprox(now);
+  var astroToday=clamp(Math.round(astroAgeScore(ageNow)-6*Math.cos(moonNow.elong*Math.PI/180)),0,100);
+  var bioToday=bioAt(chart.solar,now);
+  var todayLunar=lunarPartsOfSolar(now.getFullYear(),now.getMonth()+1,now.getDate())||{m:now.getMonth()+1,d:now.getDate()};
+  var nowHourBranch=Math.floor(mod(now.getHours()*60+now.getMinutes()+60,1440)/120);
+  var hexToday=makeHex(yearPillar(now.getFullYear()).branch,todayLunar.m,todayLunar.d,nowHourBranch,chart.dayEl);
+  var tarotToday=tarotCardFromSum(digitSum(now.getFullYear())+digitSum(now.getMonth()+1)+digitSum(now.getDate()));
+  var auxToday=zodiacRelationScore(chart.yearP.branch,todayP.branch);
+  var todayTools={
+    saju:sajuToday,
+    ziwei:rows[ageNow].tools.ziwei,
+    astro:astroToday,
+    numero:NUM_SCORE[numero.personalDay]||60,
+    bio:bioToday.score,
+    iching:hexToday.score,
+    tarot:TAROT[tarotToday][2],
+    aux:auxToday.score
+  };
+  var todayTotal=0;
+  TOOLS.forEach(function(t){todayTotal+=todayTools[t.id]*t.w/100;});
+  return {rows:rows,ziwei:zw,astro:astro,numero:numero,lifeHex:lifeHex,
+    lifeCard:lifeCard,soulCard:soulCard,ageNow:ageNow,
+    today:{tools:todayTools,total:Math.round(todayTotal),pillar:todayP,ss:todaySS,
+      bio:bioToday,hex:hexToday,tarotCard:tarotToday,auxLabel:auxToday.label,moonAge:moonNow.ageDays}};
+}
+function bandLabel(s){
+  if(s>=75)return "매우 강한 흐름";
+  if(s>=65)return "강한 흐름";
+  if(s>=55)return "안정적으로 오르는 흐름";
+  if(s>=45)return "보통 · 전환의 흐름";
+  if(s>=35)return "조심하며 다지는 흐름";
+  return "깊이 조정하는 흐름";
+}
+/*CORE-END*/
+
+/* ============ 해석 문구 ============ */
+var CAT_THEME={
+  "비겁":"내 힘과 동료·경쟁의 기운이 앞서는 시기예요. 혼자보다 함께할 때, 그리고 내 기준을 세울 때 흐름이 살아나는 경향이 있어요.",
+  "식상":"표현하고 만들어 내는 기운이 앞서는 시기예요. 결과물을 밖으로 내보내고 재능을 쓸수록 기회가 붙는 경향이 있어요.",
+  "재성":"현실적인 성과와 돈의 흐름이 앞서는 시기예요. 벌고 지키는 균형, 숫자를 챙기는 습관이 중요해지는 경향이 있어요.",
+  "관성":"책임과 자리, 규칙의 기운이 앞서는 시기예요. 맡은 일을 단단히 해낼수록 인정과 자리가 따라오는 경향이 있어요.",
+  "인성":"배우고 채우는 기운이 앞서는 시기예요. 공부·자격·휴식으로 내공을 쌓으면 다음 구간이 가벼워지는 경향이 있어요."
+};
+var TODAY_ACTION={
+  "비겁":"혼자 다 끌지 말고, 믿는 한 사람과 오늘 할 일을 나눠 보세요.",
+  "식상":"생각만 하지 말고, 작은 결과물 하나를 오늘 밖으로 내보내 보세요.",
+  "재성":"돈이 새는 구멍 하나를 오늘 정리하면 흐름이 한결 가벼워져요.",
+  "관성":"미뤄 둔 책임 하나를 오늘 마무리하면 마음이 놓여요.",
+  "인성":"배우고 쉬는 시간을 오늘 일정에 먼저 넣어 보세요."
+};
+
+/* ============ 화면 그리기 ============ */
+var state={chart:null,all:null,data:[],selectedAge:0,isExample:true,summaryText:"",
+  visible:{total:true,saju:true,ziwei:false,astro:false,numero:false,bio:false,iching:false,tarot:false,aux:false}};
+function $(id){return document.getElementById(id);}
+function fmtSigned(n){return (n>0?"+":"")+n;}
+function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
+
+function render(chart,all,isExample,name){
+  var now=new Date(),thisYear=now.getFullYear();
+  var data=all.rows;
+  state.chart=chart;state.all=all;state.data=data;state.isExample=isExample;
+  var ageNow=all.ageNow;
+  var thisYearRow=data[clamp(thisYear-chart.solar.y,0,100)];
+  var nextYearRow=data[clamp(thisYear+1-chart.solar.y,0,100)];
+  state.selectedAge=ageNow;
+
+  function windows(){
+    var out=[];
+    for(var s=15;s<=96;s++){
+      var sum=0;for(var i=s;i<s+5;i++)sum+=data[i].total;
+      out.push({start:s,end:s+4,avg:sum/5});
+    }
+    return out;
+  }
+  function pickTop(list,desc){
+    var sorted=list.slice().sort(function(x,y){return desc?y.avg-x.avg:x.avg-y.avg;});
+    var picked=[];
+    for(var i=0;i<sorted.length&&picked.length<3;i++){
+      var w=sorted[i],overlap=false;
+      for(var j=0;j<picked.length;j++)if(w.start<=picked[j].end&&w.end>=picked[j].start)overlap=true;
+      if(!overlap)picked.push(w);
+    }
+    return picked;
+  }
+  var wins=windows(),top3=pickTop(wins,true),care3=pickTop(wins,false);
+
+  var sexTxt=chart.sex==="M"?"남성":"여성";
+  var birthTxt=chart.solar.y+"년 "+chart.solar.m+"월 "+chart.solar.d+"일"+
+    (chart.timeKnown?" "+chart.hour+"시 "+chart.minute+"분":" (시간 모름)")+" · "+sexTxt+
+    (name?" · "+name:"");
+  var dayName=STEMS[chart.dayP.stem]+EL[chart.dayEl];
+  var zw=all.ziwei,astro=all.astro,numero=all.numero;
+  var sunSign=SIGNS[astro.sunIdx],moonSign=SIGNS[astro.moonIdx];
+  var ascSign=astro.ascIdx!==null?SIGNS[astro.ascIdx]:null;
+  var lifeCard=TAROT[all.lifeCard],yearCard=TAROT[thisYearRow.tarotCard];
+  var lucky=EL_LUCKY[chart.yongsin];
+
+  state.summaryText=
+    "나운명리 인생주기 그래프 (예측 도구 8종 통합)\n"+birthTxt+"\n"+
+    "일주 "+chart.dayP.name+" ("+dayName+" 일간, "+chart.strengthType+", "+chart.gyeokguk+") · "+
+    (chart.forward?"순행":"역행")+" 대운 "+chart.daeunSu+"세 시작\n"+
+    "통합 강도 — 올해("+thisYear+"년) "+thisYearRow.total+"% · 오늘 "+all.today.total+"% · 내년 "+nextYearRow.total+"%\n"+
+    "자미두수 명궁 "+BRANCHES[zw.ming]+"궁("+(zw.starsByBranch[zw.ming].join("·")||"공궁")+") · 태양궁 "+sunSign.name+" · 달궁 "+moonSign.name+(ascSign?" · 상승궁 "+ascSign.name:"")+"\n"+
+    "수비학 생년월일 수 "+numero.life+" · 개인 연도 수 "+numero.personalYear+" · 라이프 카드 "+lifeCard[0]+" · 올해 카드 "+yearCard[0]+"\n"+
+    "주역 본괘 "+all.lifeHex.name+" → 변괘 "+all.lifeHex.changedName+"\n"+
+    "가장 강한 시기: "+top3.map(function(w){return w.start+"~"+w.end+"세(평균 "+Math.round(w.avg)+"%)";}).join(", ")+"\n"+
+    "조심할 시기: "+care3.map(function(w){return w.start+"~"+w.end+"세(평균 "+Math.round(w.avg)+"%)";}).join(", ")+"\n"+
+    "오늘의 행동: "+TODAY_ACTION[ssCat(all.today.ss)];
+
+  var html="";
+
+  /* 02 한눈에 */
+  html+='<section class="card"><div class="summaryTop"><h2 style="margin:0"><span class="no">02</span>내 흐름 한눈에</h2>'+
+    (isExample?'<span class="exBadge">예시 결과예요 — 위에서 본인 생년월시를 넣어 보세요</span>':'')+'</div>'+
+    '<p class="birthLine">'+esc(birthTxt)+' · '+chart.pillarYear+'년 '+ZODIAC[chart.yearP.branch]+'띠 ('+chart.yearP.name+'년) · 음력 '+chart.lunar.y+'년 '+(chart.lunar.leap?'윤':'')+chart.lunar.m+'월 '+chart.lunar.d+'일 · 일간 <b style="color:var(--gold2)">'+dayName+'</b> · '+chart.strengthType+' · '+chart.gyeokguk+'</p>'+
+    '<div class="bigRow">'+
+      '<div class="bigBox"><div class="cap">일주 (나를 나타내는 기둥)</div><div class="val gold">'+chart.dayP.name+'</div><div class="note">'+dayName+' 일간 · '+chart.strengthType+'<br>'+chart.gyeokguk+'</div></div>'+
+      '<div class="bigBox"><div class="cap">올해 '+thisYear+'년 통합 강도</div><div class="val">'+thisYearRow.total+'<small>%</small></div><div class="gauge"><i style="width:'+thisYearRow.total+'%"></i></div><div class="note">'+thisYearRow.saju.seun.name+'년 · '+bandLabel(thisYearRow.total)+'</div></div>'+
+      '<div class="bigBox"><div class="cap">오늘 통합 강도</div><div class="val">'+all.today.total+'<small>%</small></div><div class="gauge"><i style="width:'+all.today.total+'%"></i></div><div class="note">'+all.today.pillar.name+'일 · 바이오리듬 '+all.today.bio.score+'%</div></div>'+
+      '<div class="bigBox"><div class="cap">내년 '+(thisYear+1)+'년 통합 강도</div><div class="val">'+nextYearRow.total+'<small>%</small></div><div class="gauge"><i style="width:'+nextYearRow.total+'%"></i></div><div class="note">'+nextYearRow.saju.seun.name+'년 · '+bandLabel(nextYearRow.total)+'</div></div>'+
+    '</div>'+
+    '<div class="auxChips">'+
+      '<span class="auxChip"><b>'+ZODIAC[chart.yearP.branch]+'띠</b> · 올해는 '+thisYearRow.auxLabel+'</span>'+
+      '<span class="auxChip">태양궁 <b>'+sunSign.sym+' '+sunSign.name+'</b> ('+sunSign.el+')</span>'+
+      '<span class="auxChip">달궁 <b>'+moonSign.sym+' '+moonSign.name+'</b> (근사)</span>'+
+      (ascSign?'<span class="auxChip">상승궁 <b>'+ascSign.sym+' '+ascSign.name+'</b> (근사)</span>':'<span class="auxChip">상승궁은 태어난 시간이 필요해요</span>')+
+      '<span class="auxChip">탄생석 <b>'+BIRTHSTONE[chart.solar.m-1]+'</b></span>'+
+      '<span class="auxChip">탄생화 <b>'+BIRTHFLOWER[chart.solar.m-1]+'</b> (대표)</span>'+
+      '<span class="auxChip">용신 추정 <b>'+EL[chart.yongsin]+'</b> · 행운 색 '+lucky.color+' · 방향 '+lucky.dir+'</span>'+
+      '<span class="auxChip">행운 숫자 <b>'+numero.life+'</b> (생년월일 수)</span>'+
+    '</div>'+
+    '<div class="todayLine"><b>오늘의 행동 한 줄</b> · 오늘은 '+all.today.pillar.name+'일, 일간 기준 '+all.today.ss+'의 날이에요. '+TODAY_ACTION[ssCat(all.today.ss)]+'</div>'+
+    '<button class="copyBtn" id="copyBtn" type="button">결과 요약 복사하기</button>'+
+    '<span id="copyMsg" style="margin-left:10px;font-size:13px;color:var(--muted)"></span>'+
+  '</section>';
+
+  /* 03 통합 그래프 */
+  var togHtml='<label class="tog on"><input type="checkbox" data-tool="total" checked><i style="background:#f5edd8"></i>통합 강도</label>'+
+    TOOLS.map(function(t){
+      var on=state.visible[t.id];
+      return '<label class="tog'+(on?' on':'')+'"><input type="checkbox" data-tool="'+t.id+'"'+(on?' checked':'')+'><i style="background:'+t.color+'"></i>'+t.name+' '+t.w+'%</label>';
+    }).join("");
+  html+='<section class="card"><h2><span class="no">03</span>통합 인생주기 곡선 · 0~100세</h2>'+
+    '<p class="sub">굵은 금색 곡선이 여덟 도구를 가중 평균한 통합 강도예요. 도구 이름을 눌러 곡선을 켜고 끌 수 있어요. 그래프를 누르거나 아래 막대를 움직이면 나이별 점수와 도구별 기여도를 볼 수 있어요. 붉은 점선이 지금 나이(만 '+ageNow+'세)예요.</p>'+
+    '<div class="toggles" id="toggles">'+togHtml+'</div>'+
+    '<div class="chartBox"><div id="chartHolder"></div><div class="tip" id="tip"></div></div>'+
+    '<input type="range" id="ageSlider" min="0" max="100" step="1" value="'+ageNow+'" aria-label="나이 선택">'+
+    '<div class="selBox" id="selBox"></div>'+
+    '<h3>선택 나이 도구별 기여도</h3>'+
+    '<p class="sub" style="margin-bottom:2px">기여도 = 도구 점수 × 가중치예요. 여덟 기여도를 모두 더하면 통합 강도가 돼요.</p>'+
+    '<div id="contribBox"></div></section>';
+
+  /* 04 강한 시기 / 조심할 시기 */
+  function perHtml(w,rank,caution){
+    var mid=data[Math.round((w.start+w.end)/2)];
+    return '<div class="per'+(caution?' caution':'')+'"><div class="rank">'+rank+'</div>'+
+      '<div class="when">'+w.start+'~'+w.end+'세 <span style="font-size:14px;color:var(--muted)">('+(chart.solar.y+w.start)+'~'+(chart.solar.y+w.end)+'년)</span></div>'+
+      '<div class="desc">5년 평균 통합 강도 <b style="color:var(--gold2)">'+Math.round(w.avg)+'%</b> · '+mid.saju.daeunP.name+' 대운 구간이에요. '+
+      (caution?'무리한 확장보다 지키고 다지는 선택이 어울리는 경향이 있어요.':'새로운 시도와 확장에 힘을 실어 보기 좋은 경향이 있어요.')+'</div></div>';
+  }
+  html+='<section class="card"><h2><span class="no">04</span>가장 강한 시기와 조심할 시기</h2>'+
+    '<p class="sub">15세 이후 5년 구간 평균 통합 강도로 골랐어요. 강한 시기는 밀어붙이기 좋은 때, 조심할 시기는 속도를 줄이고 점검하기 좋은 때로 읽어 주세요.</p>'+
+    '<div class="periods"><div><h3 style="margin:0;font-size:16px">가장 강한 시기 TOP 3</h3><div class="perList">'+
+    top3.map(function(w,i){return perHtml(w,"TOP "+(i+1),false);}).join("")+
+    '</div></div><div><h3 style="margin:0;font-size:16px;color:var(--warn)">조심할 시기</h3><div class="perList">'+
+    care3.map(function(w,i){return perHtml(w,"주의 "+(i+1),true);}).join("")+
+    '</div></div></div></section>';
+
+  /* 05 도구별 상세 */
+  html+='<section class="card"><h2><span class="no">05</span>도구별 상세 풀이</h2>'+
+    '<p class="sub">여덟 도구가 각각 무엇을 보고 있는지, 올해·오늘 점수와 함께 정리했어요. 근사 계산인 도구는 한계를 함께 적어 두었어요.</p>'+
+    '<div class="toolGrid">'+
+    sajuDetailHtml(chart,all,thisYear)+
+    ziweiDetailHtml(chart,all)+
+    astroDetailHtml(chart,all)+
+    numeroDetailHtml(chart,all,name)+
+    bioDetailHtml(chart,all)+
+    ichingDetailHtml(chart,all)+
+    tarotDetailHtml(chart,all,thisYearRow)+
+    auxDetailHtml(chart,all,thisYearRow)+
+    '</div></section>';
+
+  /* 06 대운 구간 해석 */
+  var segments=[];
+  if(chart.daeunSu>0)segments.push({start:0,end:chart.daeunSu-1,p:chart.monthP,label:"초년 · 월주"});
+  chart.daeuns.forEach(function(du){
+    if(du.startAge>100)return;
+    segments.push({start:du.startAge,end:Math.min(100,du.endAge),p:du.pillar,label:"대운"});
+  });
+  var prevAvg=null;
+  var segHtml=segments.map(function(sg){
+    var sum=0,cnt=0;
+    for(var a=sg.start;a<=sg.end;a++){sum+=data[a].total;cnt++;}
+    var avg=cnt?sum/cnt:0;
+    var trend=(prevAvg===null)?0:avg-prevAvg;
+    prevAvg=avg;
+    var tag,cls;
+    if(avg<48){tag="주의기";cls="care";}
+    else if(avg>=63){tag="상승기";cls="up";}
+    else if(Math.abs(trend)>=8){tag="전환기";cls="turn";}
+    else{tag="안정기";cls="steady";}
+    var ss=sipseong(chart.dayP.stem,sg.p.stem);
+    var trendTxt=(sg.start===0)?"":(trend>=4?" 앞 구간보다 흐름이 오르는 편이에요.":(trend<=-4?" 앞 구간보다 흐름이 가라앉는 편이라 속도 조절이 어울려요.":" 앞 구간과 비슷한 결로 이어져요."));
+    return '<div class="segItem"><div class="top"><span class="when">'+sg.start+'~'+sg.end+'세 · '+sg.p.name+' '+sg.label+' ('+ss+' · 12운성 '+unsung(chart.dayP.stem,sg.p.branch).name+')</span>'+
+      '<span class="tag '+cls+'">'+tag+'</span></div>'+
+      '<p>구간 평균 통합 강도 <span class="avg">'+Math.round(avg)+'%</span>. '+CAT_THEME[ssCat(ss)]+trendTxt+'</p></div>';
+  }).join("");
+  html+='<section class="card"><h2><span class="no">06</span>대운 구간별 해석</h2>'+
+    '<p class="sub">대운은 10년마다 바뀌는 큰 계절이에요. '+(chart.forward?"순행":"역행")+' 대운으로, '+chart.daeunSu+'세부터 첫 대운이 시작돼요.</p>'+
+    '<div class="segs">'+segHtml+'</div></section>';
+
+  /* 07 산식 공개 */
+  html+='<section class="card"><h2><span class="no">07</span>통합 강도 산식 공개</h2>'+
+    '<p class="sub">강도는 운명의 점수가 아니라, 아래 규칙으로 흐름을 숫자로 바꿔 본 참고 지수예요. 나이마다 여덟 도구 점수(각 0~100)를 가중 평균해요.</p>'+
+    '<table class="formula"><tr><th>도구</th><th>가중치</th><th>점수 산식</th></tr>'+
+    '<tr><th>사주</th><td>30%</td><td>기본 50 + 대운 십성(-11~+14, 천간 65%·지지 35%, '+chart.strengthType+' 배점표) + 세운 십성(같은 표의 55%) + 오행 균형(-10~+10) + 지지 합충형해(-10~+8) + 대운 지지 12운성(-3~+3). 0~100으로 제한.</td></tr>'+
+    '<tr><th>자미두수</th><td>12%</td><td>52 + 대한 궁 주성 평균점수×0.75 + 유년 궁 주성 평균점수×0.45. 주성 점수는 자미·천부 등 길성 +, 칠살·파군 등 흉성 -로 자체 배점.</td></tr>'+
+    '<tr><th>서양 점성술</th><td>14%</td><td>54 + 12·cos(2π·나이/11.862) − 8·(0.5+0.5·cos(2π·나이/29.447)). 목성 리턴(12년 주기)에 오르고 토성 리턴(29.5년 주기)에 가라앉는 행성 주기 곡선.</td></tr>'+
+    '<tr><th>수비학</th><td>10%</td><td>개인 연도 수(생월+생일+그해 숫자 합을 한 자리로 축소)별 자체 배점(58~82점). 8·11·22의 해가 높고 2·4의 해가 낮아요.</td></tr>'+
+    '<tr><th>바이오리듬</th><td>10%</td><td>50 + 50×(신체 23일·감성 28일·지성 33일·직관 38일 사인값의 가중 평균 0.30/0.30/0.25/0.15). 나이별 곡선은 그해 생일 날짜, 오늘 강도는 오늘 날짜 기준.</td></tr>'+
+    '<tr><th>주역</th><td>10%</td><td>매화역수식으로 그해 괘를 세우고, 상괘·하괘 오행이 일간을 생하면 +12, 같으면 +8, 극하면 -10 등으로 자체 배점해 50점에 더해요.</td></tr>'+
+    '<tr><th>타로</th><td>7%</td><td>그해 연도 카드(생월+생일+그해 숫자 합 → 메이저 아르카나 22장)별 자체 배점(45~90점). 태양·세계가 높고 탑이 낮아요.</td></tr>'+
+    '<tr><th>띠 · 보조</th><td>7%</td><td>내 띠와 그해 띠의 관계: 삼합 72, 육합 68, 무난 55, 해 44, 본명년·형 42, 충 32점.</td></tr>'+
+    '</table>'+
+    '<h3>계산 기준과 한계</h3>'+
+    '<ul class="fine">'+
+    '<li>사주 연주는 입춘, 월주는 12절기 기준이에요. 절기 시각은 태양 황경 근사식으로 계산해 실제 만세력과 수십 분 이내로 가깝지만, 절기 당일·경계 시각 출생은 월주가 달라질 수 있어요. 일주는 2000년 1월 1일 무오일, 2024년 1월 1일 갑자일로 대조해 맞춘 60갑자 순환이에요. 시주는 한국 태양시 보정(-30분)을 적용해요.</li>'+
+    '<li>음력 변환은 브라우저의 중국력 기준이라 한국 음력과 하루 차이가 나는 경우가 드물게 있고, 윤달을 잘못 고르면 한 달이 어긋날 수 있어요. 자미두수와 주역의 음력 월·일도 이 변환을 써요.</li>'+
+    '<li>자미두수는 명궁·신궁·오행국까지는 정식 공식으로 구하고, 자미성 위치와 14주성 배치는 간이 근사식을 써요. 정식 안성법(윤달 보정·국수 보정)과 주성 자리가 달라질 수 있어 기초 참고로만 봐 주세요.</li>'+
+    '<li>달궁은 신월 기준 달의 나이로 황경을 근사해 실제 천문력과 별자리 경계에서 어긋날 수 있어요. 상승궁은 서울 위도·경도 기준 근사식이라 출생지가 멀거나 태어난 시간이 경계에 걸리면 달라질 수 있어요. 목성·토성 위치도 평균 황경 근사예요.</li>'+
+    '<li>수비학 이름 수는 한글 자모 획수를 더하는 자체 산식이고, 개인 연도 수·타로 카드·주역 괘의 점수화도 이 페이지가 정한 배점이에요. 바이오리듬은 과학적으로 검증된 이론이 아니에요.</li>'+
+    '<li>신강·신약, 격국, 용신·기신은 오행 비율과 월지 본기로 단순 추정해요. 실제 상담에서는 지장간·합화 등 더 많은 요소를 함께 봐요.</li>'+
+    '<li>나이는 그해에 도달하는 만 나이 기준이에요. 오늘 강도는 도구마다 오늘 날짜 기준으로 다시 계산한 값이라 올해 강도와 다를 수 있어요.</li>'+
+    '</ul></section>';
+
+  $("result").innerHTML=html;
+  drawChart(ageNow);
+  selectAge(ageNow);
+
+  $("ageSlider").addEventListener("input",function(){selectAge(parseInt(this.value,10));});
+  $("toggles").addEventListener("change",function(ev){
+    var t=ev.target;
+    if(!t.getAttribute||!t.getAttribute("data-tool"))return;
+    state.visible[t.getAttribute("data-tool")]=t.checked;
+    t.parentNode.classList.toggle("on",t.checked);
+    drawChart(state.all.ageNow);
+    selectAge(state.selectedAge);
+  });
+  $("copyBtn").addEventListener("click",function(){
+    var done=function(){$("copyMsg").textContent="복사했어요.";};
+    if(navigator.clipboard&&navigator.clipboard.writeText){
+      navigator.clipboard.writeText(state.summaryText).then(done,function(){$("copyMsg").textContent="복사가 막혔어요. 화면을 캡처해 주세요.";});
+    }else{
+      var ta=document.createElement("textarea");ta.value=state.summaryText;document.body.appendChild(ta);
+      ta.select();try{document.execCommand("copy");done();}catch(e){$("copyMsg").textContent="복사가 막혔어요.";}
+      document.body.removeChild(ta);
+    }
+  });
+}
+
+/* ---- 사주 심화 ---- */
+function sajuDetailHtml(chart,all,thisYear){
+  function pillarHtml(cap,p,isMe){
+    if(!p)return '<div class="pillar"><div class="cap">'+cap+'</div><div class="gz" style="color:var(--muted)">모름</div><div class="ss">시주 제외</div><div class="el">시간을 알면 더 정확해요</div></div>';
+    var ss=isMe?"일간 (나)":sipseong(chart.dayP.stem,p.stem);
+    var ssB=sipseong(chart.dayP.stem,BRANCH_MAIN[p.branch]);
+    return '<div class="pillar'+(isMe?' me':'')+'"><div class="cap">'+cap+'</div><div class="gz">'+p.name+'</div>'+
+      '<div class="ss">'+ss+' · 지지 '+ssB+'</div>'+
+      '<div class="el">'+EL[STEM_EL[p.stem]]+' · '+EL[BRANCH_EL[p.branch]]+' · 12운성 '+unsung(chart.dayP.stem,p.branch).name+'</div></div>';
+  }
+  var elHtml=EL.map(function(name,i){
+    var pct=Math.round(chart.elCount[i]/chart.totalChars*100);
+    return '<div class="elRow"><span><b style="color:'+EL_COLOR[i]+'">●</b> '+name+'</span>'+
+      '<span class="bar"><i style="width:'+pct+'%;background:'+EL_COLOR[i]+'"></i></span>'+
+      '<span class="num">'+chart.elCount[i]+'개 · '+pct+'%</span></div>';
+  }).join("");
+  var rels=natalRelations(chart);
+  var shinsal=shinsalList(chart);
+  var ageNow=all.ageNow;
+  var duHtml=chart.daeuns.slice(0,10).map(function(du){
+    var isNow=ageNow>=du.startAge&&ageNow<=du.endAge;
+    return '<div class="du'+(isNow?' now':'')+'"><div class="a">'+du.startAge+'~'+du.endAge+'세'+(isNow?' · 지금':'')+'</div>'+
+      '<div class="g">'+du.pillar.name+'</div><div class="s">'+sipseong(chart.dayP.stem,du.pillar.stem)+' · '+unsung(chart.dayP.stem,du.pillar.branch).name+'</div></div>';
+  }).join("");
+  var wolun=wolunList(chart,thisYear);
+  var now=new Date();
+  var curWolun=null;
+  wolun.forEach(function(w){if(w.time<=now)curWolun=w;});
+  if(!curWolun)curWolun=wolun[wolun.length-1];
+  var wolunHtml=wolun.map(function(w){
+    var isNow=w===curWolun;
+    return '<div class="du'+(isNow?' now':'')+'"><div class="a">'+w.term+' '+w.start+'~'+(isNow?' · 지금':'')+'</div>'+
+      '<div class="g">'+w.pillar.name+'</div><div class="s">'+w.ss+' · '+w.score+'%</div></div>';
+  }).join("");
+  var thisRow=all.rows[clamp(thisYear-chart.solar.y,0,100)];
+  return '<div class="toolBox wide"><h3><span class="dot" style="background:#f0d48a"></span>사주 심화 <span class="w">가중치 30% · 올해 '+thisRow.tools.saju+'점 · 오늘 '+all.today.tools.saju+'점</span></h3>'+
+    '<p>연주는 입춘, 월주는 절기('+chart.curTermName+' 이후) 기준으로 잡았고, 시주는 한국 태양시 보정(-30분)을 적용했어요.'+
+    (chart.timeKnown?'':' 태어난 시간을 몰라 시주는 빼고 여섯 글자로 계산했어요.')+'</p>'+
+    '<div class="pillars" style="margin-top:14px">'+pillarHtml("연주",chart.yearP,false)+pillarHtml("월주",chart.monthP,false)+
+    pillarHtml("일주",chart.dayP,true)+pillarHtml("시주",chart.hourP,false)+'</div>'+
+    '<div class="kv">'+
+      '<div class="kvItem"><div class="k">신강 · 신약</div><div class="v">'+chart.strengthType+'</div><div class="d">일간을 돕는 기운 비율 약 '+Math.round(chart.supportRatio*100)+'% (월지 2배 가중)</div></div>'+
+      '<div class="kvItem"><div class="k">격국 추정</div><div class="v">'+chart.gyeokguk+'</div><div class="d">월지 '+BRANCHES[chart.monthP.branch]+' 본기 십성 '+chart.monthMainSS+' 기준</div></div>'+
+      '<div class="kvItem"><div class="k">용신 · 기신 추정</div><div class="v">용신 '+EL[chart.yongsin]+' · 기신 '+EL[chart.gisin]+'</div><div class="d">'+chart.yongNote+'</div></div>'+
+      '<div class="kvItem"><div class="k">올해 세운</div><div class="v">'+thisRow.saju.seun.name+'년</div><div class="d">일간 기준 '+thisRow.saju.sStemSS+' · 대운 '+thisRow.saju.daeunP.name+' ('+thisRow.saju.dStemSS+', 12운성 '+thisRow.saju.unsungName+')</div></div>'+
+    '</div>'+
+    '<h3 style="font-size:15px">오행 분포</h3><div class="elBars">'+elHtml+'</div>'+
+    '<h3 style="font-size:15px">원국 합충형파해</h3>'+
+    (rels.length?'<div class="tagList">'+rels.map(function(r){return '<span class="tagItem">'+r+'</span>';}).join("")+'</div>'
+      :'<p>원국 글자끼리 뚜렷한 합·충·형·파·해가 없어요.</p>')+
+    '<h3 style="font-size:15px">신살 핵심</h3>'+
+    (shinsal.length?'<div class="tagList">'+shinsal.map(function(s){
+        return '<span class="tagItem"><b>'+s.name+'</b> '+s.where+'</span>';}).join("")+'</div>'+
+      shinsal.map(function(s){return '<p><b>'+s.name+'</b> — '+s.desc+'</p>';}).join("")
+      :'<p>핵심 신살(천을귀인·도화·역마·화개·문창·양인·공망)이 원국에 뚜렷이 잡히지 않아요.</p>')+
+    '<h3 style="font-size:15px">대운 흐름 ('+(chart.forward?"순행":"역행")+' · '+chart.daeunSu+'세 시작)</h3>'+
+    '<div class="strip">'+duHtml+'</div>'+
+    '<h3 style="font-size:15px">올해 '+thisYear+'년 월운 (절기 기준)</h3>'+
+    '<p>지금은 '+curWolun.term+' 이후 '+curWolun.pillar.name+'월, '+curWolun.ss+'의 달로 강도 '+curWolun.score+'%예요.</p>'+
+    '<div class="strip">'+wolunHtml+'</div></div>';
+}
+
+/* ---- 자미두수 ---- */
+function ziweiDetailHtml(chart,all){
+  var zw=all.ziwei;
+  var mingStars=zw.starsByBranch[zw.ming];
+  var shenStars=zw.starsByBranch[zw.shen];
+  var palHtml="";
+  for(var b=0;b<12;b++){
+    var stars=zw.starsByBranch[b];
+    palHtml+='<div class="pal'+(b===zw.ming?' me':'')+'"><div class="pn">'+zw.palaceName(b)+(b===zw.shen?' · 신궁':'')+'</div>'+
+      '<div class="pb">'+BRANCHES[b]+'궁</div><div class="ps">'+(stars.length?stars.join(" · "):"공궁")+'</div></div>';
+  }
+  var thisRow=all.rows[clamp(new Date().getFullYear()-chart.solar.y,0,100)];
+  return '<div class="toolBox wide"><h3><span class="dot" style="background:#b49ae0"></span>자미두수 기초 <span class="w">가중치 12% · 올해 '+thisRow.tools.ziwei+'점</span></h3>'+
+    '<p>음력 '+chart.lunar.m+'월 '+chart.lunar.d+'일, '+BRANCHES[chart.hourBranch]+'시 기준으로 명궁·신궁을 잡았어요. '+
+    '명궁은 <b>'+BRANCHES[zw.ming]+'궁</b>에 '+(mingStars.length?'<b>'+mingStars.join(" · ")+'</b>':'주성이 없는 공궁')+
+    ', 신궁은 <b>'+BRANCHES[zw.shen]+'궁</b>('+zw.palaceName(zw.shen)+')에 '+(shenStars.length?shenStars.join(" · "):"공궁")+'이에요. '+
+    '명궁 간지 '+zw.mingP.name+'의 납음 오행은 '+EL[zw.nayinEl]+'이라 <b>'+EL[zw.nayinEl]+zw.bureau+'국</b>, 대한은 '+zw.bureau+'세부터 '+(zw.forward?"순행":"역행")+'해요. '+
+    '지금 대한은 '+zw.palaceName(thisRow.ziwei.daehanBranch)+'('+BRANCHES[thisRow.ziwei.daehanBranch]+'궁), 올해 유년은 '+zw.palaceName(thisRow.ziwei.yunianBranch)+'('+BRANCHES[thisRow.ziwei.yunianBranch]+'궁)이에요.</p>'+
+    '<div class="palaceGrid">'+palHtml+'</div>'+
+    '<div class="noteBox"><b>한계</b> · 명궁·신궁·오행국은 정식 공식으로 구했지만, 자미성 위치는 간이 근사식(인궁에서 (음력일-1)÷국수 몫만큼 순행)으로 잡아 14주성 배치가 정식 안성법과 다를 수 있어요. 사화·보조성·대한 세밀 운행은 넣지 않은 기초 참고예요.'+
+    (chart.timeKnown?'':' 태어난 시간을 몰라 오시로 가정했으니 명궁이 달라질 수 있어요.')+'</div></div>';
+}
+
+/* ---- 점성술 ---- */
+function astroDetailHtml(chart,all){
+  var astro=all.astro;
+  var jupReturns=[12,24,36,48,60,72,84,96].map(function(a){return a+"세("+(chart.solar.y+a)+"년)";}).join(", ");
+  var satReturns=[29.5,59,88.5].map(function(a){return a+"세("+(chart.solar.y+Math.round(a))+"년)";}).join(", ");
+  var thisRow=all.rows[clamp(new Date().getFullYear()-chart.solar.y,0,100)];
+  return '<div class="toolBox"><h3><span class="dot" style="background:#7fb2e5"></span>서양 점성술 기초 <span class="w">가중치 14% · 올해 '+thisRow.tools.astro+'점 · 오늘 '+all.today.tools.astro+'점</span></h3>'+
+    '<div class="kv">'+
+      '<div class="kvItem"><div class="k">태양궁</div><div class="v">'+SIGNS[astro.sunIdx].sym+' '+SIGNS[astro.sunIdx].name+'</div><div class="d">'+SIGNS[astro.sunIdx].el+'의 별자리 · 겉으로 드러나는 자아</div></div>'+
+      '<div class="kvItem"><div class="k">달궁 (근사)</div><div class="v">'+SIGNS[astro.moonIdx].sym+' '+SIGNS[astro.moonIdx].name+'</div><div class="d">'+SIGNS[astro.moonIdx].el+'의 별자리 · 감정과 마음의 결. 태어난 날 달의 나이 약 '+astro.moonAge.toFixed(1)+'일</div></div>'+
+      '<div class="kvItem"><div class="k">상승궁 (근사)</div><div class="v">'+(astro.ascIdx!==null?SIGNS[astro.ascIdx].sym+' '+SIGNS[astro.ascIdx].name:'시간 필요')+'</div><div class="d">'+(astro.ascIdx!==null?SIGNS[astro.ascIdx].el+'의 별자리 · 첫인상과 삶의 방향 (서울 기준)':'태어난 시간을 넣으면 계산해요')+'</div></div>'+
+      '<div class="kvItem"><div class="k">목성 · 토성</div><div class="v" style="font-size:17px">출생 목성 '+SIGNS[astro.jupBirthIdx].name+' · 토성 '+SIGNS[astro.satBirthIdx].name+'</div><div class="d">지금 목성 '+SIGNS[astro.jupNowIdx].name+', 토성 '+SIGNS[astro.satNowIdx].name+' (평균 황경 근사)</div></div>'+
+    '</div>'+
+    '<p><b>목성 리턴</b>(확장의 해)은 약 12년마다: '+jupReturns+'.</p>'+
+    '<p><b>토성 리턴</b>(책임과 성숙의 해)은 약 29.5년마다: '+satReturns+'. 그 중간인 14.7세·44.2세·73.6세 무렵은 토성 대립으로 점검의 시기로 읽어요.</p>'+
+    '<div class="noteBox"><b>한계</b> · 달궁·상승궁·행성 위치는 근사식이라 경계에 걸리면 별자리가 달라질 수 있어요. 하우스·애스펙트는 넣지 않은 기초 참고예요.</div></div>';
+}
+
+/* ---- 수비학 ---- */
+function numeroDetailHtml(chart,all,name){
+  var n=all.numero;
+  var thisRow=all.rows[clamp(new Date().getFullYear()-chart.solar.y,0,100)];
+  return '<div class="toolBox"><h3><span class="dot" style="background:#7fd6a4"></span>수비학 <span class="w">가중치 10% · 올해 '+thisRow.tools.numero+'점 · 오늘 '+all.today.tools.numero+'점</span></h3>'+
+    '<div class="kv">'+
+      '<div class="kvItem"><div class="k">생년월일 수 (라이프 패스)</div><div class="v">'+n.life+'</div><div class="d">'+NUM_MEANING[n.life]+'</div></div>'+
+      '<div class="kvItem"><div class="k">생일 수 · 태도 수</div><div class="v">'+n.birthDay+' · '+n.attitude+'</div><div class="d">타고난 재능 '+NUM_MEANING[n.birthDay]+' / 겉모습 '+NUM_MEANING[n.attitude]+'</div></div>'+
+      '<div class="kvItem"><div class="k">개인 연도 · 월 · 일 수</div><div class="v">'+n.personalYear+' · '+n.personalMonth+' · '+n.personalDay+'</div><div class="d">올해는 '+NUM_MEANING[n.personalYear]+'의 해, 오늘은 '+NUM_MEANING[n.personalDay]+'의 날</div></div>'+
+      '<div class="kvItem"><div class="k">이름 수</div><div class="v">'+(n.nameNum?n.nameNum.num:'미입력')+'</div><div class="d">'+(n.nameNum?esc(name)+' 자모 획수 합 '+n.nameNum.total+' → '+n.nameNum.num+' · '+NUM_MEANING[n.nameNum.num]:'한글 이름을 넣으면 자모 획수 합으로 계산해요')+'</div></div>'+
+    '</div>'+
+    '<p>개인 연도 수는 9년 주기로 돌아요. 1의 해에 시작하고 9의 해에 마무리하는 흐름으로 읽어요.</p></div>';
+}
+
+/* ---- 바이오리듬 ---- */
+function bioDetailHtml(chart,all){
+  var bio=all.today.bio;
+  var bars=BIO_CYCLES.map(function(c){
+    var v=bio.values[c.id],pct=Math.abs(v)*50;
+    var left=v>=0?50:50-pct;
+    var label=(v>=0?"+":"")+Math.round(v*100)+"%";
+    var phase=Math.abs(v)<0.15?"위기일 근처":(v>0?"고조기":"저조기");
+    return '<div class="bioRow"><span>'+c.name+' '+c.period+'일</span>'+
+      '<span class="bioTrack"><i style="left:'+left+'%;width:'+pct+'%;background:'+c.color+'"></i></span>'+
+      '<span class="num">'+label+'</span></div>'+
+      '<div style="font-size:12px;color:var(--muted);margin:-4px 0 2px 84px">'+phase+'</div>';
+  }).join("");
+  /* 오늘 중심 ±30일 미니 그래프 */
+  var W=640,H=180,L=8,R=8,T=12,B=24,now=new Date(),paths="";
+  BIO_CYCLES.forEach(function(c){
+    var pts=[];
+    for(var off=-30;off<=30;off++){
+      var d=new Date(now.getFullYear(),now.getMonth(),now.getDate()+off);
+      var b=bioAt(chart.solar,d);
+      var x=L+(W-L-R)*(off+30)/60, y=T+(H-T-B)*(1-(b.values[c.id]+1)/2);
+      pts.push(x.toFixed(1)+","+y.toFixed(1));
+    }
+    paths+='<polyline points="'+pts.join(" ")+'" fill="none" stroke="'+c.color+'" stroke-width="2.2"/>';
+  });
+  var midX=L+(W-L-R)/2;
+  var svg='<svg class="chart" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="오늘 중심 61일 바이오리듬 그래프">'+
+    '<line x1="'+L+'" y1="'+(T+(H-T-B)/2)+'" x2="'+(W-R)+'" y2="'+(T+(H-T-B)/2)+'" stroke="rgba(174,186,221,.35)" stroke-dasharray="4 4"/>'+
+    paths+
+    '<line x1="'+midX+'" y1="'+T+'" x2="'+midX+'" y2="'+(H-B)+'" stroke="#e2604f" stroke-width="2" stroke-dasharray="5 4"/>'+
+    '<text x="'+L+'" y="'+(H-6)+'" font-size="15" fill="#aebadd">30일 전</text>'+
+    '<text x="'+midX+'" y="'+(H-6)+'" text-anchor="middle" font-size="15" fill="#f2a49c" font-weight="800">오늘</text>'+
+    '<text x="'+(W-R)+'" y="'+(H-6)+'" text-anchor="end" font-size="15" fill="#aebadd">30일 후</text></svg>';
+  return '<div class="toolBox"><h3><span class="dot" style="background:#f28bb4"></span>바이오리듬 <span class="w">가중치 10% · 오늘 '+bio.score+'점</span></h3>'+
+    '<p>태어난 날부터 오늘까지 <b>'+bio.days.toLocaleString()+'일</b>이 지났어요. 곡선이 0을 지나는 날은 위기일로 읽어요.</p>'+
+    '<div class="bioBars">'+bars+'</div>'+svg+
+    '<div class="noteBox"><b>한계</b> · 바이오리듬은 과학적으로 검증된 이론이 아니에요. 컨디션을 돌아보는 참고로만 봐 주세요. 나이별 곡선은 그해 생일 날짜 기준이라 해마다 출렁여요.</div></div>';
+}
+
+/* ---- 주역 ---- */
+function hexHtml(hex,title){
+  var lines=hex.lines.map(function(l,i){
+    var moving=(i===hex.moving-1);
+    return '<div class="line'+(moving?' moving':'')+'">'+(l?'<i></i>':'<i></i><i></i>')+'</div>';
+  }).join("");
+  var changed=hex.changedLines.map(function(l){
+    return '<div class="line">'+(l?'<i></i>':'<i></i><i></i>')+'</div>';
+  }).join("");
+  return '<div class="hexWrap">'+
+    '<div class="hex"><div class="yao">'+lines+'</div><div class="hn">'+hex.name+'</div><div class="hd">'+title+' · '+hex.moving+'효 동효</div></div>'+
+    '<div class="hex"><div class="yao">'+changed+'</div><div class="hn">'+hex.changedName+'</div><div class="hd">변괘</div></div></div>';
+}
+function ichingDetailHtml(chart,all){
+  var hex=all.lifeHex;
+  var thisRow=all.rows[clamp(new Date().getFullYear()-chart.solar.y,0,100)];
+  return '<div class="toolBox"><h3><span class="dot" style="background:#d8cfb8"></span>주역 <span class="w">가중치 10% · 올해 '+thisRow.tools.iching+'점 · 오늘 '+all.today.tools.iching+'점</span></h3>'+
+    '<p>매화역수식으로 세운 평생 본괘예요. 상괘 '+TRIGRAMS[hex.upper].sym+' '+TRIGRAMS[hex.upper].name+'('+TRIGRAMS[hex.upper].mean+'), '+
+    '하괘 '+TRIGRAMS[hex.lower].sym+' '+TRIGRAMS[hex.lower].name+'('+TRIGRAMS[hex.lower].mean+')가 만나 <b>'+hex.name+'</b>가 되고, '+
+    hex.moving+'효가 움직여 <b>'+hex.changedName+'</b>로 변해요.</p>'+
+    hexHtml(hex,"본괘")+
+    '<p>올해 괘는 <b>'+thisRow.hex.name+'</b> → '+thisRow.hex.changedName+', 오늘 이 시각 괘는 <b>'+all.today.hex.name+'</b> → '+all.today.hex.changedName+'예요.</p>'+
+    '<div class="noteBox"><b>산식</b> · 상괘 = (연지수+음력 월+음력 일)÷8 나머지, 하괘 = 거기에 시지수를 더해 ÷8 나머지, 동효 = 같은 합 ÷6 나머지로 정해요. 점수화는 상·하괘 오행과 일간의 생극으로 자체 배점했어요.</div></div>';
+}
+
+/* ---- 타로 ---- */
+function tarotDetailHtml(chart,all,thisYearRow){
+  var life=TAROT[all.lifeCard],soul=TAROT[all.soulCard],year=TAROT[thisYearRow.tarotCard],today=TAROT[all.today.tarotCard];
+  return '<div class="toolBox"><h3><span class="dot" style="background:#f2a65a"></span>타로 <span class="w">가중치 7% · 올해 '+thisYearRow.tools.tarot+'점 · 오늘 '+all.today.tools.tarot+'점</span></h3>'+
+    '<div class="kv">'+
+      '<div class="kvItem"><div class="k">라이프 카드 (평생)</div><div class="v">'+all.lifeCard+'. '+life[0]+'</div><div class="d">'+life[1]+'</div></div>'+
+      '<div class="kvItem"><div class="k">소울 카드</div><div class="v">'+all.soulCard+'. '+soul[0]+'</div><div class="d">'+soul[1]+'</div></div>'+
+      '<div class="kvItem"><div class="k">올해 카드</div><div class="v">'+thisYearRow.tarotCard+'. '+year[0]+'</div><div class="d">'+year[1]+' · '+year[2]+'점</div></div>'+
+      '<div class="kvItem"><div class="k">오늘 카드</div><div class="v">'+all.today.tarotCard+'. '+today[0]+'</div><div class="d">'+today[1]+' · '+today[2]+'점</div></div>'+
+    '</div>'+
+    '<p>생년월일 숫자를 모두 더해 22 이하로 줄인 값이 라이프 카드, 생월·생일·그해 숫자로 구한 값이 올해 카드예요. 카드를 뽑는 방식이 아니라 생년월일로 정해지는 결정적 산식이에요.</p></div>';
+}
+
+/* ---- 띠 보조 ---- */
+function auxDetailHtml(chart,all,thisYearRow){
+  var lucky=EL_LUCKY[chart.yongsin];
+  var nextYearRow=all.rows[clamp(new Date().getFullYear()+1-chart.solar.y,0,100)];
+  return '<div class="toolBox"><h3><span class="dot" style="background:#9ad0c2"></span>띠 · 보조 정보 <span class="w">가중치 7% · 올해 '+thisYearRow.tools.aux+'점 · 오늘 '+all.today.tools.aux+'점</span></h3>'+
+    '<div class="kv">'+
+      '<div class="kvItem"><div class="k">띠 (입춘 기준)</div><div class="v">'+ZODIAC[chart.yearP.branch]+'띠</div><div class="d">'+chart.pillarYear+'년 '+chart.yearP.name+'년생 · 올해는 '+thisYearRow.auxLabel+', 내년은 '+nextYearRow.auxLabel+'</div></div>'+
+      '<div class="kvItem"><div class="k">별자리</div><div class="v">'+SIGNS[all.astro.sunIdx].sym+' '+SIGNS[all.astro.sunIdx].name+'</div><div class="d">'+SIGNS[all.astro.sunIdx].el+'의 별자리</div></div>'+
+      '<div class="kvItem"><div class="k">탄생석 · 탄생화</div><div class="v" style="font-size:17px">'+BIRTHSTONE[chart.solar.m-1]+' · '+BIRTHFLOWER[chart.solar.m-1]+'</div><div class="d">'+chart.solar.m+'월생 대표 탄생석과 탄생화예요 (출처마다 다를 수 있어요)</div></div>'+
+      '<div class="kvItem"><div class="k">행운 색 · 방향 · 숫자</div><div class="v" style="font-size:17px">'+lucky.color+'</div><div class="d">용신 '+EL[chart.yongsin]+' 기준 · 방향 '+lucky.dir+' · 숫자 '+all.numero.life+'</div></div>'+
+    '</div>'+
+    '<p>띠 점수는 내 띠와 그해 띠의 합·충 관계로 매겨요. 같은 띠 해(본명년)와 충 띠 해는 속도를 줄이는 해로 읽어요.</p></div>';
+}
+
+/* ============ 그래프 ============ */
+var CH={W:760,H:400,L:56,R:18,T:30,B:38};
+function xOf(age){return CH.L+(CH.W-CH.L-CH.R)*age/100;}
+function yOf(score){return CH.T+(CH.H-CH.T-CH.B)*(1-score/100);}
+function smoothPath(pts){
+  if(pts.length<3)return "M"+pts.map(function(p){return p[0].toFixed(1)+","+p[1].toFixed(1);}).join(" L");
+  var d="M"+pts[0][0].toFixed(1)+","+pts[0][1].toFixed(1);
+  for(var i=0;i<pts.length-1;i++){
+    var p0=pts[Math.max(0,i-1)],p1=pts[i],p2=pts[i+1],p3=pts[Math.min(pts.length-1,i+2)];
+    var c1x=p1[0]+(p2[0]-p0[0])/6, c1y=p1[1]+(p2[1]-p0[1])/6;
+    var c2x=p2[0]-(p3[0]-p1[0])/6, c2y=p2[1]-(p3[1]-p1[1])/6;
+    d+=" C"+c1x.toFixed(1)+","+c1y.toFixed(1)+" "+c2x.toFixed(1)+","+c2y.toFixed(1)+" "+p2[0].toFixed(1)+","+p2[1].toFixed(1);
+  }
+  return d;
+}
+function drawChart(ageNow){
+  var data=state.data,chart=state.chart;
+  var s='<svg class="chart" viewBox="0 0 '+CH.W+' '+CH.H+'" role="img" aria-label="0세부터 100세까지 통합 인생주기 강도 그래프">';
+  s+='<defs><linearGradient id="areaG" x1="0" y1="0" x2="0" y2="1">'+
+     '<stop offset="0%" stop-color="#d9b45b" stop-opacity="0.38"/>'+
+     '<stop offset="100%" stop-color="#d9b45b" stop-opacity="0.02"/></linearGradient></defs>';
+  chart.daeuns.slice(0,10).forEach(function(du,i){
+    if(du.startAge>100)return;
+    var x1=xOf(du.startAge),x2=xOf(Math.min(100,du.endAge+1));
+    if(i%2===0)s+='<rect x="'+x1+'" y="'+CH.T+'" width="'+(x2-x1)+'" height="'+(CH.H-CH.T-CH.B)+'" fill="rgba(217,180,91,0.05)"/>';
+    s+='<text x="'+((x1+x2)/2)+'" y="'+(CH.T-9)+'" text-anchor="middle" font-size="16" fill="#aebadd" font-weight="700">'+du.pillar.name+'</text>';
+  });
+  [0,25,50,75,100].forEach(function(v){
+    var y=yOf(v);
+    s+='<line x1="'+CH.L+'" y1="'+y+'" x2="'+(CH.W-CH.R)+'" y2="'+y+'" stroke="rgba(174,186,221,'+(v===50?'0.35':'0.16')+')" stroke-dasharray="'+(v===50?'5 5':'2 5')+'"/>';
+    s+='<text x="'+(CH.L-8)+'" y="'+(y+4)+'" text-anchor="end" font-size="16" fill="#aebadd">'+v+'</text>';
+  });
+  for(var a=0;a<=100;a+=10){
+    s+='<text x="'+xOf(a)+'" y="'+(CH.H-14)+'" text-anchor="middle" font-size="16" fill="#aebadd">'+a+'세</text>';
+    s+='<line x1="'+xOf(a)+'" y1="'+(CH.H-CH.B)+'" x2="'+xOf(a)+'" y2="'+(CH.H-CH.B+5)+'" stroke="rgba(174,186,221,.5)"/>';
+  }
+  s+='<text x="'+(CH.L-8)+'" y="'+(CH.T-14)+'" text-anchor="end" font-size="15" fill="#f0d48a" font-weight="700">강도%</text>';
+  /* 도구별 곡선 */
+  TOOLS.forEach(function(t){
+    if(!state.visible[t.id])return;
+    var pts=data.map(function(d){return [xOf(d.age),yOf(d.tools[t.id])];});
+    s+='<path d="'+smoothPath(pts)+'" fill="none" stroke="'+t.color+'" stroke-width="1.8" opacity="0.85"/>';
+  });
+  /* 통합 곡선 */
+  if(state.visible.total){
+    var avgPts=data.map(function(d){
+      var sum=0,c=0;
+      for(var i=Math.max(0,d.age-2);i<=Math.min(100,d.age+2);i++){sum+=data[i].total;c++;}
+      return [xOf(d.age),yOf(sum/c)];
+    });
+    var annual=data.map(function(d){return [xOf(d.age),yOf(d.total)];});
+    var area=smoothPath(avgPts)+" L"+xOf(100)+","+yOf(0)+" L"+xOf(0)+","+yOf(0)+" Z";
+    s+='<path d="'+area+'" fill="url(#areaG)"/>';
+    s+='<path d="'+smoothPath(avgPts)+'" fill="none" stroke="rgba(240,212,138,.45)" stroke-width="6" stroke-linecap="round"/>';
+    s+='<path d="'+smoothPath(annual)+'" fill="none" stroke="#f0d48a" stroke-width="3.2" stroke-linecap="round"/>';
+  }
+  var nowD=data[ageNow];
+  s+='<line x1="'+xOf(ageNow)+'" y1="'+CH.T+'" x2="'+xOf(ageNow)+'" y2="'+(CH.H-CH.B)+'" stroke="#e2604f" stroke-width="2" stroke-dasharray="6 5"/>';
+  s+='<circle cx="'+xOf(ageNow)+'" cy="'+yOf(nowD.total)+'" r="6" fill="#e2604f" stroke="#fff" stroke-width="2"/>';
+  s+='<text x="'+xOf(ageNow)+'" y="'+(CH.T+20)+'" text-anchor="middle" font-size="16" fill="#f2a49c" font-weight="800" style="paint-order:stroke" stroke="#07142e" stroke-width="4">지금 '+ageNow+'세</text>';
+  s+='<g id="selMark"><line id="selLine" y1="'+CH.T+'" y2="'+(CH.H-CH.B)+'" stroke="#f5edd8" stroke-width="1.4" opacity="0.65"/>'+
+     '<circle id="selDot" r="6.5" fill="#f0d48a" stroke="#07142e" stroke-width="2.5"/></g>';
+  s+='<rect id="hitRect" x="'+CH.L+'" y="'+CH.T+'" width="'+(CH.W-CH.L-CH.R)+'" height="'+(CH.H-CH.T-CH.B)+'" fill="transparent"/>';
+  s+='</svg>';
+  $("chartHolder").innerHTML=s;
+
+  var hit=$("hitRect"),tip=$("tip");
+  function handle(ev){
+    var svg=hit.ownerSVGElement,rect=svg.getBoundingClientRect();
+    var vx=(ev.clientX-rect.left)/rect.width*CH.W;
+    var age=clamp(Math.round((vx-CH.L)/(CH.W-CH.L-CH.R)*100),0,100);
+    selectAge(age);
+    var d=state.data[age];
+    tip.innerHTML=age+"세 · "+d.year+"년<br><b>통합 강도 "+d.total+"%</b> · "+d.saju.daeunP.name+" 대운 / "+d.saju.seun.name+"년";
+    tip.style.left=(xOf(age)/CH.W*100)+"%";
+    tip.style.top=(yOf(d.total)/CH.H*100)+"%";
+    tip.style.opacity="1";
+  }
+  hit.addEventListener("pointerdown",handle);
+  hit.addEventListener("pointermove",function(ev){if(ev.pointerType==="mouse"||ev.buttons>0)handle(ev);});
+  hit.addEventListener("pointerleave",function(){tip.style.opacity="0";});
+}
+function selectAge(age){
+  state.selectedAge=age;
+  var d=state.data[age];
+  if(!d)return;
+  var slider=$("ageSlider");
+  if(slider&&parseInt(slider.value,10)!==age)slider.value=age;
+  var line=$("selLine"),dot=$("selDot");
+  if(line&&dot){
+    line.setAttribute("x1",xOf(age));line.setAttribute("x2",xOf(age));
+    dot.setAttribute("cx",xOf(age));dot.setAttribute("cy",yOf(d.total));
+  }
+  var box=$("selBox");
+  if(box){
+    var notes=d.saju.hcNotes.filter(function(v,i){return d.saju.hcNotes.indexOf(v)===i;});
+    box.innerHTML=
+      '<div class="selHead"><span class="age">'+age+'세 · '+d.year+'년</span><span class="score">통합 '+d.total+'%</span></div>'+
+      '<div class="selMeta">'+d.saju.daeunLabel+' <b style="color:var(--gold2)">'+d.saju.daeunP.name+'</b> ('+d.saju.dStemSS+' · 12운성 '+d.saju.unsungName+') · 세운 <b style="color:var(--gold2)">'+d.saju.seun.name+'년</b> ('+d.saju.sStemSS+') · '+bandLabel(d.total)+
+      '<br>개인 연도 수 '+d.personalYear+' · 올해 카드 '+TAROT[d.tarotCard][0]+' · 주역 '+d.hex.name+' · 띠 '+d.auxLabel+
+      (notes.length?'<br>지지 관계: '+notes.join(", "):'')+
+      '<br>사주 배점: 기본 50 '+fmtSigned(d.saju.daeunScore)+' (대운) '+fmtSigned(d.saju.seunScore)+' (세운) '+fmtSigned(d.saju.balScore)+' (오행) '+fmtSigned(d.saju.hapScore)+' (합충) '+fmtSigned(d.saju.unScore)+' (12운성) = '+d.tools.saju+'점</div>';
+  }
+  var contrib=$("contribBox");
+  if(contrib){
+    var rows=TOOLS.map(function(t){
+      var score=d.tools[t.id],pts=score*t.w/100;
+      return '<tr><td><span class="dot" style="background:'+t.color+'"></span>'+t.name+'</td>'+
+        '<td class="num">'+score+'점</td><td class="num">'+t.w+'%</td>'+
+        '<td><div class="cbar"><i style="width:'+score+'%;background:'+t.color+'"></i></div></td>'+
+        '<td class="num"><b style="color:var(--gold2)">+'+pts.toFixed(1)+'</b></td></tr>';
+    }).join("");
+    contrib.innerHTML='<table class="contrib"><tr><th>'+age+'세 도구</th><th class="num">점수</th><th class="num">가중치</th><th>점수 막대</th><th class="num">기여도</th></tr>'+
+      rows+
+      '<tr><td><b>통합 강도</b></td><td class="num"></td><td class="num">100%</td><td></td><td class="num"><b style="color:var(--gold2)">'+d.total+'%</b></td></tr></table>';
+  }
+}
+
+/* ============ 입력 처리 ============ */
+function showErr(msg){
+  var e=$("errBox");
+  if(msg){e.textContent=msg;e.classList.add("on");}
+  else{e.textContent="";e.classList.remove("on");}
+}
+function readInput(){
+  var cal=document.querySelector('input[name=cal]:checked').value;
+  var sex=document.querySelector('input[name=sex]:checked').value;
+  var y=parseInt($("yy").value,10),m=parseInt($("mm").value,10),d=parseInt($("dd").value,10);
+  var timeKnown=!$("timeUnknown").checked;
+  var hh=parseInt($("hh").value,10),mi=parseInt($("mi").value,10);
+  var name=($("nm").value||"").trim();
+  if(!y||y<1900||y>2100)return {err:"태어난 해를 1900~2100 사이로 넣어 주세요."};
+  if(!m||m<1||m>12)return {err:"태어난 달은 1~12 사이로 넣어 주세요."};
+  if(!d||d<1||d>31)return {err:"태어난 날을 넣어 주세요."};
+  if(timeKnown&&(!isFinite(hh)||hh<0||hh>23||!isFinite(mi)||mi<0||mi>59))
+    return {err:"태어난 시간은 0~23시, 0~59분으로 넣어 주세요. 모르면 '시간을 몰라요'를 골라 주세요."};
+  var solar;
+  if(cal==="lunar"){
+    if(d>30)return {err:"음력 날짜는 1~30일 사이예요."};
+    solar=lunarToSolar(y,m,d,$("leap").checked);
+    if(!solar)return {err:"이 브라우저에서 음력 "+y+"년 "+m+"월 "+d+"일을 양력으로 바꾸지 못했어요. 윤달 여부와 날짜를 확인하시거나, 양력 날짜로 넣어 주세요."};
+  }else{
+    var chk=new Date(Date.UTC(y,m-1,d));
+    if(chk.getUTCFullYear()!==y||chk.getUTCMonth()!==m-1||chk.getUTCDate()!==d)
+      return {err:y+"년 "+m+"월 "+d+"일은 없는 날짜예요. 다시 확인해 주세요."};
+    solar={y:y,m:m,d:d};
+  }
+  var today=new Date();
+  if(Date.UTC(solar.y,solar.m-1,solar.d)>Date.UTC(today.getFullYear(),today.getMonth(),today.getDate()))
+    return {err:"아직 오지 않은 날짜예요. 생년월일을 다시 확인해 주세요."};
+  return {solar:solar,hour:hh,minute:mi,timeKnown:timeKnown,sex:sex,cal:cal,name:name};
+}
+function run(isExample){
+  var inp=readInput();
+  if(inp.err){showErr(inp.err);return false;}
+  showErr("");
+  var chart=calcChart(inp.solar,inp.hour,inp.minute,inp.timeKnown,inp.sex);
+  var all=buildAll(chart,inp.name);
+  render(chart,all,isExample,inp.name);
+  return true;
+}
+
+document.querySelectorAll('input[name=cal]').forEach(function(r){
+  r.addEventListener("change",function(){
+    $("leapRow").classList.toggle("on",document.querySelector('input[name=cal]:checked').value==="lunar");
+  });
+});
+$("timeUnknown").addEventListener("change",function(){
+  $("hh").disabled=this.checked;$("mi").disabled=this.checked;
+});
+$("calcBtn").addEventListener("click",function(){
+  if(run(false)){
+    var el=$("result");
+    if(el&&el.scrollIntoView)el.scrollIntoView({behavior:"smooth",block:"start"});
+  }
+});
+
+/* 예시로 먼저 보여주기 */
+run(true);
+</script>
+</body>
+</html>
