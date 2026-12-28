@@ -69,6 +69,8 @@
   .check input{width:22px;height:22px;accent-color:var(--gold);flex:0 0 auto}
   .leapRow{display:none;margin-top:6px}
   .leapRow.on{display:block}
+  .corrPreview{margin:10px 2px 0;font-size:14px;line-height:1.6;color:var(--muted)}
+  .corrPreview b{color:var(--gold2)}
   .go{
     width:100%;margin-top:18px;border:0;border-radius:16px;min-height:56px;
     background:linear-gradient(180deg,#f4dc9a,var(--gold));color:#241a04;
@@ -232,6 +234,7 @@
       <div class="chips">
         <span class="chip ai">AI 풀이</span>
         <span class="chip">예측 도구 8종 통합</span>
+        <span class="chip">한국 태양시 -30분 보정</span>
         <span class="chip">입력값은 이 기기 안에서만 계산</span>
         <span class="chip">전송 · 저장 없음</span>
       </div>
@@ -275,6 +278,14 @@
           <input type="number" id="mi" value="30" min="0" max="59" inputmode="numeric" aria-label="태어난 분"><span class="unit">분</span>
         </div>
         <label class="check"><input type="checkbox" id="timeUnknown"> 태어난 시간을 몰라요 (시주 · 상승궁 제외)</label>
+      </div>
+      <div class="field">
+        <span class="lab" id="corrLab">한국 태양시 보정 (-30분)</span>
+        <div class="seg" role="radiogroup" aria-labelledby="corrLab">
+          <label><input type="radio" name="solarCorr" value="on" checked><span class="opt">보정 적용</span></label>
+          <label><input type="radio" name="solarCorr" value="off"><span class="opt">보정 안 함</span></label>
+        </div>
+        <p class="corrPreview" id="corrPreview" aria-live="polite"></p>
       </div>
       <div class="field">
         <label class="lab" for="nm">한글 이름 (선택 · 수비학 이름 수)</label>
@@ -463,10 +474,40 @@ function lunarToSolar(ly,lm,ld,leap){
   return null;
 }
 
+/* ============ 한국 태양시 -30분 보정 ============ */
+/* 시간 기반 계산 전부(시주·절기 판정·자미두수 시지·점성술 출생 시각·주역 시지)에
+   같은 보정 시각을 쓴다. 보정으로 자정을 넘으면 유효 날짜도 전날로 넘어간다. */
+function hourBranchOf(minutesOfDay){
+  return Math.floor(mod(minutesOfDay+60,1440)/120);
+}
+function solarTimeCorrection(solar,hour,minute,timeKnown,corrOn){
+  if(!timeKnown){
+    return {applied:false,corrOn:!!corrOn,effSolar:solar,effHour:12,effMinute:0,
+      hourBranch:6,hourBranchRaw:6,dayShift:0};
+  }
+  var raw=hour*60+minute;
+  var total=raw-(corrOn?30:0);
+  var dayShift=Math.floor(total/1440);
+  var effMin=mod(total,1440);
+  var effDate=new Date(Date.UTC(solar.y,solar.m-1,solar.d+dayShift));
+  return {
+    applied:!!corrOn, corrOn:!!corrOn, dayShift:dayShift,
+    effSolar:{y:effDate.getUTCFullYear(),m:effDate.getUTCMonth()+1,d:effDate.getUTCDate()},
+    effHour:Math.floor(effMin/60), effMinute:effMin%60,
+    hourBranch:hourBranchOf(effMin), hourBranchRaw:hourBranchOf(raw)
+  };
+}
+function fmtClock(h,m){
+  return (h<10?"0":"")+h+":"+(m<10?"0":"")+m;
+}
+
 /* ============ 사주 원국 ============ */
-function calcChart(solar, hour, minute, timeKnown, sex){
-  var y=solar.y, mo=solar.m, d=solar.d;
-  var h=timeKnown?hour:12, mi=timeKnown?minute:0;
+function calcChart(solar, hour, minute, timeKnown, sex, corrOn){
+  if(corrOn===undefined)corrOn=true;
+  var corr=solarTimeCorrection(solar,hour,minute,timeKnown,corrOn);
+  var eff=corr.effSolar;
+  var y=eff.y, mo=eff.m, d=eff.d;
+  var h=corr.effHour, mi=corr.effMinute;
   var instant=new Date(Date.UTC(y,mo-1,d,h-9,mi));
   var ipchun=termInstant(y,TERM_DEFS[1]);
   var pillarYear=(instant>=ipchun)?y:y-1;
@@ -482,10 +523,8 @@ function calcChart(solar, hour, minute, timeKnown, sex){
   var monthStem=mod((yearP.stem%5)*2+2+order,10);
   var monthP=pillar(idxOf(monthStem,monthBranch));
   var dayP=dayPillarOf(y,mo,d);
-  var hourP=null, hourBranch=6;
+  var hourP=null, hourBranch=corr.hourBranch;
   if(timeKnown){
-    var corr=mod(hour*60+minute-30,1440);
-    hourBranch=Math.floor(mod(corr+60,1440)/120);
     var hs=mod((dayP.stem%5)*2+hourBranch,10);
     hourP=pillar(idxOf(hs,hourBranch));
   }
@@ -535,6 +574,9 @@ function calcChart(solar, hour, minute, timeKnown, sex){
   }
   return {
     solar:solar, hour:hour, minute:minute, timeKnown:timeKnown, sex:sex,
+    solarCorr:corr.applied, corrOn:corr.corrOn, effSolar:eff,
+    effHour:corr.effHour, effMinute:corr.effMinute, dayShift:corr.dayShift,
+    hourBranchRaw:corr.hourBranchRaw,
     yearP:yearP, monthP:monthP, dayP:dayP, hourP:hourP, hourBranch:hourBranch,
     pillarYear:pillarYear, curTermName:curTerm.name, lunar:lunar,
     elCount:elCount, totalChars:totalChars, dayEl:dayEl,
@@ -746,7 +788,9 @@ function meanPlanetLon(lon0,rate,date){
 }
 function calcAstro(chart){
   var s=chart.solar;
-  var birthInstant=new Date(Date.UTC(s.y,s.m-1,s.d,(chart.timeKnown?chart.hour:12)-9,chart.timeKnown?chart.minute:0));
+  /* 상승궁·달궁·행성 위치도 태양시 보정 시각(effSolar/effHour)으로 계산한다 */
+  var e=chart.effSolar||s;
+  var birthInstant=new Date(Date.UTC(e.y,e.m-1,e.d,(chart.effHour!==undefined?chart.effHour:12)-9,chart.effMinute||0));
   var sunIdx=sunSignOf(s.m,s.d);
   var moon=moonLonApprox(birthInstant);
   var moonIdx=Math.floor(moon.lon/30);
@@ -971,7 +1015,8 @@ function buildAll(chart,name){
   var astroToday=clamp(Math.round(astroAgeScore(ageNow)-6*Math.cos(moonNow.elong*Math.PI/180)),0,100);
   var bioToday=bioAt(chart.solar,now);
   var todayLunar=lunarPartsOfSolar(now.getFullYear(),now.getMonth()+1,now.getDate())||{m:now.getMonth()+1,d:now.getDate()};
-  var nowHourBranch=Math.floor(mod(now.getHours()*60+now.getMinutes()+60,1440)/120);
+  var nowMinutes=now.getHours()*60+now.getMinutes()-(chart.corrOn?30:0);
+  var nowHourBranch=hourBranchOf(nowMinutes);
   var hexToday=makeHex(yearPillar(now.getFullYear()).branch,todayLunar.m,todayLunar.d,nowHourBranch,chart.dayEl);
   var tarotToday=tarotCardFromSum(digitSum(now.getFullYear())+digitSum(now.getMonth()+1)+digitSum(now.getDate()));
   var auxToday=zodiacRelationScore(chart.yearP.branch,todayP.branch);
@@ -1058,6 +1103,19 @@ function render(chart,all,isExample,name){
   var birthTxt=chart.solar.y+"년 "+chart.solar.m+"월 "+chart.solar.d+"일"+
     (chart.timeKnown?" "+chart.hour+"시 "+chart.minute+"분":" (시간 모름)")+" · "+sexTxt+
     (name?" · "+name:"");
+  var corrTxt,corrChip;
+  if(!chart.timeKnown){
+    corrTxt="태어난 시간을 몰라 시주·상승궁을 제외하고 계산했어요.";
+    corrChip="시간 모름 · 시주·상승궁 제외";
+  }else if(chart.solarCorr){
+    corrTxt="태양시 -30분 보정 적용 · 입력 "+fmtClock(chart.hour,chart.minute)+" → 보정 "+fmtClock(chart.effHour,chart.effMinute)+" · "+BRANCHES[chart.hourBranch]+"시"+
+      (chart.hourBranch!==chart.hourBranchRaw?" (보정 전 "+BRANCHES[chart.hourBranchRaw]+"시에서 바뀜)":"")+
+      (chart.dayShift!==0?" · 보정으로 날짜가 전날로 넘어가 일주·음력일도 전날 기준":"");
+    corrChip=corrTxt;
+  }else{
+    corrTxt="태양시 보정 미적용 · 입력 시간 "+fmtClock(chart.hour,chart.minute)+" 그대로 · "+BRANCHES[chart.hourBranch]+"시";
+    corrChip=corrTxt;
+  }
   var dayName=STEMS[chart.dayP.stem]+EL[chart.dayEl];
   var zw=all.ziwei,astro=all.astro,numero=all.numero;
   var sunSign=SIGNS[astro.sunIdx],moonSign=SIGNS[astro.moonIdx];
@@ -1066,7 +1124,7 @@ function render(chart,all,isExample,name){
   var lucky=EL_LUCKY[chart.yongsin];
 
   state.summaryText=
-    "나운명리 인생주기 그래프 (예측 도구 8종 통합)\n"+birthTxt+"\n"+
+    "나운명리 인생주기 그래프 (예측 도구 8종 통합)\n"+birthTxt+"\n"+corrTxt+"\n"+
     "일주 "+chart.dayP.name+" ("+dayName+" 일간, "+chart.strengthType+", "+chart.gyeokguk+") · "+
     (chart.forward?"순행":"역행")+" 대운 "+chart.daeunSu+"세 시작\n"+
     "통합 강도 — 올해("+thisYear+"년) "+thisYearRow.total+"% · 오늘 "+all.today.total+"% · 내년 "+nextYearRow.total+"%\n"+
@@ -1082,7 +1140,7 @@ function render(chart,all,isExample,name){
   /* 02 한눈에 */
   html+='<section class="card"><div class="summaryTop"><h2 style="margin:0"><span class="no">02</span>내 흐름 한눈에</h2>'+
     (isExample?'<span class="exBadge">예시 결과예요 — 위에서 본인 생년월시를 넣어 보세요</span>':'')+'</div>'+
-    '<p class="birthLine">'+esc(birthTxt)+' · '+chart.pillarYear+'년 '+ZODIAC[chart.yearP.branch]+'띠 ('+chart.yearP.name+'년) · 음력 '+chart.lunar.y+'년 '+(chart.lunar.leap?'윤':'')+chart.lunar.m+'월 '+chart.lunar.d+'일 · 일간 <b style="color:var(--gold2)">'+dayName+'</b> · '+chart.strengthType+' · '+chart.gyeokguk+'</p>'+
+    '<p class="birthLine">'+esc(birthTxt)+' · '+chart.pillarYear+'년 '+ZODIAC[chart.yearP.branch]+'띠 ('+chart.yearP.name+'년) · 음력 '+chart.lunar.y+'년 '+(chart.lunar.leap?'윤':'')+chart.lunar.m+'월 '+chart.lunar.d+'일 · 일간 <b style="color:var(--gold2)">'+dayName+'</b> · '+chart.strengthType+' · '+chart.gyeokguk+'<br><b style="color:var(--gold2)">'+esc(corrTxt)+'</b></p>'+
     '<div class="bigRow">'+
       '<div class="bigBox"><div class="cap">일주 (나를 나타내는 기둥)</div><div class="val gold">'+chart.dayP.name+'</div><div class="note">'+dayName+' 일간 · '+chart.strengthType+'<br>'+chart.gyeokguk+'</div></div>'+
       '<div class="bigBox"><div class="cap">올해 '+thisYear+'년 통합 강도</div><div class="val">'+thisYearRow.total+'<small>%</small></div><div class="gauge"><i style="width:'+thisYearRow.total+'%"></i></div><div class="note">'+thisYearRow.saju.seun.name+'년 · '+bandLabel(thisYearRow.total)+'</div></div>'+
@@ -1090,6 +1148,7 @@ function render(chart,all,isExample,name){
       '<div class="bigBox"><div class="cap">내년 '+(thisYear+1)+'년 통합 강도</div><div class="val">'+nextYearRow.total+'<small>%</small></div><div class="gauge"><i style="width:'+nextYearRow.total+'%"></i></div><div class="note">'+nextYearRow.saju.seun.name+'년 · '+bandLabel(nextYearRow.total)+'</div></div>'+
     '</div>'+
     '<div class="auxChips">'+
+      '<span class="auxChip"><b>'+esc(corrChip)+'</b></span>'+
       '<span class="auxChip"><b>'+ZODIAC[chart.yearP.branch]+'띠</b> · 올해는 '+thisYearRow.auxLabel+'</span>'+
       '<span class="auxChip">태양궁 <b>'+sunSign.sym+' '+sunSign.name+'</b> ('+sunSign.el+')</span>'+
       '<span class="auxChip">달궁 <b>'+moonSign.sym+' '+moonSign.name+'</b> (근사)</span>'+
@@ -1194,7 +1253,7 @@ function render(chart,all,isExample,name){
     '</table>'+
     '<h3>계산 기준과 한계</h3>'+
     '<ul class="fine">'+
-    '<li>사주 연주는 입춘, 월주는 12절기 기준이에요. 절기 시각은 태양 황경 근사식으로 계산해 실제 만세력과 수십 분 이내로 가깝지만, 절기 당일·경계 시각 출생은 월주가 달라질 수 있어요. 일주는 2000년 1월 1일 무오일, 2024년 1월 1일 갑자일로 대조해 맞춘 60갑자 순환이에요. 시주는 한국 태양시 보정(-30분)을 적용해요.</li>'+
+    '<li>사주 연주는 입춘, 월주는 12절기 기준이에요. 절기 시각은 태양 황경 근사식으로 계산해 실제 만세력과 수십 분 이내로 가깝지만, 절기 당일·경계 시각 출생은 월주가 달라질 수 있어요. 일주는 2000년 1월 1일 무오일, 2024년 1월 1일 갑자일로 대조해 맞춘 60갑자 순환이에요. 시주는 기본값으로 한국 태양시 보정(-30분)을 적용하고, 입력 화면에서 끌 수 있어요. 보정은 시주뿐 아니라 절기 판정, 자미두수 명궁·신궁의 시지, 점성술 상승궁·달궁의 출생 시각, 주역 시지수에도 같은 보정 시각으로 적용돼요. 보정으로 자정을 넘으면(00:00~00:29 출생) 일주·음력일도 전날 기준으로 넘어가요. 시간을 모르면 보정을 적용하지 않고 시주·상승궁을 제외해요.</li>'+
     '<li>음력 변환은 브라우저의 중국력 기준이라 한국 음력과 하루 차이가 나는 경우가 드물게 있고, 윤달을 잘못 고르면 한 달이 어긋날 수 있어요. 자미두수와 주역의 음력 월·일도 이 변환을 써요.</li>'+
     '<li>자미두수는 명궁·신궁·오행국까지는 정식 공식으로 구하고, 자미성 위치와 14주성 배치는 간이 근사식을 써요. 정식 안성법(윤달 보정·국수 보정)과 주성 자리가 달라질 수 있어 기초 참고로만 봐 주세요.</li>'+
     '<li>달궁은 신월 기준 달의 나이로 황경을 근사해 실제 천문력과 별자리 경계에서 어긋날 수 있어요. 상승궁은 서울 위도·경도 기준 근사식이라 출생지가 멀거나 태어난 시간이 경계에 걸리면 달라질 수 있어요. 목성·토성 위치도 평균 황경 근사예요.</li>'+
@@ -1264,8 +1323,10 @@ function sajuDetailHtml(chart,all,thisYear){
   }).join("");
   var thisRow=all.rows[clamp(thisYear-chart.solar.y,0,100)];
   return '<div class="toolBox wide"><h3><span class="dot" style="background:#f0d48a"></span>사주 심화 <span class="w">가중치 30% · 올해 '+thisRow.tools.saju+'점 · 오늘 '+all.today.tools.saju+'점</span></h3>'+
-    '<p>연주는 입춘, 월주는 절기('+chart.curTermName+' 이후) 기준으로 잡았고, 시주는 한국 태양시 보정(-30분)을 적용했어요.'+
-    (chart.timeKnown?'':' 태어난 시간을 몰라 시주는 빼고 여섯 글자로 계산했어요.')+'</p>'+
+    '<p>연주는 입춘, 월주는 절기('+chart.curTermName+' 이후) 기준으로 잡았어요. '+
+    (!chart.timeKnown?'태어난 시간을 몰라 시주는 빼고 여섯 글자로 계산했어요.'
+      :chart.solarCorr?'시주와 절기 판정은 태양시 -30분 보정 시각(입력 '+fmtClock(chart.hour,chart.minute)+' → 보정 '+fmtClock(chart.effHour,chart.effMinute)+', '+BRANCHES[chart.hourBranch]+'시)으로 계산했어요.'
+      :'태양시 보정을 끄고 입력 시간 '+fmtClock(chart.hour,chart.minute)+'('+BRANCHES[chart.hourBranch]+'시) 그대로 계산했어요.')+'</p>'+
     '<div class="pillars" style="margin-top:14px">'+pillarHtml("연주",chart.yearP,false)+pillarHtml("월주",chart.monthP,false)+
     pillarHtml("일주",chart.dayP,true)+pillarHtml("시주",chart.hourP,false)+'</div>'+
     '<div class="kv">'+
@@ -1303,7 +1364,7 @@ function ziweiDetailHtml(chart,all){
   }
   var thisRow=all.rows[clamp(new Date().getFullYear()-chart.solar.y,0,100)];
   return '<div class="toolBox wide"><h3><span class="dot" style="background:#b49ae0"></span>자미두수 기초 <span class="w">가중치 12% · 올해 '+thisRow.tools.ziwei+'점</span></h3>'+
-    '<p>음력 '+chart.lunar.m+'월 '+chart.lunar.d+'일, '+BRANCHES[chart.hourBranch]+'시 기준으로 명궁·신궁을 잡았어요. '+
+    '<p>음력 '+chart.lunar.m+'월 '+chart.lunar.d+'일, '+(chart.timeKnown?(chart.solarCorr?'태양시 보정 ':'')+fmtClock(chart.effHour,chart.effMinute)+' ':'')+BRANCHES[chart.hourBranch]+'시 기준으로 명궁·신궁을 잡았어요. '+
     '명궁은 <b>'+BRANCHES[zw.ming]+'궁</b>에 '+(mingStars.length?'<b>'+mingStars.join(" · ")+'</b>':'주성이 없는 공궁')+
     ', 신궁은 <b>'+BRANCHES[zw.shen]+'궁</b>('+zw.palaceName(zw.shen)+')에 '+(shenStars.length?shenStars.join(" · "):"공궁")+'이에요. '+
     '명궁 간지 '+zw.mingP.name+'의 납음 오행은 '+EL[zw.nayinEl]+'이라 <b>'+EL[zw.nayinEl]+zw.bureau+'국</b>, 대한은 '+zw.bureau+'세부터 '+(zw.forward?"순행":"역행")+'해요. '+
@@ -1328,7 +1389,7 @@ function astroDetailHtml(chart,all){
     '</div>'+
     '<p><b>목성 리턴</b>(확장의 해)은 약 12년마다: '+jupReturns+'.</p>'+
     '<p><b>토성 리턴</b>(책임과 성숙의 해)은 약 29.5년마다: '+satReturns+'. 그 중간인 14.7세·44.2세·73.6세 무렵은 토성 대립으로 점검의 시기로 읽어요.</p>'+
-    '<div class="noteBox"><b>한계</b> · 달궁·상승궁·행성 위치는 근사식이라 경계에 걸리면 별자리가 달라질 수 있어요. 하우스·애스펙트는 넣지 않은 기초 참고예요.</div></div>';
+    '<div class="noteBox"><b>한계</b> · 달궁·상승궁·행성 위치는 '+(chart.timeKnown?(chart.solarCorr?'태양시 -30분 보정 시각':'입력 시각 그대로'):'정오 가정')+' 기준 근사식이라 경계에 걸리면 별자리가 달라질 수 있어요. 하우스·애스펙트는 넣지 않은 기초 참고예요.</div></div>';
 }
 
 /* ---- 수비학 ---- */
@@ -1406,7 +1467,7 @@ function ichingDetailHtml(chart,all){
     hex.moving+'효가 움직여 <b>'+hex.changedName+'</b>로 변해요.</p>'+
     hexHtml(hex,"본괘")+
     '<p>올해 괘는 <b>'+thisRow.hex.name+'</b> → '+thisRow.hex.changedName+', 오늘 이 시각 괘는 <b>'+all.today.hex.name+'</b> → '+all.today.hex.changedName+'예요.</p>'+
-    '<div class="noteBox"><b>산식</b> · 상괘 = (연지수+음력 월+음력 일)÷8 나머지, 하괘 = 거기에 시지수를 더해 ÷8 나머지, 동효 = 같은 합 ÷6 나머지로 정해요. 점수화는 상·하괘 오행과 일간의 생극으로 자체 배점했어요.</div></div>';
+    '<div class="noteBox"><b>산식</b> · 상괘 = (연지수+음력 월+음력 일)÷8 나머지, 하괘 = 거기에 시지수를 더해 ÷8 나머지, 동효 = 같은 합 ÷6 나머지로 정해요. 시지수는 '+(chart.timeKnown?(chart.solarCorr?'태양시 -30분 보정 시각':'입력 시각')+'의 '+BRANCHES[chart.hourBranch]+'시':'시간 모름이라 오시 가정')+' 기준이에요. 점수화는 상·하괘 오행과 일간의 생극으로 자체 배점했어요.</div></div>';
 }
 
 /* ---- 타로 ---- */
@@ -1565,6 +1626,7 @@ function readInput(){
   var sex=document.querySelector('input[name=sex]:checked').value;
   var y=parseInt($("yy").value,10),m=parseInt($("mm").value,10),d=parseInt($("dd").value,10);
   var timeKnown=!$("timeUnknown").checked;
+  var corrOn=document.querySelector('input[name=solarCorr]:checked').value==="on";
   var hh=parseInt($("hh").value,10),mi=parseInt($("mi").value,10);
   var name=($("nm").value||"").trim();
   if(!y||y<1900||y>2100)return {err:"태어난 해를 1900~2100 사이로 넣어 주세요."};
@@ -1586,13 +1648,13 @@ function readInput(){
   var today=new Date();
   if(Date.UTC(solar.y,solar.m-1,solar.d)>Date.UTC(today.getFullYear(),today.getMonth(),today.getDate()))
     return {err:"아직 오지 않은 날짜예요. 생년월일을 다시 확인해 주세요."};
-  return {solar:solar,hour:hh,minute:mi,timeKnown:timeKnown,sex:sex,cal:cal,name:name};
+  return {solar:solar,hour:hh,minute:mi,timeKnown:timeKnown,sex:sex,cal:cal,name:name,corrOn:corrOn};
 }
 function run(isExample){
   var inp=readInput();
   if(inp.err){showErr(inp.err);return false;}
   showErr("");
-  var chart=calcChart(inp.solar,inp.hour,inp.minute,inp.timeKnown,inp.sex);
+  var chart=calcChart(inp.solar,inp.hour,inp.minute,inp.timeKnown,inp.sex,inp.corrOn);
   var all=buildAll(chart,inp.name);
   render(chart,all,isExample,inp.name);
   return true;
@@ -1605,7 +1667,39 @@ document.querySelectorAll('input[name=cal]').forEach(function(r){
 });
 $("timeUnknown").addEventListener("change",function(){
   $("hh").disabled=this.checked;$("mi").disabled=this.checked;
+  updateCorrPreview();
 });
+function updateCorrPreview(){
+  var el=$("corrPreview");
+  if(!el)return;
+  var corrOn=document.querySelector('input[name=solarCorr]:checked').value==="on";
+  if($("timeUnknown").checked){
+    el.innerHTML="태어난 시간을 몰라 <b>태양시 보정을 적용하지 않고</b> 시주·상승궁을 제외해 계산해요.";
+    return;
+  }
+  var hh=parseInt($("hh").value,10),mi=parseInt($("mi").value,10);
+  if(!isFinite(hh)||hh<0||hh>23||!isFinite(mi)||mi<0||mi>59){
+    el.textContent="태어난 시간을 넣으면 보정 전후 시지를 보여 드려요.";
+    return;
+  }
+  var c=solarTimeCorrection({y:2000,m:1,d:15},hh,mi,true,corrOn);
+  if(corrOn){
+    el.innerHTML="<b>태양시 -30분 보정 적용</b> · 입력 "+fmtClock(hh,mi)+" → 보정 "+fmtClock(c.effHour,c.effMinute)+" · <b>"+BRANCHES[c.hourBranch]+"시</b>"+
+      (c.hourBranch!==c.hourBranchRaw?" (보정 전 "+BRANCHES[c.hourBranchRaw]+"시에서 바뀜)":"")+
+      (c.dayShift!==0?" · 날짜가 전날로 넘어가요":"")+
+      "<br>시주·자미두수·상승궁·달궁·주역까지 같은 보정 시각으로 계산해요.";
+  }else{
+    el.innerHTML="<b>태양시 보정 미적용</b> · 입력 "+fmtClock(hh,mi)+" 그대로 · <b>"+BRANCHES[c.hourBranch]+"시</b>로 계산해요. 보정 적용과 비교해 보세요.";
+  }
+}
+["hh","mi"].forEach(function(id){
+  $(id).addEventListener("input",updateCorrPreview);
+  $(id).addEventListener("change",updateCorrPreview);
+});
+document.querySelectorAll('input[name=solarCorr]').forEach(function(r){
+  r.addEventListener("change",updateCorrPreview);
+});
+updateCorrPreview();
 $("calcBtn").addEventListener("click",function(){
   if(run(false)){
     var el=$("result");
