@@ -18,6 +18,12 @@ DESCRIPTION = (
 )
 SITE_URL = "https://nawoon.onrender.com/"
 OG_IMAGE = "https://nawoon.onrender.com/app/static/og-image.svg"
+# Google Search Console 소유권 확인 파일. Streamlit 정적 폴더에 넣으면
+# https://nawoon.onrender.com/google4edfa3d256291789.html 로 응답한다.
+GOOGLE_VERIFICATION_FILE = "google4edfa3d256291789.html"
+GOOGLE_VERIFICATION_CONTENT = (
+    "google-site-verification: google4edfa3d256291789.html"
+)
 
 META = f"""<title>{TITLE}</title>
     <meta name="description" content="{DESCRIPTION}" />
@@ -65,15 +71,23 @@ def patch(index_path):
     return True
 
 
+def write_google_verification(static_dir):
+    path = os.path.join(static_dir, GOOGLE_VERIFICATION_FILE)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(GOOGLE_VERIFICATION_CONTENT)
+    return path
+
+
 def main():
     try:
         import streamlit
 
-        index_path = os.path.join(
-            os.path.dirname(streamlit.__file__), "static", "index.html"
-        )
+        static_dir = os.path.join(os.path.dirname(streamlit.__file__), "static")
+        index_path = os.path.join(static_dir, "index.html")
         changed = patch(index_path)
+        verification_path = write_google_verification(static_dir)
         print(f"seo_patch: {'patched' if changed else 'already ok'} {index_path}")
+        print(f"seo_patch: google verification {verification_path}")
     except Exception as exc:  # 서버 시작을 막지 않는다
         print(f"seo_patch skipped: {exc}", file=sys.stderr)
     return 0
