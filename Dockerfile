@@ -14,4 +14,4 @@ RUN pip install --no-cache-dir --upgrade pip && \
 COPY . .
 
 EXPOSE 10000
-CMD ["sh", "-c", "if [ -f app_final.py ]; then exec streamlit run app_final.py --server.port ${PORT:-10000} --server.address 0.0.0.0 --server.headless true; else exec streamlit run app.py --server.port ${PORT:-10000} --server.address 0.0.0.0 --server.headless true; fi"]
+CMD ["sh", "-c", "python seo_patch.py; if [ -f app_final.py ]; then exec streamlit run app_final.py --server.port ${PORT:-10000} --server.address 0.0.0.0 --server.headless true; else exec streamlit run app.py --server.port ${PORT:-10000} --server.address 0.0.0.0 --server.headless true; fi"]

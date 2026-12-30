@@ -3,7 +3,7 @@ services:
     name: nawoon
     runtime: python
     buildCommand: pip install -r requirements.txt
-    startCommand: if [ -f app_final.py ]; then streamlit run app_final.py --server.port $PORT --server.address 0.0.0.0 --server.headless true; else streamlit run app.py --server.port $PORT --server.address 0.0.0.0 --server.headless true; fi
+    startCommand: python seo_patch.py; if [ -f app_final.py ]; then streamlit run app_final.py --server.port $PORT --server.address 0.0.0.0 --server.headless true; else streamlit run app.py --server.port $PORT --server.address 0.0.0.0 --server.headless true; fi
     envVars:
       - key: PYTHON_VERSION
         value: 3.11.9
