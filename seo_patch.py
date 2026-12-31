@@ -59,7 +59,7 @@ NOSCRIPT_MARKER = 'id="nawoon-seo-noscript"'
 NOSCRIPT = """<noscript id="nawoon-seo-noscript">
       <h1>나운명리 | 29년 사주·명리 상담과 2027 운세</h1>
       <p>29년 실전 상담 경력의 나운명리입니다. 사주 풀이와 오늘의 운세,
-      2027 정미년(정미년) 총운과 띠별 운세, 큰일 날짜 비교, 인생주기 그래프를
+      2027 정미년(丁未年) 총운과 띠별 운세, 큰일 날짜 비교, 인생주기 그래프를
       무료로 확인하고 1:1 사주 상담을 예약할 수 있습니다.</p>
       <p>무료 앱으로 바로 보기: <a href="https://nawoonone.github.io/nawoon-app/">나운명리 2027 신년운세 무료 앱</a></p>
       <ul>
