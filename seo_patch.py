@@ -17,7 +17,11 @@ DESCRIPTION = (
     "무료로 확인하고 상담을 예약하세요."
 )
 SITE_URL = "https://nawoon.onrender.com/"
-OG_IMAGE = "https://nawoon.onrender.com/app/static/og-image.svg"
+# SNS(페이스북·스레드·카카오)가 SVG를 깨뜨려 PNG 1200x630을 쓴다.
+OG_IMAGE = "https://nawoon.onrender.com/app/static/og-image.png"
+OG_IMAGE_WIDTH = "1200"
+OG_IMAGE_HEIGHT = "630"
+OG_IMAGE_ALT = "나운명리 — 29년 사주·명리 상담과 2027 운세"
 # Google Search Console 소유권 확인 파일. Streamlit 정적 폴더에 넣으면
 # https://nawoon.onrender.com/google4edfa3d256291789.html 로 응답한다.
 GOOGLE_VERIFICATION_FILE = "google4edfa3d256291789.html"
@@ -36,21 +40,33 @@ META = f"""<title>{TITLE}</title>
     <meta property="og:description" content="{DESCRIPTION}" />
     <meta property="og:url" content="{SITE_URL}" />
     <meta property="og:image" content="{OG_IMAGE}" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="{OG_IMAGE_WIDTH}" />
+    <meta property="og:image:height" content="{OG_IMAGE_HEIGHT}" />
+    <meta property="og:image:alt" content="{OG_IMAGE_ALT}" />
     <meta property="og:locale" content="ko_KR" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="{TITLE}" />
     <meta name="twitter:description" content="{DESCRIPTION}" />
     <meta name="twitter:image" content="{OG_IMAGE}" />
+    <meta name="twitter:image:alt" content="{OG_IMAGE_ALT}" />
     <script type="application/ld+json">{{"@context":"https://schema.org","@type":"WebSite","name":"나운명리","url":"{SITE_URL}","description":"{DESCRIPTION}","inLanguage":"ko"}}</script>"""
 
-NOSCRIPT = """<noscript>
+NOSCRIPT_MARKER = 'id="nawoon-seo-noscript"'
+# Streamlit index.html에는 이미 영문 <noscript>가 있다. 그래서 "<noscript>가 없을 때만"
+# 넣던 예전 조건에는 걸리지 않아 한국어 본문이 0자였다. 기존 것을 건드리지 않고
+# 별도 <noscript id="nawoon-seo-noscript">를 <body> 바로 뒤에 항상 넣는다.
+NOSCRIPT = """<noscript id="nawoon-seo-noscript">
       <h1>나운명리 | 29년 사주·명리 상담과 2027 운세</h1>
       <p>29년 실전 상담 경력의 나운명리입니다. 사주 풀이와 오늘의 운세,
-      2027 정미년 총운과 띠별 운세를 확인하고 상담을 예약할 수 있습니다.</p>
+      2027 정미년(정미년) 총운과 띠별 운세, 큰일 날짜 비교, 인생주기 그래프를
+      무료로 확인하고 1:1 사주 상담을 예약할 수 있습니다.</p>
+      <p>무료 앱으로 바로 보기: <a href="https://nawoonone.github.io/nawoon-app/">나운명리 2027 신년운세 무료 앱</a></p>
       <ul>
-        <li><a href="https://nawoon.onrender.com/">사주 풀이와 오늘의 운세</a></li>
-        <li><a href="https://nawoon.onrender.com/app/static/bigday.html">큰일 날짜 3개 비교</a></li>
+        <li><a href="https://nawoon.onrender.com/">나운명리 — 사주 풀이와 오늘의 운세</a></li>
+        <li><a href="https://nawoon.onrender.com/app/static/bigday.html">큰일 날짜 3개 비교 (택일)</a></li>
         <li><a href="https://nawoon.onrender.com/app/static/lifegraph.html">인생주기 그래프</a></li>
+        <li><a href="https://nawoon.onrender.com/app/static/english.html">미아 영어 — 무료 영어 회화</a></li>
       </ul>
       <p>나운명리 · 사주 풀이와 오늘의 운세는 29년 실전 사례와 AI가 정리한
       참고·재미 콘텐츠이며, 확정된 미래나 결과를 보장하지 않습니다.</p>
@@ -61,20 +77,24 @@ NOSCRIPT = """<noscript>
 def patch(index_path):
     with open(index_path, encoding="utf-8") as f:
         html = f.read()
-    if "나운명리 | 29년" in html and "naver-site-verification" in html:
-        return False
-    if "나운명리 | 29년" in html:
+    changed = False
+    if "나운명리 | 29년" not in html:
+        html = re.sub(r"<title>.*?</title>", META, html, count=1, flags=re.S)
+        html = html.replace('<html lang="en">', '<html lang="ko">', 1)
+        changed = True
+    if "naver-site-verification" not in html:
         html = html.replace("</head>", '    <meta name="naver-site-verification" content="7d7fe2876c567f523c27e3a21e9382e6722ad00d" />\n  </head>', 1)
+        changed = True
+    if NOSCRIPT_MARKER not in html:
+        if "<body>" in html:
+            html = html.replace("<body>", "<body>\n    " + NOSCRIPT, 1)
+        else:
+            html = html.replace("</body>", NOSCRIPT + "\n  </body>", 1)
+        changed = True
+    if changed:
         with open(index_path, "w", encoding="utf-8") as f:
             f.write(html)
-        return True
-    html = re.sub(r"<title>.*?</title>", META, html, count=1, flags=re.S)
-    html = html.replace('<html lang="en">', '<html lang="ko">', 1)
-    if "<noscript>" not in html:
-        html = html.replace("<body>", "<body>\n    " + NOSCRIPT, 1)
-    with open(index_path, "w", encoding="utf-8") as f:
-        f.write(html)
-    return True
+    return changed
 
 
 def write_google_verification(static_dir):

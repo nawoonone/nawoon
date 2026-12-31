@@ -62,7 +62,7 @@ except Exception:
 # [0] 앱 기본 상수 및 스타일 설정
 # ==========================================
 st.set_page_config(
-    page_title="나운명리 · 사주 AI 챗봇",
+    page_title="나운명리 | 29년 사주·명리 상담과 2027 운세",
     page_icon="☯",
     layout="centered",
     initial_sidebar_state="collapsed",
