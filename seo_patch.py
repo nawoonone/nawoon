@@ -27,6 +27,7 @@ GOOGLE_VERIFICATION_CONTENT = (
 
 META = f"""<title>{TITLE}</title>
     <meta name="description" content="{DESCRIPTION}" />
+    <meta name="naver-site-verification" content="7d7fe2876c567f523c27e3a21e9382e6722ad00d" />
     <meta name="keywords" content="사주, 명리, 운세, 2027 운세, 신년운세, 띠별 운세, 사주 상담, 나운명리, 택일, 궁합" />
     <link rel="canonical" href="{SITE_URL}" />
     <meta property="og:type" content="website" />
@@ -60,8 +61,13 @@ NOSCRIPT = """<noscript>
 def patch(index_path):
     with open(index_path, encoding="utf-8") as f:
         html = f.read()
-    if "나운명리 | 29년" in html:
+    if "나운명리 | 29년" in html and "naver-site-verification" in html:
         return False
+    if "나운명리 | 29년" in html:
+        html = html.replace("</head>", '    <meta name="naver-site-verification" content="7d7fe2876c567f523c27e3a21e9382e6722ad00d" />\n  </head>', 1)
+        with open(index_path, "w", encoding="utf-8") as f:
+            f.write(html)
+        return True
     html = re.sub(r"<title>.*?</title>", META, html, count=1, flags=re.S)
     html = html.replace('<html lang="en">', '<html lang="ko">', 1)
     if "<noscript>" not in html:
