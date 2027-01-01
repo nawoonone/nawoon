@@ -28,6 +28,10 @@ GOOGLE_VERIFICATION_FILE = "google4edfa3d256291789.html"
 GOOGLE_VERIFICATION_CONTENT = (
     "google-site-verification: google4edfa3d256291789.html"
 )
+# robots.txt·sitemap.xml 도 Streamlit static 폴더에 넣으면 루트
+# (/robots.txt, /sitemap.xml)로 서빙된다. (구글 확인 파일과 같은 방식)
+# 원본은 저장소 static/ 폴더에 있는 파일을 그대로 복사한다.
+ROOT_SEO_FILES = ("robots.txt", "sitemap.xml")
 
 META = f"""<title>{TITLE}</title>
     <meta name="description" content="{DESCRIPTION}" />
@@ -104,6 +108,22 @@ def write_google_verification(static_dir):
     return path
 
 
+def write_root_seo_files(static_dir):
+    src_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
+    written = []
+    for name in ROOT_SEO_FILES:
+        src = os.path.join(src_dir, name)
+        if not os.path.isfile(src):
+            continue
+        with open(src, encoding="utf-8") as f:
+            content = f.read()
+        dst = os.path.join(static_dir, name)
+        with open(dst, "w", encoding="utf-8") as f:
+            f.write(content)
+        written.append(dst)
+    return written
+
+
 def main():
     try:
         import streamlit
@@ -112,8 +132,10 @@ def main():
         index_path = os.path.join(static_dir, "index.html")
         changed = patch(index_path)
         verification_path = write_google_verification(static_dir)
+        root_seo = write_root_seo_files(static_dir)
         print(f"seo_patch: {'patched' if changed else 'already ok'} {index_path}")
         print(f"seo_patch: google verification {verification_path}")
+        print(f"seo_patch: root seo files {root_seo}")
     except Exception as exc:  # 서버 시작을 막지 않는다
         print(f"seo_patch skipped: {exc}", file=sys.stderr)
     return 0

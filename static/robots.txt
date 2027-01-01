@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://nawoon.onrender.com/app/static/sitemap.xml
+Sitemap: https://nawoon.onrender.com/sitemap.xml
