@@ -1353,6 +1353,42 @@ FIX_CSS_20261226 = """<style>
   html.nw-cta-hidden .st-key-nawoon_cta_close{ opacity:0 !important; pointer-events:none !important; }
   /* 본문 끝이 배너·내비에 가리지 않도록 넉넉한 하단 여백 */
   .block-container{ padding-bottom:calc(196px + env(safe-area-inset-bottom,0px)) !important; }
+
+  /* ===== 2027-01-02 하단 정적 추천(쿠팡 트래블): 페이지 맨 아래·고지 푸터 바로 위, 본문 비간섭 ===== */
+  .nw-travel{
+    margin:26px 0 4px; padding:18px 14px 16px; border-radius:22px;
+    background-color:#0e1a34;
+    background-image:radial-gradient(circle at 50% 0%,rgba(230,193,122,.18),transparent 58%),linear-gradient(168deg,#16265a 0%,#0b1530 100%);
+    border:1.5px solid rgba(247,220,156,.62); box-shadow:0 14px 34px rgba(0,0,0,.48);
+    color:#f3efe6; text-align:left; word-break:keep-all;
+  }
+  .nw-travel *{ box-sizing:border-box; }
+  .nw-travel-head{ text-align:center; margin-bottom:10px; }
+  .nw-travel-kicker{ display:inline-block; font-size:14px; font-weight:900; color:#14213d; background:linear-gradient(180deg,#ffe9b8,#e6c17a); border-radius:999px; padding:5px 14px; letter-spacing:.01em; }
+  .nw-travel-title{ font-family:var(--font-serif); font-size:22px; font-weight:900; line-height:1.4; color:#ffffff; margin:10px 0 4px; }
+  .nw-travel-title b{ color:#ffe9b8; }
+  .nw-travel p.nw-travel-sub{ font-size:15px; line-height:1.65; color:#dbe4f5; margin:0; }
+  .nw-travel p.nw-travel-disc{
+    margin:10px 0 12px; padding:10px 12px; border-radius:12px; background:rgba(230,193,122,.16);
+    border:1px solid rgba(230,193,122,.6); border-left:5px solid #e6c17a;
+    color:#ffe9b8; font-size:14.5px; font-weight:800; line-height:1.6;
+  }
+  .nw-travel-list{ display:flex; flex-direction:column; gap:10px; }
+  .nw-travel a.nw-travel-item{
+    display:flex; align-items:flex-start; gap:11px; min-height:96px; padding:13px 12px; border-radius:16px;
+    background-color:#14264f; background-image:linear-gradient(165deg,#1c3168 0%,#101d3c 100%);
+    border:1.5px solid rgba(230,193,122,.45); color:#f3efe6 !important; text-decoration:none !important;
+    box-shadow:0 6px 16px rgba(0,0,0,.32); transition:border-color .18s ease, transform .18s ease;
+  }
+  .nw-travel a.nw-travel-item:hover, .nw-travel a.nw-travel-item:focus-visible{ border-color:#ffe9b8 !important; transform:translateY(-2px); outline:2px solid #ffe9b8; outline-offset:2px; }
+  .nw-travel-num{ flex:0 0 38px; width:38px; height:38px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:17px; font-weight:900; color:#14213d; background:linear-gradient(180deg,#ffe9b8,#e6c17a); margin-top:2px; }
+  .nw-travel-body{ flex:1 1 auto; min-width:0; display:flex; flex-direction:column; gap:3px; }
+  .nw-travel strong.nw-travel-name{ display:block; font-family:var(--font-serif); font-size:18px; font-weight:900; line-height:1.4; color:#ffffff; }
+  .nw-travel-desc{ display:block; font-size:15px; line-height:1.55; color:#dbe4f5; }
+  .nw-travel-foot{ display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin-top:5px; }
+  .nw-travel-price{ font-size:16px; font-weight:900; color:#ffe9b8; line-height:1.4; }
+  .nw-travel-go{ display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:8px 14px; border-radius:12px; font-size:15px; font-weight:900; color:#14213d; background:linear-gradient(180deg,#ffe9b8,#e6c17a); border:1px solid #f7dc9c; white-space:nowrap; }
+  .nw-travel p.nw-travel-note{ margin:12px 2px 0; font-size:14px; line-height:1.65; color:#c9d4ea; }
 </style>"""
 st.markdown(FIX_CSS_20261226, unsafe_allow_html=True)
 
@@ -5203,6 +5239,48 @@ def _render_upsell_cta(prefix=""):
         go("pdf")
 
 
+COUPANG_TRAVEL_ITEMS = [
+    ("강릉 신라모노그램 호텔", "오션뷰 · 경포 솔향 온천 도보권", "1박 40만 원대~", "https://link.coupang.com/a/jYiZeewx08"),
+    ("경주 성호리조트", "사우나 2인 무료 · 불국사 3.9km", "1박 11만 원대~", "https://link.coupang.com/a/jYi3XsrvNc"),
+    ("제천 리솜 레스트리/포레스트", "2인 스파 패키지 포함 · 숲속 리조트", "1박 32만 원대~", "https://link.coupang.com/a/jYi6vafNWm"),
+    ("제주신라호텔", "중문 바다 230m · 온천·수영장", "1박 49만 원대~", "https://link.coupang.com/a/jYja3nW9q8"),
+    ("이천 테르메덴 온천 풀앤스파 종일권", "서울 근교 당일 온천 · 주중·주말 종일권", "1인 34,000원", "https://link.coupang.com/a/jYjgoY7RtY"),
+]
+
+
+def render_coupang_travel_section():
+    """하단 정적 추천 섹션 — 「2027 정미년 개운 여행지 · 힐링 숙소 5곳」(쿠팡 트래블).
+    플로팅/팝업 아님·본문 비간섭: 페이지 맨 아래 공통 푸터 바로 위에만 표시한다(관리자 제외).
+    쿠팡 파트너스 대가성 문구는 링크 목록 바로 위에 표기, 링크는 새 창+sponsored. 개인정보 0건."""
+    if st.session_state.get("page") == "admin":
+        return
+    cards = "".join(
+        f"<a class='nw-travel-item' href='{u}' target='_blank' rel='noopener noreferrer sponsored' "
+        f"aria-label='{n} — {p}, 쿠팡에서 보기 (새 창)'>"
+        f"<span class='nw-travel-num' aria-hidden='true'>{i}</span>"
+        f"<span class='nw-travel-body'>"
+        f"<strong class='nw-travel-name'>{n}</strong>"
+        f"<span class='nw-travel-desc'>{d}</span>"
+        f"<span class='nw-travel-foot'><span class='nw-travel-price'>{p}</span>"
+        f"<span class='nw-travel-go' aria-hidden='true'>쿠팡에서 보기 →</span></span>"
+        f"</span></a>"
+        for i, (n, d, p, u) in enumerate(COUPANG_TRAVEL_ITEMS, 1)
+    )
+    st.markdown(
+        "<section class='nw-travel' aria-label='2027 정미년 개운 여행지 · 힐링 숙소 5곳 추천'>"
+        "<div class='nw-travel-head'>"
+        "<span class='nw-travel-kicker'>🛒 쿠팡 트래블 추천</span>"
+        "<div class='nw-travel-title'>2027 정미년 <b>개운 여행지</b><br>힐링 숙소 5곳</div>"
+        "<p class='nw-travel-sub'>지친 기운을 데우는 겨울 온천·스파·오션뷰 여행지</p>"
+        "</div>"
+        "<p class='nw-travel-disc'>이 영역의 숙소 링크는 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.</p>"
+        f"<div class='nw-travel-list'>{cards}</div>"
+        "<p class='nw-travel-note'>※ 가격은 2027-01-02 기준이며, 날짜·객실·와우회원 여부에 따라 변동될 수 있습니다. 운세 풀이와 별개의 여행 추천 정보입니다.</p>"
+        "</section>",
+        unsafe_allow_html=True,
+    )
+
+
 def render_site_footer():
     """전 페이지 공통 고지 푸터 (AI 생성 참고/재미 안내, 확정 예언 아님)."""
     st.markdown(
@@ -8667,6 +8745,7 @@ def main():
     routes.get(st.session_state.page, page_home)()
     # 전 페이지 공통 고지 푸터 (관리자 화면은 제외)
     if st.session_state.page != "admin":
+        render_coupang_travel_section()
         render_site_footer()
 
 
