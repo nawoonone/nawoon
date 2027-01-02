@@ -1389,6 +1389,20 @@ FIX_CSS_20261226 = """<style>
   .nw-travel-price{ font-size:16px; font-weight:900; color:#ffe9b8; line-height:1.4; }
   .nw-travel-go{ display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:8px 14px; border-radius:12px; font-size:15px; font-weight:900; color:#14213d; background:linear-gradient(180deg,#ffe9b8,#e6c17a); border:1px solid #f7dc9c; white-space:nowrap; }
   .nw-travel p.nw-travel-note{ margin:12px 2px 0; font-size:14px; line-height:1.65; color:#c9d4ea; }
+
+  /* ===== 2027-01-02 상단 쿠팡파트너스 제품 배너 (홈 첫 화면) ===== */
+  .nw-cp-top{ margin:6px 0 14px; padding:12px 12px 10px; border-radius:18px; background:linear-gradient(165deg,#1c3168,#0b1530); border:1.5px solid rgba(247,220,156,.62); color:#f3efe6; word-break:keep-all; }
+  .nw-cp-top *{ box-sizing:border-box; }
+  .nw-cp-top-head{ display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:6px; }
+  .nw-cp-top-kicker{ font-size:13px; font-weight:900; color:#14213d; background:linear-gradient(180deg,#ffe9b8,#e6c17a); border-radius:999px; padding:4px 12px; }
+  .nw-cp-top-title{ font-size:16px; font-weight:900; color:#fff; }
+  .nw-cp-top p.nw-cp-disc{ margin:0 0 10px; font-size:13px; font-weight:700; line-height:1.55; color:#ffe9b8; }
+  .nw-cp-row{ display:flex; gap:8px; overflow-x:auto; padding-bottom:4px; -webkit-overflow-scrolling:touch; }
+  .nw-cp-row a{ flex:0 0 auto; min-width:132px; max-width:160px; padding:10px; border-radius:14px; background:#14264f; border:1.5px solid rgba(230,193,122,.45); color:#f3efe6 !important; text-decoration:none !important; }
+  .nw-cp-row a:hover,.nw-cp-row a:focus-visible{ border-color:#ffe9b8 !important; outline:2px solid #ffe9b8; outline-offset:2px; }
+  .nw-cp-name{ display:block; font-size:14px; font-weight:900; line-height:1.4; color:#fff; }
+  .nw-cp-price{ display:block; margin-top:4px; font-size:15px; font-weight:900; color:#ffe9b8; }
+  .nw-cp-go{ display:block; margin-top:6px; font-size:13px; font-weight:900; color:#14213d; background:linear-gradient(180deg,#ffe9b8,#e6c17a); border-radius:9px; padding:6px 8px; text-align:center; }
 </style>"""
 st.markdown(FIX_CSS_20261226, unsafe_allow_html=True)
 
@@ -5281,6 +5295,35 @@ def render_coupang_travel_section():
     )
 
 
+COUPANG_PRODUCT_ITEMS = [
+    ("피지 세탁세제 2.1L", "12,300원", "https://link.coupang.com/a/jYVhsT8l5w"),
+    ("스너글 섬유유연제 4L", "12,890원", "https://link.coupang.com/a/jYVjZcXRIG"),
+    ("키루에 이동식 행거", "27,000원", "https://link.coupang.com/a/jYVk3IGgto"),
+    ("잘풀리는집 화장지 30롤", "12,830원", "https://link.coupang.com/a/jYVlOZqceq"),
+    ("유랑캐리어 여행용 캐리어", "114,990원", "https://link.coupang.com/a/jYVtsvJ1tY"),
+    ("포켓형 핫팩 100g 15개", "5,200원", "https://link.coupang.com/a/jYVpkcW7I4"),
+]
+
+
+def render_coupang_products_banner():
+    """홈 첫 화면 상단 쿠팡파트너스 제품 6개 배너. 대가성 문구를 링크 위에 표기, 새 창+sponsored."""
+    cards = "".join(
+        f"<a href='{u}' target='_blank' rel='noopener noreferrer sponsored' aria-label='{n} {pr}, 쿠팡에서 보기 (새 창)'>"
+        f"<span class='nw-cp-name'>{n}</span><span class='nw-cp-price'>{pr}</span>"
+        f"<span class='nw-cp-go' aria-hidden='true'>쿠팡에서 보기 →</span></a>"
+        for n, pr, u in COUPANG_PRODUCT_ITEMS
+    )
+    st.markdown(
+        "<section class='nw-cp-top' aria-label='쿠팡파트너스 인기 제품 추천'>"
+        "<div class='nw-cp-top-head'><span class='nw-cp-top-kicker'>🛒 쿠팡 추천</span>"
+        "<span class='nw-cp-top-title'>인기 제품 최저가 6가지</span></div>"
+        "<p class='nw-cp-disc'>이 포스팅은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.</p>"
+        f"<div class='nw-cp-row'>{cards}</div>"
+        "</section>",
+        unsafe_allow_html=True,
+    )
+
+
 def render_site_footer():
     """전 페이지 공통 고지 푸터 (AI 생성 참고/재미 안내, 확정 예언 아님)."""
     st.markdown(
@@ -8742,6 +8785,8 @@ def main():
     except Exception:
         pass
     track_page_view(st.session_state.page)
+    if st.session_state.page == "home":
+        render_coupang_products_banner()
     routes.get(st.session_state.page, page_home)()
     # 전 페이지 공통 고지 푸터 (관리자 화면은 제외)
     if st.session_state.page != "admin":
