@@ -2945,6 +2945,36 @@ def check_admin(email):
     st.session_state.is_admin = bool(norm and norm in get_admin_emails())
 
 
+def _pending_subscription_plan(email):
+    """이 이메일의 승인 대기 중 유료 신청 플랜(없으면 '')."""
+    norm = (email or "").strip().lower()
+    if not norm:
+        return ""
+    for r in list_subscription_requests():
+        if (r.get("email") or "").strip().lower() == norm and (r.get("status") or "") != "승인":
+            return r.get("plan") or ""
+    return ""
+
+
+def _subscription_status(email):
+    """(상태 제목, 다음 행동 안내). 관리자 본인은 승인 없이 PRO 유료 활성."""
+    norm = (email or "").strip().lower()
+    if not norm:
+        return "로그인 전", "무료 회원가입 후 로그인하거나, 구독 등록 이메일을 불러오세요."
+    if norm in get_admin_emails():
+        return "관리자 · 유료 활성 (PRO)", "관리자 본인 계정이라 승인·결제 없이 PRO 전체 기능이 열려 있습니다. AI PRO 분석에서 상세 리포트를 바로 보실 수 있습니다."
+    rec = get_user_record(norm)
+    tier = rec.get("plan_tier") or "FREE"
+    if tier in ("PLUS", "PRO"):
+        if is_user_unlocked(norm):
+            return f"유료 활성 ({tier})", "유료 기능이 열려 있습니다. AI PRO 분석에서 상세 리포트를 보실 수 있습니다."
+        return f"유료 등록됨 · 잠금 상태 ({tier})", "아래에서 고객 비밀번호를 입력해 잠금을 해제하면 유료 기능이 열립니다."
+    pending = _pending_subscription_plan(norm)
+    if pending:
+        return f"유료 신청 대기 ({pending})", "신청은 접수됐습니다. 결제·입금 확인 후 관리자 승인되면 유료로 바뀝니다. 아직 결제 전이면 아래 유료 구독 요청·결제 안내를 확인하세요."
+    return "무료 회원 (FREE)", "이메일 불러오기는 계정 확인만 하며 유료로 바뀌지 않습니다. 유료 이용은 아래 '유료 구독 요청하기' 신청 후 결제·입금 확인과 관리자 승인이 필요합니다."
+
+
 def _admin_pin_record():
     """현재 관리자 PIN 해시 레코드를 돌려준다.
 
@@ -7700,12 +7730,19 @@ def page_premium():
     unlocked = is_user_unlocked(email)
     usage = rec["usage_count"]
     limit = rec["chat_limit"]
-    plan_label = rec["plan_tier"]
+    _is_admin_now = bool(email and email.strip().lower() in get_admin_emails())
+    plan_label = "PRO" if _is_admin_now else rec["plan_tier"]
+    _status_title, _status_next = _subscription_status(email)
+    st.markdown(
+        f"<div class='saju-card'><div class='saju-title'><span>현재 상태: {_status_title}</span>"
+        f"<span class='nawoon-badge'>{plan_label}</span></div>"
+        f"<div style='color:#dbe4f5;font-size:14px;line-height:1.8;'>{_status_next}</div></div>",
+        unsafe_allow_html=True)
 
     if email:
         if rec["has_password"]:
             if unlocked:
-                st.success(f"🔓 인증 완료된 계정입니다. ({email} · 등급: {plan_label})")
+                st.success(f"🔓 인증 완료된 계정입니다. ({email} · 상태: {_status_title})")
             else:
                 st.warning("🔒 비밀번호 보호가 설정된 계정입니다. 등록된 비밀번호를 입력해 구독/전자책 잠금을 해제하세요.")
         else:
