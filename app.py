@@ -5245,7 +5245,8 @@ def nav_bar():
         '<b>📞 선생님과 상담예약</b> · 입금 순으로 예약이 확정됩니다<br>'
         f'<a href="{KAKAO_CHANNEL_URL}" target="_blank" rel="noopener noreferrer" style="white-space:nowrap;color:#f7dc9c;font-weight:800;text-decoration:underline;">💛 카톡 상담하기 →</a> · '
         f'<a href="?tab=reserve{_auth_qs()}" target="_self" style="color:#f7dc9c;font-weight:800;text-decoration:underline;"><b>상담 예약하기 →</b></a> · '
-        f'<a href="?tab=pdf{_auth_qs()}" target="_self" style="color:#f7dc9c;font-weight:800;text-decoration:underline;"><b>총운 PDF 20,000원 →</b></a></div>',
+        f'<a href="?tab=pdf{_auth_qs()}" target="_self" style="color:#f7dc9c;font-weight:800;text-decoration:underline;"><b>총운 PDF 20,000원 →</b></a> · '
+        f'<a href="?tab=newsletter{_auth_qs()}" target="_self" style="color:#f7dc9c;font-weight:900;text-decoration:underline;"><b>💌 주간 운세 뉴스레터 무료 신청 →</b></a></div>',
         unsafe_allow_html=True,
     )
 
@@ -5256,6 +5257,7 @@ def nav_bar():
         ("theater", "극장", '<rect x="3" y="5" width="18" height="14" rx="2.5"/><polygon points="10,9 15.5,12 10,15"/>'),
         ("pro", "AI분석", '<path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/>'),
         ("chat", "상담", '<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>'),
+        ("newsletter", "레터신청", '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>'),
         ("premium", "회원", '<circle cx="12" cy="12" r="9"/><polygon points="15.5 8.5 13.8 13.8 8.5 15.5 10.2 10.2 15.5 8.5"/>'),
     ]
     # 관리자 탭은 일반 방문자 하단 내비게이션에서 뺀다. 관리자 기능은 그대로 두었고
@@ -6325,6 +6327,20 @@ def page_home():
     if _d3.button("💛 카카오 친구", use_container_width=True, key="first_kakao"):
         st.markdown("[카카오 채널 친구 추가하기](https://pf.kakao.com/_wDjDX) · 검색 ID nawoon")
 
+
+    # 뉴스레터 신청: 홈 상단 핵심 영역에 크게 (사용자 지적 2027-01-03)
+    st.markdown(
+        "<div style='border:2px solid rgba(255,150,170,.85);border-radius:18px;padding:18px 14px;margin:12px 0;"
+        "background:linear-gradient(160deg,#4a1530,#1a0b24);text-align:center;'>"
+        "<div style='color:#ffd9e2;font-size:21px;font-weight:900;'>💌 주간 운세 뉴스레터 무료 신청</div>"
+        "<div style='color:#f3e6ee;font-size:15px;line-height:1.75;margin-top:6px;'>"
+        "매주 월요일, 이번 주 흐름과 개운 실천 1가지를 이메일로 보내드립니다.<br/>"
+        "<b style='color:#ffd9e2;'>신청은 내 사이트에서만</b> · 무료 신청 후 유료 심화 레터는 선택입니다.</div></div>",
+        unsafe_allow_html=True,
+    )
+    if st.button("💌 뉴스레터 무료 신청하기", type="primary", use_container_width=True, key="home_go_newsletter_top"):
+        go("newsletter")
+
     # AI PRO 분석 엔진 진입 (사주 중심 브랜드 통일: 영어 등 비사주 서비스는 홈 전면에 두지 않는다)
     st.markdown(
         "<div style='border:2px solid rgba(230,193,122,.75);border-radius:18px;padding:16px 14px;margin:12px 0;"
@@ -6337,8 +6353,6 @@ def page_home():
     )
     if st.button("🔮 AI PRO 무료 분석 시작하기", type="primary", use_container_width=True, key="home_go_pro"):
         go("pro")
-    if st.button("💌 주간 운세 뉴스레터 무료 신청", use_container_width=True, key="home_go_newsletter"):
-        go("newsletter")
 
     # 출석 스탬프 · 오늘의 해피 미션 (브라우저 localStorage — 3일 연속 방문 시 행운 배지!)
     _render_html_frame(_lounge.stamps_html(), height=440)
