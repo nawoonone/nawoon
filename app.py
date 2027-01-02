@@ -96,7 +96,7 @@ PLUS_CHAT_LIMIT = 30
 PRO_CHAT_LIMIT = 9999
 
 VALID_TABS = {"home", "chat", "result", "daily", "birth", "timeline", "premium", "member", "ebook", "admin", "reserve", "pdf", "top7",
-              "5way", "games", "theater", "diary", "tti2027", "coupang"}
+              "5way", "games", "theater", "diary", "tti2027", "coupang", "pro"}
 
 # 방문자 분석: 페이지 이름과 유입 출처 분류 (개인정보·IP 원문은 저장하지 않는다)
 PAGE_LABELS = {
@@ -104,7 +104,7 @@ PAGE_LABELS = {
     "timeline": "대운 흐름", "daily": "오늘운세", "premium": "플랜", "member": "회원",
     "ebook": "전자책", "reserve": "상담예약", "pdf": "총운PDF", "admin": "관리자", "top7": "후반전 돈복 TOP7",
     "5way": "5대 통합 풀이", "games": "운세 놀이터", "theater": "유튜브 극장", "diary": "운명 일기",
-    "tti2027": "띠별 2027 운세",
+    "tti2027": "띠별 2027 운세", "pro": "AI PRO 분석 엔진", "coupang": "실시간 최저가 제품",
 }
 SOURCE_ALIASES = {
     "instagram": "인스타그램", "insta": "인스타그램", "ig": "인스타그램",
@@ -5154,7 +5154,7 @@ def nav_bar():
         ("5way", "사주풀이", '<path d="M12 2.5l2.3 6.3 6.7 1.9-5 4.1 1.6 6.7L12 17.8 6.4 21.5 8 14.8 3 10.7l6.7-1.9z"/>'),
         ("games", "놀이터", '<rect x="3" y="7" width="18" height="12" rx="3"/><line x1="7.5" y1="13" x2="10.5" y2="13"/><line x1="9" y1="11.5" x2="9" y2="14.5"/><circle cx="15.5" cy="12" r="1"/><circle cx="17.5" cy="14" r="1"/>'),
         ("theater", "극장", '<rect x="3" y="5" width="18" height="14" rx="2.5"/><polygon points="10,9 15.5,12 10,15"/>'),
-        ("diary", "일기", '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><line x1="9" y1="8.5" x2="15" y2="8.5"/><line x1="9" y1="12" x2="15" y2="12"/><line x1="9" y1="15.5" x2="13" y2="15.5"/>'),
+        ("pro", "AI분석", '<path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/>'),
         ("chat", "상담", '<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>'),
         ("premium", "회원", '<circle cx="12" cy="12" r="9"/><polygon points="15.5 8.5 13.8 13.8 8.5 15.5 10.2 10.2 15.5 8.5"/>'),
     ]
@@ -5166,7 +5166,7 @@ def nav_bar():
             return True
         if key == "home" and cur == "birth":
             return True
-        if key == "5way" and cur in ("result", "timeline", "daily"):
+        if key == "pro" and cur in ("result", "timeline", "daily"):
             return True
         if key == "premium" and cur == "member":
             return True
@@ -5832,6 +5832,335 @@ def page_diary():
     _render_html_frame(_lounge.diary_html(), height=1500)
 
 
+
+# --- 나운명리 AI PRO 분석 엔진 (2027-01-02) ---
+# 사진 구조 그대로: 1단계 원국 → 2단계 전문 명리 → 3단계 시간 흐름 → 6분야 → 최종 종합 리포트.
+# 무료 = 핵심 요약 + 분야 한 줄. 유료(PLUS·PRO) = 6분야 상세·근거·시기·실천 방향 전체 공개.
+# 비유료 화면에는 유료 본문을 HTML에 넣지 않고 애니메이션 블라인드(흐림+빛 흐름+잠금)만 보여준다.
+
+_PRO_CSS = """
+<style>
+@keyframes proFadeUp{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:translateY(0)}}
+@keyframes proBlindShift{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}
+@keyframes proLockPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
+@keyframes proArrowBounce{0%,100%{transform:translateY(0);opacity:.55}50%{transform:translateY(5px);opacity:1}}
+.pro-stage{animation:proFadeUp .7s ease both;border:1px solid rgba(230,193,122,.5);border-radius:18px;
+ padding:16px 14px;margin:10px 0;background:linear-gradient(160deg,#101c3d,#0b1530);}
+.pro-stage h3{color:#f7dc9c;margin:0 0 4px;font-size:19px;text-align:center;}
+.pro-stage .pro-sub{color:#c9d4ea;font-size:13px;text-align:center;margin-bottom:10px;}
+.pro-arrow{text-align:center;color:#f7dc9c;font-size:20px;animation:proArrowBounce 1.6s ease-in-out infinite;}
+.pro-chips{display:flex;flex-wrap:wrap;gap:7px;justify-content:center;}
+.pro-chip{background:rgba(230,193,122,.13);border:1px solid rgba(230,193,122,.45);color:#f3e3bb;
+ border-radius:999px;padding:6px 12px;font-size:13.5px;font-weight:700;}
+.pro-chip b{color:#f7dc9c;}
+.pro-line{color:#dbe4f5;font-size:14.5px;line-height:1.75;margin:7px 0;}
+.pro-line b{color:#f7dc9c;}
+.pro-bar-row{display:flex;align-items:center;gap:8px;margin:5px 0;color:#dbe4f5;font-size:13.5px;}
+.pro-bar-track{flex:1;height:12px;border-radius:8px;background:rgba(255,255,255,.10);overflow:hidden;}
+.pro-bar-fill{height:100%;border-radius:8px;background:linear-gradient(90deg,#b98a2f,#f7dc9c);}
+.pro-field{animation:proFadeUp .7s ease both;border:1px solid rgba(230,193,122,.4);border-radius:16px;
+ padding:14px;margin:9px 0;background:rgba(16,28,61,.72);}
+.pro-field h4{color:#f7dc9c;margin:0 0 6px;font-size:17px;}
+.pro-blind{position:relative;border-radius:12px;overflow:hidden;padding:12px;margin-top:8px;
+ background:linear-gradient(110deg,rgba(230,193,122,.10),rgba(120,150,220,.16),rgba(230,193,122,.10));
+ background-size:220% 220%;animation:proBlindShift 4.5s ease infinite;}
+.pro-blind .pro-blind-lines{filter:blur(7px);opacity:.75;color:#e8eefc;font-size:14px;line-height:1.9;
+ user-select:none;pointer-events:none;}
+.pro-blind .pro-lock{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;
+ justify-content:center;gap:2px;color:#f7dc9c;font-weight:800;font-size:15px;text-align:center;
+ text-shadow:0 1px 8px rgba(0,0,0,.7);}
+.pro-blind .pro-lock .pro-lock-icon{font-size:26px;animation:proLockPulse 1.8s ease-in-out infinite;}
+.pro-final{animation:proFadeUp .8s ease both;border:2px solid rgba(230,193,122,.75);border-radius:18px;
+ padding:18px 15px;margin:12px 0;background:linear-gradient(160deg,#16254d,#0b1530);}
+.pro-final h3{color:#f7dc9c;text-align:center;margin:0 0 6px;font-size:21px;}
+@media (prefers-reduced-motion: reduce){.pro-stage,.pro-field,.pro-final,.pro-blind,.pro-arrow{animation:none !important;}}
+</style>
+"""
+
+
+def _pro_is_paid():
+    if st.session_state.get("is_admin"):
+        return True
+    email = st.session_state.get("email", "") or ""
+    rec = get_user_record(email)
+    return bool(rec.get("plan_tier") in ("PLUS", "PRO") and is_user_unlocked(email))
+
+
+def _pro_blind_html(label):
+    dummy = ("판단 근거와 시기, 좋은 흐름과 주의할 흐름, 현실적인 실천 방향까지 "
+             "명식 근거를 하나씩 짚어 길게 풀어 드립니다. 대운과 세운이 겹치는 해, "
+             "조심해야 할 선택과 잡아야 할 기회, 일상에서 채울 개운 방향까지 담았습니다.")
+    return (
+        "<div class='pro-blind'><div class='pro-blind-lines' aria-hidden='true'>"
+        + dummy + "<br/>" + dummy + "</div>"
+        "<div class='pro-lock'><div class='pro-lock-icon'>🔒</div>"
+        f"<div>{label} 상세 풀이는 유료 리포트에서 열립니다</div></div></div>"
+    )
+
+
+def _pro_field_detail(row, key):
+    """6분야 유료 상세: 분야 근거 + 시기 + 실천 방향. 건강은 진단·보장 없이 참고로만."""
+    layers = _yongsin_layers(row)
+    cur, _fwd = _current_dayun(row)
+    cur_txt = (f"현재 {cur['ganzhi']}({cur['hangul']}) 대운({cur['start_age']}~{cur['end_age']}세)에서는 "
+               f"천간 {get_sipsung_label(row['day_stem'], cur['ganzhi'][0])}·"
+               f"지지 {get_sipsung_label(row['day_stem'], cur['ganzhi'][1])} 기운이 작용합니다. ") if cur else ""
+    yong = layers.get("최종", "")
+    queries = {
+        "wealth": "재물 사업 돈 투자",
+        "career": "직업 이직 승진 일",
+        "love": "결혼 배우자 인연 연애",
+        "health": "건강 몸",
+    }
+    if key in queries:
+        base = _topic_fact_v2(queries[key], row)
+    elif key == "family":
+        gods = _god_counts(row)
+        base = (f"자녀·가족 영역은 식상({gods.get('식상', 0)})과 인성({gods.get('인성', 0)})의 균형으로 봅니다. "
+                + ("식상이 드러나 자녀·후배·표현으로 이어지는 인연이 활발한 구조입니다. " if gods.get("식상", 0) >= 1
+                   else "식상이 약해 자녀·가족과의 소통은 의식적으로 시간을 만들 때 깊어지는 구조입니다. ")
+                + ("인성이 받쳐 주어 가족의 보살핌과 문서·집안 기반이 힘이 됩니다. " if gods.get("인성", 0) >= 1
+                   else "인성이 약하니 가족에게 기대기보다 내 기반을 먼저 세우는 편이 편안합니다. "))
+    else:  # later 노년·말년
+        try:
+            dayun_all, _f = compute_dayun(row, int(row.get("birth_year") or 0), row.get("gender", "남"),
+                                          birth_hour=int(row.get("birth_hour", 12) or 12),
+                                          birth_minute=int(row.get("birth_minute", 0) or 0))
+            tail = dayun_all[-2:] if len(dayun_all) >= 2 else dayun_all
+            base = "말년 대운은 " + " → ".join(
+                f"{d['ganzhi']}({d['hangul']}) {d['start_age']}~{d['end_age']}세" for d in tail) + " 흐름입니다. "
+        except Exception:
+            base = ""
+        base += (f"용신 {yong} 기운을 일상에서 채우는 습관이 노년의 안정으로 이어지며, "
+                 "자산은 지키는 운용, 관계는 좁고 깊게가 말년 개운의 방향입니다. ")
+    timing = ""
+    try:
+        timing = _timing_sentence(row, {"wealth": "재성", "career": "관성", "love": "재성"}.get(key, ""), "이 영역") \
+            if key in ("wealth", "career", "love") else ""
+    except Exception:
+        timing = ""
+    action = (f"실천 방향: {yong} 기운이 들어오는 시기에 큰 결정을 배치하고, "
+              f"기신 {layers.get('기신', '')} 기운이 강한 시기에는 확장보다 정리와 점검이 유리합니다.")
+    if key == "health":
+        action = ("참고 방향: 수면·수분·규칙적인 식사와 가벼운 운동을 먼저 챙기세요. "
+                  "이 풀이는 건강 진단이 아니며, 몸에 이상 신호가 있으면 검진과 전문의 상담을 미루지 마세요.")
+    return (base + cur_txt + (timing + " " if timing else "") + action).strip()
+
+
+def page_pro():
+    nav_bar()
+    st.markdown(_PRO_CSS, unsafe_allow_html=True)
+    st.markdown(
+        "<div style='text-align:center;margin:6px 0 2px;'>"
+        "<div style='color:#f7dc9c;font-size:13px;font-weight:800;letter-spacing:2px;'>NAUN MYUNGRI · SINCE 1998 · 29년 상담</div>"
+        "<h2 style='color:#f7dc9c;margin:4px 0;'>나운명리 AI PRO 분석 엔진</h2>"
+        "<div style='color:#dbe4f5;font-size:14.5px;line-height:1.7;'>만세력 정밀 산출(한국 태양시 보정) → 격국·조후·용신 판정 → "
+        "대운·세운 흐름까지, <b style='color:#f7dc9c;'>계산 근거를 단계별로 보여드리는</b> 전문 분석입니다.</div></div>",
+        unsafe_allow_html=True,
+    )
+
+    row = st.session_state.get("profile_row")
+    pillars = st.session_state.get("profile_pillars")
+    if not (isinstance(row, dict) and row.get("day_stem")):
+        st.markdown("#### 생년월일시를 입력하면 바로 분석합니다 (무료)")
+        with st.form("pro_birth_form"):
+            gender = st.radio("성별", ["남", "여"], horizontal=True, key="pro_gender")
+            birth = st.date_input("생년월일 (양력)", date(1990, 5, 15), date(1920, 1, 1), date(2030, 12, 31), key="pro_birth")
+            c1, c2 = st.columns(2)
+            hour = c1.number_input("출생 시 (0~23시)", 0, 23, 12, key="pro_hour")
+            minute = c2.number_input("출생 분 (0~59분)", 0, 59, 0, key="pro_minute")
+            submitted = st.form_submit_button("🔮 AI PRO 무료 분석 시작", type="primary", use_container_width=True)
+        st.caption("한국 태양시(−30분 등) 보정을 자동 적용합니다. 입력값은 분석에만 쓰이며, 회원 가입 시 명식이 계정에 저장돼 재방문 때 바로 이어 볼 수 있습니다.")
+        if submitted:
+            new_row, new_pillars = calculate_chart(birth, time(int(hour), int(minute)))
+            new_row["gender"] = gender
+            new_row["birth_hour"] = int(hour)
+            new_row["birth_minute"] = int(minute)
+            dayun, forward = compute_dayun(new_row, birth.year, gender, birth_hour=int(hour), birth_minute=int(minute))
+            st.session_state.profile_pillars = new_pillars
+            st.session_state.profile_row = new_row
+            st.session_state.profile_meta = {"dayun": dayun, "forward": forward, "birth_year": birth.year,
+                                             "birth_hour": int(hour), "birth_minute": int(minute),
+                                             "time_correction": new_row.get("time_correction")}
+            _save_saju_persistence()
+            if is_current_member():
+                save_member_profile()
+            st.rerun()
+        return
+
+    paid = _pro_is_paid()
+    day_stem = row["day_stem"]
+    counts = _elem_counts(row)
+    gods = _god_counts(row)
+    strength, deukryeong, _score = _strength(row)
+    johu, johu_desc = _johu(row)
+    gyeok, gyeok_god, touchul = _gyeokguk(row)
+    layers = _yongsin_layers(row)
+    rels = _relations(row)
+    cur, forward = _current_dayun(row)
+
+    # 무료/유료 차별 한눈표
+    st.markdown(
+        "<div class='pro-stage' style='animation-delay:.05s'><h3>무료 vs 유료, 이렇게 다릅니다</h3>"
+        "<div class='pro-line'>🆓 <b>무료</b>: 1~3단계 계산 근거 + 핵심 요약 + 6분야 한 줄 결론</div>"
+        "<div class='pro-line'>👑 <b>유료(PLUS·PRO/총운 PDF/상담)</b>: 6분야 상세 풀이 + 판단 근거 + 좋은 시기·주의 시기 + 현실 실천 방향 + 최종 종합 리포트 전체</div>"
+        + ("<div class='pro-line'>✅ 지금 <b>유료 리포트가 열린 상태</b>입니다. 아래 상세 풀이가 모두 보입니다.</div>" if paid else
+           "<div class='pro-line'>🔒 아래 유료 상세는 애니메이션 블라인드로 가려져 있습니다. 결제·예약하면 바로 열립니다.</div>")
+        + "</div>",
+        unsafe_allow_html=True,
+    )
+
+    # 1단계
+    pillar_cells = "".join(
+        f"<span class='pro-chip'>{'연주' if label=='년주' else label} <b>{row.get(sk,'')}{row.get(bk,'')}</b> "
+        f"({STEM_HANGUL.get(row.get(sk,''),'')}{BRANCH_HANGUL.get(row.get(bk,''),'')})</span>"
+        for label, sk, bk in _POSITIONS
+    )
+    elem_bars = "".join(
+        f"<div class='pro-bar-row'><span style='width:34px;'>{e}</span>"
+        f"<div class='pro-bar-track'><div class='pro-bar-fill' style='width:{min(100, counts.get(e,0)*25)}%;'></div></div>"
+        f"<span>{counts.get(e,0)}개</span></div>"
+        for e in ["목", "화", "토", "금", "수"]
+    )
+    god_chips = "".join(
+        f"<span class='pro-chip'>{g} <b>{gods.get(g,0)}</b></span>"
+        for g in ["비겁", "식상", "재성", "관성", "인성"]
+    )
+    st.markdown(
+        "<div class='pro-stage' style='animation-delay:.15s'><h3>1단계: 사주 원국 분석</h3>"
+        "<div class='pro-sub'>연주 · 월주 · 일주 · 시주 · 오행 · 십성</div>"
+        f"<div class='pro-chips'>{pillar_cells}</div>"
+        f"<div class='pro-line' style='text-align:center;'>일간 <b>{day_stem}({ELEMENT.get(day_stem,'')})</b> · 명식 {pillars or ''}</div>"
+        f"{elem_bars}<div class='pro-chips' style='margin-top:8px;'>{god_chips}</div></div>"
+        "<div class='pro-arrow'>↓</div>",
+        unsafe_allow_html=True,
+    )
+
+    # 2단계
+    st.markdown(
+        "<div class='pro-stage' style='animation-delay:.3s'><h3>2단계: 전문 명리 분석</h3>"
+        "<div class='pro-sub'>월령 · 격국 · 조후 · 억부 · 용신 · 희신 · 기신</div>"
+        "<div class='pro-chips'>"
+        f"<span class='pro-chip'>월령 <b>{'득령' if deukryeong else '실령'}</b></span>"
+        f"<span class='pro-chip'>격국 <b>{gyeok}</b></span>"
+        f"<span class='pro-chip'>조후 <b>{johu}</b></span>"
+        f"<span class='pro-chip'>억부 <b>{strength}</b></span>"
+        f"<span class='pro-chip'>용신 <b>{layers.get('최종','')}</b></span>"
+        f"<span class='pro-chip'>희신 <b>{layers.get('희신','')}</b></span>"
+        f"<span class='pro-chip'>기신 <b>{layers.get('기신','')}</b></span></div>"
+        f"<div class='pro-line'><b>판단 근거</b>: {day_stem} 일간이 {row.get('month_branch','')}월에 태어나 "
+        f"{'월령을 얻은' if deukryeong else '월령을 얻지 못한'} {strength} 명식입니다. "
+        f"격국은 월지 본기 {gyeok_god}{'이 천간에 투출되어' if touchul else '을 기준으로'} {gyeok}으로 잡습니다. {johu_desc} "
+        f"억부용신 {layers.get('억부','')}, 조후용신 {layers.get('조후') or '해당 없음'}을 겹쳐 최종 용신은 "
+        f"<b>{layers.get('최종','')} 기운</b>으로 판정합니다.</div></div>"
+        "<div class='pro-arrow'>↓</div>",
+        unsafe_allow_html=True,
+    )
+
+    # 3단계
+    seun_txt = " · ".join(
+        f"{s['year']}년 {s['ganzhi']}({s['hangul']})" for s in get_seun_list() if s.get("ganzhi")
+    )
+    try:
+        _now = _now_kst()
+        wol_gz = _month_ganzhi(_now.year, _now.month)
+        wol_txt = f"이번 달 월운 {wol_gz}({STEM_HANGUL.get(wol_gz[0],'')}{BRANCH_HANGUL.get(wol_gz[1],'')})"
+    except Exception:
+        wol_txt = ""
+    rel_txt = ", ".join(dict.fromkeys(n for n, _, _, _ in rels)) if rels else "뚜렷한 합충형파해 없음"
+    cur_txt = (f"현재 대운 <b>{cur['ganzhi']}({cur['hangul']}) {cur['start_age']}~{cur['end_age']}세</b> "
+               f"({'순행' if forward else '역행'})") if cur else "현재 대운 산출 중"
+    st.markdown(
+        "<div class='pro-stage' style='animation-delay:.45s'><h3>3단계: 시간의 흐름 분석</h3>"
+        "<div class='pro-sub'>대운 · 세운 · 월운 · 합충형파해</div>"
+        f"<div class='pro-line'>{cur_txt}</div>"
+        f"<div class='pro-line'><b>세운 흐름</b>: {seun_txt}</div>"
+        + (f"<div class='pro-line'><b>월운</b>: {wol_txt}</div>" if wol_txt else "")
+        + f"<div class='pro-line'><b>합충형파해</b>: {rel_txt}</div></div>"
+        "<div class='pro-arrow'>↓</div>",
+        unsafe_allow_html=True,
+    )
+
+    # 무료 핵심 요약
+    summary = analyze_saju(row)
+    st.markdown(
+        "<div class='pro-stage' style='animation-delay:.55s'><h3>🆓 무료 핵심 요약</h3>"
+        f"<div class='pro-line'>{summary}</div></div>",
+        unsafe_allow_html=True,
+    )
+
+    # 6분야
+    fields = [
+        ("wealth", "💰 재물·사업운", "재성과 식상의 흐름으로 돈이 들어오는 길과 새는 자리를 봅니다."),
+        ("career", "🏆 직업·성공운", "관성과 인성으로 인정받는 자리와 전문성의 방향을 봅니다."),
+        ("love", "💛 배우자·인연운", "배우자성과 배우자궁으로 인연의 결을 봅니다."),
+        ("family", "👨‍👩‍👧 자녀·가족운", "식상과 인성으로 자녀·가족과의 흐름을 봅니다."),
+        ("health", "🌿 건강 관련 참고", "조후로 생활 리듬을 참고합니다. 진단이 아닙니다."),
+        ("later", "🌅 노년·말년운", "말년 대운 흐름으로 노년의 안정 방향을 봅니다."),
+    ]
+    for i, (key, title, teaser) in enumerate(fields):
+        if paid:
+            body = f"<div class='pro-line'>{_pro_field_detail(row, key)}</div>"
+        else:
+            body = f"<div class='pro-line'>🆓 한 줄 결론: {teaser}</div>" + _pro_blind_html(title)
+        st.markdown(
+            f"<div class='pro-field' style='animation-delay:{0.6 + i * 0.12:.2f}s'><h4>{title}</h4>{body}</div>",
+            unsafe_allow_html=True,
+        )
+
+    # 최종 종합 리포트
+    cautions = _caution_list(row)
+    if paid:
+        final_body = (
+            f"<div class='pro-line'><b>판단 근거</b>: 격국 {gyeok}, {strength}, 용신 {layers.get('최종','')}·희신 {layers.get('희신','')}·기신 {layers.get('기신','')} 판정을 기준으로 6분야를 종합했습니다.</div>"
+            f"<div class='pro-line'><b>좋은 흐름</b>: {layers.get('최종','')} 기운이 들어오는 대운·세운에 일이 풀립니다. {cur_txt}.</div>"
+            + (f"<div class='pro-line'><b>주의할 흐름</b>: {' / '.join(cautions)}</div>" if cautions else "")
+            + f"<div class='pro-line'><b>현실적인 실천 방향</b>: 큰 결정은 용신 시기에 배치하고, 기신 시기에는 정리·점검에 집중하세요. "
+              "개인 사정에 맞춘 확정 판단은 선생님 1:1 상담에서 명식을 놓고 함께 정합니다.</div>"
+        )
+    else:
+        final_body = (
+            "<div class='pro-line' style='text-align:center;'>판단 근거 · 좋은 흐름 · 주의할 흐름 · 현실적인 실천 방향</div>"
+            + _pro_blind_html("최종 AI 종합 리포트")
+        )
+    st.markdown(
+        "<div class='pro-final'><h3>최종 AI 종합 리포트</h3>" + final_body + "</div>",
+        unsafe_allow_html=True,
+    )
+
+    # 전환 버튼 (카카오·계좌 안내 중심 → 예약/결제/플랜 버튼 중심)
+    st.markdown("#### 🔓 유료 리포트 열기 · 상담 연결")
+    b1, b2, b3 = st.columns(3)
+    if b1.button("👑 PLUS·PRO 플랜", type="primary", use_container_width=True, key="pro_go_premium"):
+        go("premium")
+    if b2.button("📞 상담 예약하기", type="primary", use_container_width=True, key="pro_go_reserve"):
+        go("reserve")
+    if b3.button("🔮 총운 PDF 20,000원", use_container_width=True, key="pro_go_pdf"):
+        go("pdf")
+    st.markdown(
+        f"[💛 카카오 채널 친구 추가]({KAKAO_CHANNEL_URL}) · 검색 ID nawoon — 새 운세·혜택 소식을 받아보세요.",
+    )
+
+    # 재방문: 개인별 운세 관리
+    st.markdown("#### 🔁 내 운세 관리 (재방문)")
+    if is_current_member():
+        st.caption("✅ 회원 계정에 명식이 저장돼 있어, 다시 로그인하면 오늘운세·대운·이 리포트를 바로 이어 볼 수 있습니다.")
+    else:
+        st.caption("무료 회원가입하면 명식이 계정에 저장돼 매일 오늘운세와 대운 흐름을 개인별로 이어 볼 수 있습니다.")
+    r1, r2, r3 = st.columns(3)
+    if r1.button("☀ 오늘 운세", use_container_width=True, key="pro_go_daily"):
+        go("daily")
+    if r2.button("🌊 대운 타임라인", use_container_width=True, key="pro_go_timeline"):
+        go("timeline")
+    if r3.button("⭐ 무료 회원가입", use_container_width=True, key="pro_go_member"):
+        go("member")
+    if st.button("↩ 다른 생년월일시로 다시 분석", use_container_width=True, key="pro_reset"):
+        st.session_state.profile_row = None
+        st.session_state.profile_pillars = None
+        st.rerun()
+    st.caption("이 분석은 명리 해석을 돕는 참고 자료이며, 건강·투자·법률 등 전문 판단을 대신하지 않습니다. 중요한 결정은 선생님 상담과 함께 정하세요.")
+
+
 def page_home():
     nav_bar()
 
@@ -5865,6 +6194,19 @@ def page_home():
         go("chat")
     if _d3.button("💛 카카오 친구", use_container_width=True, key="first_kakao"):
         st.markdown("[카카오 채널 친구 추가하기](https://pf.kakao.com/_wDjDX) · 검색 ID nawoon")
+
+    # AI PRO 분석 엔진 진입 (사주 중심 브랜드 통일: 영어 등 비사주 서비스는 홈 전면에 두지 않는다)
+    st.markdown(
+        "<div style='border:2px solid rgba(230,193,122,.75);border-radius:18px;padding:16px 14px;margin:12px 0;"
+        "background:linear-gradient(160deg,#16254d,#0b1530);text-align:center;'>"
+        "<div style='color:#f7dc9c;font-size:19px;font-weight:900;'>🔮 나운명리 AI PRO 분석 엔진</div>"
+        "<div style='color:#dbe4f5;font-size:14px;line-height:1.75;margin-top:6px;'>"
+        "1단계 원국 → 2단계 격국·조후·용신 → 3단계 대운·세운 → 재물·직업·인연·자녀·건강참고·말년 6분야<br/>"
+        "<b style='color:#f7dc9c;'>무료 핵심 요약</b> 먼저 보고, 유료 상세는 블라인드 뒤에서 열립니다.</div></div>",
+        unsafe_allow_html=True,
+    )
+    if st.button("🔮 AI PRO 무료 분석 시작하기", type="primary", use_container_width=True, key="home_go_pro"):
+        go("pro")
 
     # 출석 스탬프 · 오늘의 해피 미션 (브라우저 localStorage — 3일 연속 방문 시 행운 배지!)
     _render_html_frame(_lounge.stamps_html(), height=440)
@@ -8830,6 +9172,7 @@ def main():
         "theater": page_theater,
         "diary": page_diary,
         "coupang": page_coupang_hub,
+        "pro": page_pro,
     }
     # 토스페이먼츠 결제 성공 콜백으로 예약 자동 확정 (orderId=RES-...)
     try:
