@@ -96,7 +96,7 @@ PLUS_CHAT_LIMIT = 30
 PRO_CHAT_LIMIT = 9999
 
 VALID_TABS = {"home", "chat", "result", "daily", "birth", "timeline", "premium", "member", "ebook", "admin", "reserve", "pdf", "top7",
-              "5way", "games", "theater", "diary", "tti2027"}
+              "5way", "games", "theater", "diary", "tti2027", "coupang"}
 
 # 방문자 분석: 페이지 이름과 유입 출처 분류 (개인정보·IP 원문은 저장하지 않는다)
 PAGE_LABELS = {
@@ -5316,12 +5316,68 @@ def render_coupang_products_banner():
     st.markdown(
         "<section class='nw-cp-top' aria-label='쿠팡파트너스 인기 제품 추천'>"
         "<div class='nw-cp-top-head'><span class='nw-cp-top-kicker'>🛒 쿠팡 추천</span>"
-        "<span class='nw-cp-top-title'>인기 제품 최저가 6가지</span></div>"
+        "<span class='nw-cp-top-title'>인기 제품 최저가 6가지</span>"
+        "<a href='?tab=coupang&utm_source=site&utm_medium=banner&utm_campaign=coupang_hub' "
+        "style='color:#ffe9b8;font-size:13px;font-weight:900;'>전체 보기 →</a></div>"
         "<p class='nw-cp-disc'>이 포스팅은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.</p>"
         f"<div class='nw-cp-row'>{cards}</div>"
         "</section>",
         unsafe_allow_html=True,
     )
+
+
+COUPANG_HUB_CATEGORIES = [
+    ("🧺 살림", "매일 쓰는 생활용품 최저가", [
+        ("피지 세탁세제 2.1L", "냄새제거 코튼향", "12,300원", "https://link.coupang.com/a/jYVhsT8l5w"),
+        ("스너글 섬유유연제 4L", "초고농축 허거블 코튼", "12,890원", "https://link.coupang.com/a/jYVjZcXRIG"),
+        ("잘풀리는집 화장지 30롤", "30m 맥스 클린", "12,830원", "https://link.coupang.com/a/jYVlOZqceq"),
+    ]),
+    ("✈️ 여행", "개운 여행 준비물과 힐링 숙소", [
+        ("유랑캐리어 여행용 캐리어", "독일 Makrolon 폴리카보네이트", "114,990원", "https://link.coupang.com/a/jYVtsvJ1tY"),
+        ("포켓형 핫팩 100g 15개", "겨울 여행 필수품", "5,200원", "https://link.coupang.com/a/jYVpkcW7I4"),
+    ] + [(n, d, p, u) for n, d, p, u in COUPANG_TRAVEL_ITEMS]),
+    ("🍀 개운 소품", "공간을 정리하는 소품", [
+        ("키루에 이동식 행거", "바퀴형 수납 바구니 모자걸이", "27,000원", "https://link.coupang.com/a/jYVk3IGgto"),
+        ("포켓형 핫팩 100g 15개", "손을 따뜻하게", "5,200원", "https://link.coupang.com/a/jYVpkcW7I4"),
+    ]),
+]
+
+
+def page_coupang_hub():
+    """쿠팡 전용 허브 — 카테고리별 정리, 대가성 문구 상단 표기. 채널 유입은 utm으로 추적."""
+    st.markdown(
+        "<section class='nw-travel' aria-label='쿠팡 추천 허브'>"
+        "<div class='nw-travel-head'><span class='nw-travel-kicker'>🛒 쿠팡 추천 허브</span>"
+        "<div class='nw-travel-title'>살림 · 여행 · <b>개운 소품</b></div>"
+        "<p class='nw-travel-sub'>나운명리가 고른 인기 제품 최저가 모음</p></div>"
+        "<p class='nw-travel-disc'>이 포스팅은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.</p>"
+        "</section>",
+        unsafe_allow_html=True,
+    )
+    for title, sub, items in COUPANG_HUB_CATEGORIES:
+        cards = "".join(
+            f"<a class='nw-travel-item' href='{u}' target='_blank' rel='noopener noreferrer sponsored' "
+            f"aria-label='{n} — {p}, 쿠팡에서 보기 (새 창)'>"
+            f"<span class='nw-travel-num' aria-hidden='true'>{i}</span>"
+            f"<span class='nw-travel-body'><strong class='nw-travel-name'>{n}</strong>"
+            f"<span class='nw-travel-desc'>{d}</span>"
+            f"<span class='nw-travel-foot'><span class='nw-travel-price'>{p}</span>"
+            f"<span class='nw-travel-go' aria-hidden='true'>쿠팡에서 보기 →</span></span></span></a>"
+            for i, (n, d, p, u) in enumerate(items, 1)
+        )
+        st.markdown(
+            f"<section class='nw-travel' aria-label='{title}'><div class='nw-travel-head'>"
+            f"<div class='nw-travel-title'>{title}</div><p class='nw-travel-sub'>{sub}</p></div>"
+            f"<div class='nw-travel-list'>{cards}</div></section>",
+            unsafe_allow_html=True,
+        )
+    st.markdown(
+        "<p class='nw-travel-note'>※ 가격은 2027-01-02 확인 기준이며 변동될 수 있습니다. "
+        "운세 풀이와 별개의 추천 정보입니다.</p>",
+        unsafe_allow_html=True,
+    )
+    if st.button("🏠 나운명리 홈으로", use_container_width=True, key="coupang_hub_home"):
+        go("home")
 
 
 def render_site_footer():
@@ -8773,6 +8829,7 @@ def main():
         "games": page_games,
         "theater": page_theater,
         "diary": page_diary,
+        "coupang": page_coupang_hub,
     }
     # 토스페이먼츠 결제 성공 콜백으로 예약 자동 확정 (orderId=RES-...)
     try:
