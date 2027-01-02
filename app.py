@@ -2908,6 +2908,7 @@ def init_state():
     if not isinstance(st.session_state.profile_meta, dict):
         st.session_state.profile_meta = {}
 
+    _restore_auth_from_query()
     if st.session_state.email:
         check_admin(st.session_state.email)
 
@@ -2931,7 +2932,7 @@ def init_state():
     if qp_tab in VALID_TABS:
         st.session_state.page = qp_tab
         st.query_params.clear()
-    elif st.query_params.get("utm_source"):
+    elif st.query_params.get("utm_source") or st.query_params.get("auth"):
         st.query_params.clear()
 
 
@@ -2943,6 +2944,75 @@ def go(page):
 def check_admin(email):
     norm = (email or "").strip().lower()
     st.session_state.is_admin = bool(norm and norm in get_admin_emails())
+
+
+# --- 탭 이동(전체 새로고침) 후에도 로그인 유지: 서명 토큰 ---
+# 하단 내비는 ?tab= 링크 전체 새로고침이라 Streamlit 세션이 새로 생기고
+# email/is_admin/unlocked가 사라졌다(관리자 PRO인데 AI분석 블라인드 버그).
+# 이메일+잠금해제 여부+만료를 HMAC 서명해 링크에 실어 보내고, 새 세션에서
+# 서명을 검증해 복원한다. 서명 없이는 위조 불가(평문 이메일 파라미터 금지).
+_AUTH_SECRET_CACHE = {"v": ""}
+
+
+def _auth_secret():
+    if _AUTH_SECRET_CACHE["v"]:
+        return _AUTH_SECRET_CACHE["v"]
+    secret = (os.environ.get("AUTH_TOKEN_SECRET") or "").strip()
+    if not secret:
+        secret = (_system_get("auth_token_secret") or "").strip()
+    if not secret:
+        secret = uuid.uuid4().hex + uuid.uuid4().hex
+        _system_set("auth_token_secret", secret)
+    _AUTH_SECRET_CACHE["v"] = secret
+    return secret
+
+
+def _make_auth_token(email, unlocked):
+    norm = (email or "").strip().lower()
+    if not norm:
+        return ""
+    exp = int(_epoch_time.time()) + 30 * 24 * 3600
+    payload = f"{norm}|{1 if unlocked else 0}|{exp}"
+    sig = hmac.new(_auth_secret().encode(), payload.encode(), hashlib.sha256).hexdigest()[:32]
+    body = base64.urlsafe_b64encode(payload.encode()).decode().rstrip("=")
+    return f"{body}.{sig}"
+
+
+def _auth_qs():
+    """현재 로그인 상태를 실은 쿼리 조각('&auth=...'). 비로그인이면 ''."""
+    email = st.session_state.get("email", "") or ""
+    if not email or st.session_state.get("_logged_out"):
+        return ""
+    unlocked = is_user_unlocked(email)
+    token = _make_auth_token(email, unlocked)
+    return f"&auth={token}" if token else ""
+
+
+def _restore_auth_from_query():
+    """새 세션에서 auth 토큰을 검증해 email/is_admin/unlocked를 복원."""
+    if st.session_state.get("email") or st.session_state.get("_logged_out"):
+        return
+    token = str(st.query_params.get("auth", "") or "")
+    if "." not in token:
+        return
+    body, sig = token.rsplit(".", 1)
+    try:
+        payload = base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)).decode()
+        email, unlocked_flag, exp = payload.rsplit("|", 2)
+        if int(exp) < int(_epoch_time.time()):
+            return
+    except Exception:
+        return
+    expect = hmac.new(_auth_secret().encode(), payload.encode(), hashlib.sha256).hexdigest()[:32]
+    if not hmac.compare_digest(sig, expect):
+        return
+    norm = email.strip().lower()
+    if not norm:
+        return
+    st.session_state.email = norm
+    check_admin(norm)
+    if unlocked_flag == "1":
+        mark_user_unlocked(norm, True)
 
 
 def _pending_subscription_plan(email):
@@ -5174,8 +5244,8 @@ def nav_bar():
         '<div style="margin:8px 0;padding:10px 12px;border:1px solid rgba(230,193,122,.55);border-radius:12px;background:rgba(230,193,122,.10);text-align:center;">'
         '<b>📞 선생님과 상담예약</b> · 입금 순으로 예약이 확정됩니다<br>'
         f'<a href="{KAKAO_CHANNEL_URL}" target="_blank" rel="noopener noreferrer" style="white-space:nowrap;color:#f7dc9c;font-weight:800;text-decoration:underline;">💛 카톡 상담하기 →</a> · '
-        '<a href="?tab=reserve" target="_self" style="color:#f7dc9c;font-weight:800;text-decoration:underline;"><b>상담 예약하기 →</b></a> · '
-        '<a href="?tab=pdf" target="_self" style="color:#f7dc9c;font-weight:800;text-decoration:underline;"><b>총운 PDF 20,000원 →</b></a></div>',
+        f'<a href="?tab=reserve{_auth_qs()}" target="_self" style="color:#f7dc9c;font-weight:800;text-decoration:underline;"><b>상담 예약하기 →</b></a> · '
+        f'<a href="?tab=pdf{_auth_qs()}" target="_self" style="color:#f7dc9c;font-weight:800;text-decoration:underline;"><b>총운 PDF 20,000원 →</b></a></div>',
         unsafe_allow_html=True,
     )
 
@@ -5202,8 +5272,9 @@ def nav_bar():
             return True
         return False
 
+    _aqs = _auth_qs()
     links_html = "".join(
-        f'<a class="nawoon-nav-link {"active" if _nav_is_active(key) else ""}" href="?tab={key}" target="_self"><svg viewBox="0 0 24 24">{svg_path}</svg><span>{label}</span></a>'
+        f'<a class="nawoon-nav-link {"active" if _nav_is_active(key) else ""}" href="?tab={key}{_aqs}" target="_self"><svg viewBox="0 0 24 24">{svg_path}</svg><span>{label}</span></a>'
         for key, label, svg_path in nav_items
     )
     st.markdown(f'<nav class="nawoon-bottom-nav">{links_html}</nav>', unsafe_allow_html=True)
@@ -5909,9 +5980,9 @@ _PRO_CSS = """
 
 
 def _pro_is_paid():
-    if st.session_state.get("is_admin"):
+    email = (st.session_state.get("email", "") or "").strip().lower()
+    if st.session_state.get("is_admin") or (email and email in get_admin_emails()):
         return True
-    email = st.session_state.get("email", "") or ""
     rec = get_user_record(email)
     return bool(rec.get("plan_tier") in ("PLUS", "PRO") and is_user_unlocked(email))
 
@@ -7659,6 +7730,7 @@ def page_member():
             st.caption(f"동의 문안 버전: {MEMBER_CONSENT_VERSION} · 열람·정정·삭제·탈퇴 요청: {PURCHASE_CONTACT_EMAIL}")
         if st.button("회원 로그아웃", use_container_width=True, key="member_logout"):
             mark_user_unlocked(st.session_state.get("email", ""), False)
+            st.session_state["_logged_out"] = True
             st.session_state.email = ""
             st.session_state.is_admin = False
             st.session_state.profile_pillars = ""
