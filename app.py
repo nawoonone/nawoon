@@ -96,7 +96,7 @@ PLUS_CHAT_LIMIT = 30
 PRO_CHAT_LIMIT = 9999
 
 VALID_TABS = {"home", "chat", "result", "daily", "birth", "timeline", "premium", "member", "ebook", "admin", "reserve", "pdf", "top7",
-              "5way", "games", "theater", "diary", "tti2027", "coupang", "pro"}
+              "5way", "games", "theater", "diary", "tti2027", "coupang", "pro", "newsletter"}
 
 # 방문자 분석: 페이지 이름과 유입 출처 분류 (개인정보·IP 원문은 저장하지 않는다)
 PAGE_LABELS = {
@@ -104,7 +104,7 @@ PAGE_LABELS = {
     "timeline": "대운 흐름", "daily": "오늘운세", "premium": "플랜", "member": "회원",
     "ebook": "전자책", "reserve": "상담예약", "pdf": "총운PDF", "admin": "관리자", "top7": "후반전 돈복 TOP7",
     "5way": "5대 통합 풀이", "games": "운세 놀이터", "theater": "유튜브 극장", "diary": "운명 일기",
-    "tti2027": "띠별 2027 운세", "pro": "AI PRO 분석 엔진", "coupang": "실시간 최저가 제품",
+    "tti2027": "띠별 2027 운세", "pro": "AI PRO 분석 엔진", "coupang": "실시간 최저가 제품", "newsletter": "주간 운세 뉴스레터",
 }
 SOURCE_ALIASES = {
     "instagram": "인스타그램", "insta": "인스타그램", "ig": "인스타그램",
@@ -6262,6 +6262,35 @@ def page_pro():
     st.caption("이 분석은 명리 해석을 돕는 참고 자료이며, 건강·투자·법률 등 전문 판단을 대신하지 않습니다. 중요한 결정은 선생님 상담과 함께 정하세요.")
 
 
+def page_newsletter():
+    st.markdown("## 💌 나운명리 주간 운세 뉴스레터")
+    st.markdown("매주 월요일, 이번 주 흐름과 개운 실천 1가지를 이메일로 보내드립니다. 무료 신청 후 유료 심화 레터는 선택입니다.")
+    st.markdown("- 무료: 주간 운세 요약 · 월운 체크포인트\n- 유료(PLUS·PRO): 분야별 심화 풀이 · 큰일 날짜 근거 · 개운 플래너")
+    with st.form("newsletter_form"):
+        email = st.text_input("이메일 주소", placeholder="예: customer@example.com")
+        plan = st.selectbox("신청 구분", ["무료 주간 레터", "유료 심화 레터 관심 있음"])
+        agree_req = st.checkbox("개인정보 수집·이용에 동의합니다 (필수)")
+        agree_mkt = st.checkbox("마케팅·뉴스레터 수신에 동의합니다 (선택, 신청 시 필요)")
+        submitted = st.form_submit_button("뉴스레터 신청하기", use_container_width=True)
+    if submitted:
+        email = (email or "").strip().lower()
+        if "@" not in email or "." not in email.split("@")[-1]:
+            st.warning("이메일 주소를 정확히 입력해 주세요.")
+        elif not agree_req or not agree_mkt:
+            st.warning("필수 동의와 뉴스레터 수신 동의가 모두 필요합니다.")
+        else:
+            try:
+                conn = _get_conn()
+                conn.execute("CREATE TABLE IF NOT EXISTS newsletter_subscribers (email TEXT PRIMARY KEY, plan TEXT, consent_at TEXT, source TEXT)")
+                conn.execute("INSERT OR REPLACE INTO newsletter_subscribers VALUES (?,?,?,?)", (email, plan, _now_kst().isoformat(), "site"))
+                conn.commit(); conn.close()
+                st.success("신청 완료! 다음 월요일 레터부터 보내드립니다. 카카오 채널 친구 추가도 함께 해주세요.")
+                st.markdown("[카카오 채널 친구 추가](https://pf.kakao.com/_wDjDX) · 검색 ID nawoon")
+            except Exception:
+                st.warning("저장 중 문제가 생겼습니다. 카카오 채널로 신청해 주세요: https://pf.kakao.com/_wDjDX")
+    st.caption("수신 거부는 레터 하단 링크 또는 카카오 채널 문의로 언제든 가능합니다. 이메일은 뉴스레터 발송에만 사용합니다.")
+
+
 def page_home():
     nav_bar()
 
@@ -6308,6 +6337,8 @@ def page_home():
     )
     if st.button("🔮 AI PRO 무료 분석 시작하기", type="primary", use_container_width=True, key="home_go_pro"):
         go("pro")
+    if st.button("💌 주간 운세 뉴스레터 무료 신청", use_container_width=True, key="home_go_newsletter"):
+        go("newsletter")
 
     # 출석 스탬프 · 오늘의 해피 미션 (브라우저 localStorage — 3일 연속 방문 시 행운 배지!)
     _render_html_frame(_lounge.stamps_html(), height=440)
@@ -9282,6 +9313,7 @@ def main():
         "diary": page_diary,
         "coupang": page_coupang_hub,
         "pro": page_pro,
+        "newsletter": page_newsletter,
     }
     # 토스페이먼츠 결제 성공 콜백으로 예약 자동 확정 (orderId=RES-...)
     try:
