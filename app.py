@@ -5289,7 +5289,7 @@ def render_coupang_travel_section():
         "</div>"
         "<p class='nw-travel-disc'>이 영역의 숙소 링크는 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.</p>"
         f"<div class='nw-travel-list'>{cards}</div>"
-        "<p class='nw-travel-note'>※ 가격은 2027-01-02 기준이며, 날짜·객실·와우회원 여부에 따라 변동될 수 있습니다. 운세 풀이와 별개의 여행 추천 정보입니다.</p>"
+        "<p class='nw-travel-note'>※ 가격은 날짜·객실·와우회원 여부에 따라 변동될 수 있습니다. 운세 풀이와 별개의 여행 추천 정보입니다.</p>"
         "</section>",
         unsafe_allow_html=True,
     )
@@ -5316,7 +5316,7 @@ def render_coupang_products_banner():
     st.markdown(
         "<section class='nw-cp-top' aria-label='쿠팡파트너스 인기 제품 추천'>"
         "<div class='nw-cp-top-head'><span class='nw-cp-top-kicker'>🛒 쿠팡 추천</span>"
-        "<span class='nw-cp-top-title'>인기 제품 최저가 6가지</span>"
+        "<span class='nw-cp-top-title'>실시간 최저가 제품 6가지</span>"
         "<a href='?tab=coupang&utm_source=site&utm_medium=banner&utm_campaign=coupang_hub' "
         "style='color:#ffe9b8;font-size:13px;font-weight:900;'>전체 보기 →</a></div>"
         "<p class='nw-cp-disc'>이 포스팅은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.</p>"
@@ -5349,7 +5349,7 @@ def page_coupang_hub():
         "<section class='nw-travel' aria-label='쿠팡 추천 허브'>"
         "<div class='nw-travel-head'><span class='nw-travel-kicker'>🛒 쿠팡 추천 허브</span>"
         "<div class='nw-travel-title'>살림 · 여행 · <b>개운 소품</b></div>"
-        "<p class='nw-travel-sub'>나운명리가 고른 인기 제품 최저가 모음</p></div>"
+        "<p class='nw-travel-sub'>나운명리가 고른 실시간 최저가 제품 모음</p></div>"
         "<p class='nw-travel-disc'>이 포스팅은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.</p>"
         "</section>",
         unsafe_allow_html=True,
@@ -5372,7 +5372,7 @@ def page_coupang_hub():
             unsafe_allow_html=True,
         )
     st.markdown(
-        "<p class='nw-travel-note'>※ 가격은 2027-01-02 확인 기준이며 변동될 수 있습니다. "
+        "<p class='nw-travel-note'>※ 가격은 변동될 수 있습니다. "
         "운세 풀이와 별개의 추천 정보입니다.</p>",
         unsafe_allow_html=True,
     )
